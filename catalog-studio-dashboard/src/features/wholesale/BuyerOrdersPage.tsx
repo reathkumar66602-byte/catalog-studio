@@ -6,7 +6,9 @@ import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
 import { GoodsReceiptPanel } from "./GoodsReceiptPanel";
+import { BuyerOrderLifecyclePanel } from "./OrderLifecyclePanels";
 import {
+  canBuyerCancel,
   formatDateTime,
   formatInr,
   ORDER_STATUS_STYLE,
@@ -140,12 +142,12 @@ export function BuyerOrdersPage() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span />
-            {order.status === "PLACED" && (
+            {canBuyerCancel(order.status) && (
               <button
                 type="button"
                 disabled={cancel.isPending}
                 onClick={() => {
-                  if (window.confirm("Cancel this order and release the reserved stock?")) cancel.mutate(order.id);
+                  if (window.confirm("Cancel this order? Stock will be released or restocked.")) cancel.mutate(order.id);
                 }}
                 className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
               >
@@ -154,7 +156,12 @@ export function BuyerOrdersPage() {
             )}
           </div>
 
-          {(order.status === "ACCEPTED" || order.status === "FULFILLED") && <GoodsReceiptPanel order={order} />}
+          <BuyerOrderLifecyclePanel order={order} />
+
+          {(order.status === "DISPATCHED" ||
+            order.status === "EXCHANGE_DISPATCHED" ||
+            order.status === "FULFILLED" ||
+            order.status === "ACCEPTED") && <GoodsReceiptPanel order={order} />}
 
           {order.buyerNote && <p className="text-xs text-slate-500">Your note: {order.buyerNote}</p>}
           {order.supplierNote && (

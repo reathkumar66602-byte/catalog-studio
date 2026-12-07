@@ -38,6 +38,46 @@ public class JwtService {
                 .compact();
     }
 
+    /** Short-lived CSRF state for Amazon SP-API OAuth (embeds Catalog Studio user id). */
+    public String createAmazonOAuthState(long userId, String sellingPartnerId) {
+        Instant now = Instant.now();
+        Instant exp = now.plusSeconds(10 * 60);
+        var builder = Jwts.builder()
+                .subject("amazon-oauth")
+                .id(UUID.randomUUID().toString())
+                .claim("purpose", "amazon-oauth")
+                .claim("userId", userId)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(exp));
+        if (sellingPartnerId != null && !sellingPartnerId.isBlank()) {
+            builder.claim("sellingPartnerId", sellingPartnerId.trim());
+        }
+        return builder.signWith(signingKey()).compact();
+    }
+
+    public long requireAmazonOAuthUserId(String state) {
+        Claims claims = parse(state);
+        boolean purposeOk = "amazon-oauth".equals(claims.get("purpose", String.class))
+                || "amazon-oauth".equals(claims.getSubject());
+        if (!purposeOk) {
+            throw new IllegalArgumentException("Invalid Amazon OAuth state");
+        }
+        Object userId = claims.get("userId");
+        if (userId instanceof Number n) {
+            return n.longValue();
+        }
+        if (userId != null) {
+            return Long.parseLong(String.valueOf(userId));
+        }
+        throw new IllegalArgumentException("Amazon OAuth state missing userId");
+    }
+
+    public String amazonOAuthSellingPartnerId(String state) {
+        Claims claims = parse(state);
+        String value = claims.get("sellingPartnerId", String.class);
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     public Claims parse(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey())

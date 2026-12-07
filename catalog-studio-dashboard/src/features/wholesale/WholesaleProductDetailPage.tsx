@@ -424,6 +424,34 @@ export function WholesaleProductDetailPage() {
           )}
         </div>
       )}
+
+      {(data.store.returnPolicyTitle ||
+        data.store.returnPolicyDescription ||
+        data.store.exchangePolicyTitle ||
+        data.store.exchangePolicyDescription) && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {(data.store.returnPolicyTitle || data.store.returnPolicyDescription) && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-1 text-sm font-semibold">{data.store.returnPolicyTitle || "Return policy"}</h2>
+              {data.store.returnPolicyDescription && (
+                <p className="whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
+                  {data.store.returnPolicyDescription}
+                </p>
+              )}
+            </section>
+          )}
+          {(data.store.exchangePolicyTitle || data.store.exchangePolicyDescription) && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-1 text-sm font-semibold">{data.store.exchangePolicyTitle || "Exchange policy"}</h2>
+              {data.store.exchangePolicyDescription && (
+                <p className="whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
+                  {data.store.exchangePolicyDescription}
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

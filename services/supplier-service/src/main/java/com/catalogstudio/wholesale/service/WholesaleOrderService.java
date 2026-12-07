@@ -65,6 +65,11 @@ public class WholesaleOrderService {
 
     private static final RoundingMode MONEY = RoundingMode.HALF_UP;
     private static final BigDecimal DEFAULT_GST = new BigDecimal("18.00");
+    private static final Set<WholesaleOrder.Status> CANCELLABLE_BY_BUYER = Set.of(
+            WholesaleOrder.Status.PLACED,
+            WholesaleOrder.Status.ACCEPTED,
+            WholesaleOrder.Status.PAYMENT_SUBMITTED,
+            WholesaleOrder.Status.READY_FOR_DISPATCH);
 
     private final WholesaleAccessService accessService;
     private final WholesaleStoreRepository storeRepository;
@@ -78,6 +83,7 @@ public class WholesaleOrderService {
     private final WholesaleBillPdfService billPdfService;
     private final DomainEventPublisher domainEventPublisher;
     private final StorageService storageService;
+    private final WholesaleOrderLifecycleService lifecycleService;
 
     // --- buyer ----------------------------------------------------------------------------
 
@@ -138,6 +144,8 @@ public class WholesaleOrderService {
             item.setOrderId(order.getId());
         }
         orderItemRepository.saveAllAndFlush(cart.items());
+        lifecycleService.recordStatusChange(
+                order, null, WholesaleOrder.Status.PLACED, buyerUserId, WholesaleOrderLifecycleService.ROLE_BUYER, null);
 
         if (applied.present()) {
             couponService.redeem(applied.coupon(), order.getId(), applied.discountAmount());
@@ -156,12 +164,21 @@ public class WholesaleOrderService {
         if (order.getBuyerUserId() == null || !order.getBuyerUserId().equals(buyerUserId)) {
             throw ApiException.notFound("Order not found");
         }
-        if (order.getStatus() != WholesaleOrder.Status.PLACED) {
-            throw ApiException.conflict("Only orders awaiting supplier acceptance can be cancelled");
+        WholesaleOrder.Status previous = order.getStatus();
+        if (!CANCELLABLE_BY_BUYER.contains(previous)) {
+            throw ApiException.conflict("This order can no longer be cancelled. Request a return instead.");
         }
         order.setStatus(WholesaleOrder.Status.CANCELLED);
         orderRepository.saveAndFlush(order);
-        releaseReserved(order);
+        lifecycleService.recordStatusChange(
+                order, previous, WholesaleOrder.Status.CANCELLED, buyerUserId,
+                WholesaleOrderLifecycleService.ROLE_BUYER, null);
+        if (previous == WholesaleOrder.Status.PLACED) {
+            releaseReserved(order);
+        } else {
+            // Past accept the stock was already deducted from on_hand: put it back.
+            restockSold(order);
+        }
         return mapper.orders(List.of(order), true).get(0);
     }
 
@@ -250,6 +267,9 @@ public class WholesaleOrderService {
         List<WholesaleOrderItem> savedItems = orderItemRepository.saveAllAndFlush(cart.items());
 
         attachBillPdfAndMaybeEmail(store, order, savedItems);
+        lifecycleService.recordStatusChange(
+                order, null, WholesaleOrder.Status.FULFILLED, supplierUserId,
+                WholesaleOrderLifecycleService.ROLE_SUPPLIER, "Manual bill");
 
         refreshProducts(cart.productIds());
         return mapper.orders(List.of(order), false).get(0);
@@ -260,6 +280,10 @@ public class WholesaleOrderService {
         WholesaleOrder order = lockOwnedOrder(supplierUserId, orderId);
         if (order.getStatus() != WholesaleOrder.Status.PLACED) {
             throw ApiException.conflict("This order is already " + order.getStatus().name().toLowerCase(Locale.ROOT));
+        }
+        boolean online = order.getSource() == null || order.getSource() == WholesaleOrder.Source.ONLINE;
+        if (online && (request == null || request.estimatedDispatchAt() == null)) {
+            throw ApiException.badRequest("Set an estimated dispatch date to accept this order");
         }
         List<WholesaleOrderItem> items = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
         Map<Long, WholesaleVariant> variants = loadVariants(items);
@@ -288,12 +312,18 @@ public class WholesaleOrderService {
         Instant now = Instant.now();
         order.setStatus(WholesaleOrder.Status.ACCEPTED);
         order.setAcceptedAt(now);
+        if (request != null && request.estimatedDispatchAt() != null) {
+            order.setEstimatedDispatchAt(request.estimatedDispatchAt());
+        }
         if (request != null && StringUtils.hasText(request.supplierNote())) {
             order.setSupplierNote(request.supplierNote().trim());
         }
         enrichBuyerSnapshotFromUser(order);
         orderItemRepository.saveAll(items);
         orderRepository.saveAndFlush(order);
+        lifecycleService.recordStatusChange(
+                order, WholesaleOrder.Status.PLACED, WholesaleOrder.Status.ACCEPTED, supplierUserId,
+                WholesaleOrderLifecycleService.ROLE_SUPPLIER, order.getSupplierNote());
 
         WholesaleStore store = storeRepository.findById(order.getStoreId())
                 .orElseThrow(() -> ApiException.notFound("Store not found"));
@@ -315,6 +345,9 @@ public class WholesaleOrderService {
             order.setSupplierNote(request.supplierNote().trim());
         }
         orderRepository.saveAndFlush(order);
+        lifecycleService.recordStatusChange(
+                order, WholesaleOrder.Status.PLACED, WholesaleOrder.Status.REJECTED, supplierUserId,
+                WholesaleOrderLifecycleService.ROLE_SUPPLIER, order.getSupplierNote());
         releaseReserved(order);
         WholesaleStore store = storeRepository.findById(order.getStoreId()).orElse(null);
         publishOrderEvent(WholesaleOrderLifecycleEvent.REJECTED, order, store);
@@ -329,6 +362,9 @@ public class WholesaleOrderService {
         }
         order.setStatus(WholesaleOrder.Status.FULFILLED);
         orderRepository.saveAndFlush(order);
+        lifecycleService.recordStatusChange(
+                order, WholesaleOrder.Status.ACCEPTED, WholesaleOrder.Status.FULFILLED, supplierUserId,
+                WholesaleOrderLifecycleService.ROLE_SUPPLIER, null);
         WholesaleStore store = storeRepository.findById(order.getStoreId()).orElse(null);
         publishOrderEvent(WholesaleOrderLifecycleEvent.FULFILLED, order, store);
         return mapper.orders(List.of(order), false).get(0);
@@ -677,6 +713,27 @@ public class WholesaleOrderService {
                 continue;
             }
             variant.setReserved(Math.max(0, variant.getReserved() - item.getQuantity()));
+            saveVariant(variant);
+        }
+        bookedByProduct.forEach((productId, qty) -> productRepository.adjustBookedCount(productId, -qty));
+        refreshProducts(bookedByProduct.keySet());
+    }
+
+    /**
+     * Returns accepted (already deducted) stock to on_hand when an order is cancelled after accept, and decrements
+     * booked counters. Clears the persistence context like {@link #releaseReserved(WholesaleOrder)}.
+     */
+    private void restockSold(WholesaleOrder order) {
+        List<WholesaleOrderItem> items = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
+        Map<Long, WholesaleVariant> variants = loadVariants(items);
+        Map<Long, Integer> bookedByProduct = new TreeMap<>();
+        for (WholesaleOrderItem item : items.stream().sorted(Comparator.comparing(WholesaleOrderItem::getVariantId)).toList()) {
+            bookedByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+            WholesaleVariant variant = variants.get(item.getVariantId());
+            if (variant == null) {
+                continue;
+            }
+            variant.setOnHand(variant.getOnHand() + item.getQuantity());
             saveVariant(variant);
         }
         bookedByProduct.forEach((productId, qty) -> productRepository.adjustBookedCount(productId, -qty));

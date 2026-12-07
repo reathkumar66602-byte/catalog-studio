@@ -88,7 +88,7 @@ export function LoginPage() {
           </Link>
         </div>
         <label className="flex items-center gap-2 text-sm text-slate-600">
-          <input type="checkbox" name="remember" className="accent-teal-700" />
+          <input type="checkbox" name="remember" defaultChecked className="accent-teal-700" />
           {t("login.remember")}
         </label>
         <button

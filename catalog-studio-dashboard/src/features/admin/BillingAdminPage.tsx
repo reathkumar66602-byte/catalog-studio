@@ -5,30 +5,6 @@ import type { BillingPromoOption, BillingSettings } from "../../types";
 import { useAuth } from "../../store/auth";
 import { isSuperAdmin } from "../../routes/roles";
 
-const ACTIVATE_SQL = `-- Change email + plan_name (BASIC | STARTER | PRO | BUSINESS), then run.
-WITH params AS (
-    SELECT 'user@example.com'::text AS email, 'BASIC'::text AS plan_name
-)
-UPDATE subscriptions s
-SET
-    plan_id          = p.id,
-    pending_plan_id  = NULL,
-    status           = 'ACTIVE',
-    start_date       = CURRENT_DATE,
-    end_date         = (CURRENT_DATE + INTERVAL '1 month')::date,
-    trial_started_at = COALESCE(s.trial_started_at, NOW()),
-    updated_at       = NOW()
-FROM params
-JOIN users u ON lower(u.email) = lower(params.email)
-JOIN subscription_plans p ON p.name = params.plan_name
-WHERE s.user_id = u.id
-  AND s.id = (
-      SELECT s2.id FROM subscriptions s2
-      WHERE s2.user_id = u.id
-      ORDER BY s2.created_at DESC
-      LIMIT 1
-  );`;
-
 export function BillingAdminPage() {
   const { user } = useAuth();
   const superAdmin = isSuperAdmin(user?.role);
@@ -58,17 +34,20 @@ export function BillingAdminPage() {
   if (isLoading) return <p>Loading billing settings...</p>;
   if (error || !data) return <p className="text-red-600">{apiErrorMessage(error, "Could not load billing settings")}</p>;
 
+  const billing = data;
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
     save.mutate({
-      trialDays: Number(f.get("trialDays") || 2),
+      trialDays: Number(f.get("trialDays") || 0),
       trialPlan: String(f.get("trialPlan") || "BASIC"),
       whatsappNumber: String(f.get("whatsappNumber") || ""),
       whatsappMessageTemplate: String(f.get("whatsappMessageTemplate") || ""),
       upiId: String(f.get("upiId") || ""),
       payeeName: String(f.get("payeeName") || ""),
-      qrImageUrl: String(f.get("qrImageUrl") || ""),
+      // Legacy QR scanner field kept in API only; Cashfree is the live payment path.
+      qrImageUrl: billing.qrImageUrl || "",
       paymentProvider: String(f.get("paymentProvider") || "MANUAL"),
       paymentInstructions: String(f.get("paymentInstructions") || ""),
       rechargeHeadline: String(f.get("rechargeHeadline") || ""),
@@ -108,7 +87,8 @@ export function BillingAdminPage() {
       <div>
         <h1 className="text-2xl font-semibold">Trial and payment</h1>
         <p className="text-slate-500">
-          Trial days, Cashfree gateway, GST, and promo codes. Live payments use Cashfree Payment Links; plans activate via webhook.
+          Cashfree gateway, GST, and promo codes. Live payments use Cashfree Payment Links; plans activate via webhook.
+          Activate sellers from the Users menu.
         </p>
       </div>
       <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6">
@@ -116,10 +96,15 @@ export function BillingAdminPage() {
           <label className="block text-sm font-medium">
             Free trial days
             <input name="trialDays" type="number" min={0} defaultValue={data.trialDays} className="mt-1 w-full rounded-xl border px-3 py-2" />
+            <span className="mt-1 block text-xs text-slate-500">
+              Set to <strong>0</strong> to pause signup trials (recommended for now). Set days later when you want trials
+              again. Trials are day-based, not hourly.
+            </span>
           </label>
           <label className="block text-sm font-medium">
             Trial plan
             <input name="trialPlan" defaultValue={data.trialPlan} className="mt-1 w-full rounded-xl border px-3 py-2" />
+            <span className="mt-1 block text-xs text-slate-500">Used only when trial days is greater than 0.</span>
           </label>
           <label className="block text-sm font-medium">
             WhatsApp number (with country code)
@@ -140,17 +125,7 @@ export function BillingAdminPage() {
               <option value="MANUAL">Manual (disabled when Cashfree keys are set)</option>
             </select>
           </label>
-          <label className="block text-sm font-medium sm:col-span-2">
-            Legacy scanner URL (unused)
-            <input name="qrImageUrl" defaultValue={data.qrImageUrl || ""} className="mt-1 w-full rounded-xl border px-3 py-2" placeholder="Not used with Cashfree" />
-          </label>
         </div>
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-          Cashfree webhook (Payments / Orders):{" "}
-          <code className="font-mono text-xs">https://www.catalogstudio.in/api/v1/payments/cashfree/webhook</code>
-          <div className="mt-1 text-xs">Also whitelist domain <strong>www.catalogstudio.in</strong> under Developers → Whitelisting.</div>
-        </div>
-
         <div className="rounded-2xl border border-teal-100 bg-teal-50/50 p-4">
           <h2 className="text-sm font-semibold text-teal-900">Company tax & parent</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -302,15 +277,6 @@ export function BillingAdminPage() {
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="font-medium">Activate a seller by email</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Live operators should use the Users menu instead: select the seller, choose the plan, and click Activate so
-          Catalog Studio writes the Transactions row automatically and shows whether a promo was applied.
-        </p>
-        <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-950 p-4 text-xs text-slate-100">{ACTIVATE_SQL}</pre>
       </section>
     </div>
   );

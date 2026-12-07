@@ -13,6 +13,7 @@ import com.catalogstudio.marketplace.repository.MarketplaceConnectionRepository;
 import com.catalogstudio.marketplace.service.AmazonSpApiConnectionService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,11 +29,12 @@ class AmazonSpApiConnectionServiceTest {
     @Mock UserRepository userRepository;
 
     CredentialCrypto crypto;
+    CatalogStudioProperties properties;
     AmazonSpApiConnectionService service;
 
     @BeforeEach
     void setUp() {
-        crypto = new CredentialCrypto(new CatalogStudioProperties(
+        properties = new CatalogStudioProperties(
                 new CatalogStudioProperties.Jwt("secret-secret-secret-secret-secret-12", 15, 7),
                 new CatalogStudioProperties.Cors(java.util.List.of("http://localhost:5173")),
                 new CatalogStudioProperties.Storage("local", "./uploads", "http://localhost"),
@@ -45,13 +47,15 @@ class AmazonSpApiConnectionServiceTest {
                 new CatalogStudioProperties.Google(""),
                 new CatalogStudioProperties.Billing("91"),
                 new CatalogStudioProperties.Tingily("https://x", "", "", "", 40),
-                new CatalogStudioProperties.Whatsapp(false, "", "", "", "", "", "", "body"),
+                new CatalogStudioProperties.Whatsapp(false, "meta", "", "", "", "", "", "body", "en"),
+                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "body"),
                 new CatalogStudioProperties.MeeshoPanel("https://supplier.meesho.com", false),
                 new CatalogStudioProperties.Oms(
                         new CatalogStudioProperties.Oms.Flipkart(false, "", "", ""),
-                        new CatalogStudioProperties.Oms.Amazon(false, "", "", "", "A21TJRUUN4KGV", "", true),
+                        new CatalogStudioProperties.Oms.Amazon(false, "", "", "", "A21TJRUUN4KGV", "", true, "", "https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback", "https://sellercentral.amazon.in", true),
                         new CatalogStudioProperties.Oms.Meesho(
-                                false, "", "", "https://supplier.meesho.com", false, true, true, 300000L, true, true)),
+                                false, "", "", "https://supplier.meesho.com", false, true, true, 300000L, true, true),
+                        new CatalogStudioProperties.Oms.Myntra(false, "", "", "", "https://apis.myntra.com")),
                 new CatalogStudioProperties.Wholesale(new CatalogStudioProperties.Wholesale.Gst(
                         "mock", "", "", 0.72, "https://www.gstinapi.in", "")),
                 new CatalogStudioProperties.CloudCost(
@@ -63,8 +67,9 @@ class AmazonSpApiConnectionServiceTest {
                         new CatalogStudioProperties.CloudCost.BigQueryExport(
                                 true, "catalog-studio-prod", "gcp_billing_export", ""),
                         java.util.List.of()),
-                new CatalogStudioProperties.Modules(true, "catalog-studio-internal")));
-        service = new AmazonSpApiConnectionService(connectionRepository, userRepository, crypto);
+                new CatalogStudioProperties.Modules(true, "catalog-studio-internal"));
+        crypto = new CredentialCrypto(properties);
+        service = new AmazonSpApiConnectionService(connectionRepository, userRepository, crypto, properties);
     }
 
     @Test
@@ -78,18 +83,25 @@ class AmazonSpApiConnectionServiceTest {
                 "amzn1.oa2-cs.v1.supersecretvalue",
                 "Atzr|IwEBIExampleRefreshTokenValue1234567890",
                 null,
+                "A1SELLERID",
                 "Amazon sandbox",
                 true));
 
         assertThat(response.status()).isEqualTo("CONNECTED");
         assertThat(response.connectionType()).isEqualTo("SP_API");
         assertThat(response.sandbox()).isTrue();
+        assertThat(response.syncEnabled()).isTrue();
         assertThat(response.marketplaceId()).isEqualTo("A21TJRUUN4KGV");
+        assertThat(response.sellerId()).isEqualTo("A1SELLERID");
         assertThat(response.refreshTokenConfigured()).isTrue();
 
         ArgumentCaptor<MarketplaceConnection> captor = ArgumentCaptor.forClass(MarketplaceConnection.class);
         verify(connectionRepository).save(captor.capture());
-        assertThat(captor.getValue().getConfigurationJson().get("clientSecretEnc").toString()).startsWith("enc:v1:");
-        assertThat(captor.getValue().getConfigurationJson().get("refreshTokenEnc").toString()).startsWith("enc:v1:");
+        Map<String, Object> saved = captor.getValue().getConfigurationJson();
+        assertThat(saved.get("clientSecretEnc").toString()).startsWith("enc:v1:");
+        assertThat(saved.get("refreshTokenEnc").toString()).startsWith("enc:v1:");
+        assertThat(saved.get("syncEnabled")).isEqualTo(true);
+        assertThat(saved.get("sellerId")).isEqualTo("A1SELLERID");
     }
 }
+

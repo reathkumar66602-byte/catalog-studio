@@ -4,6 +4,8 @@ import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.marketplace.meesho.MeeshoLabelResult;
 import com.catalogstudio.marketplace.meesho.MeeshoRemoteOrder;
 import com.catalogstudio.marketplace.meesho.MeeshoStockUpdate;
+import com.catalogstudio.marketplace.service.AmazonCredentialService;
+import com.catalogstudio.marketplace.service.AmazonCredentialService.ResolvedCredentials;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -19,19 +21,34 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * Live Amazon SP-API (India / EU endpoint): LWA refresh, orders, listings inventory patch, shipping labels.
+ * Live Amazon SP-API (India / EU endpoint): LWA refresh, orders, listings create/update/delete, shipping labels.
+ * Credentials come from {@link AmazonCredentialService} (per-seller connection, else env fallback).
+ * Draft SP-API apps still call production endpoints after seller OAuth (version=beta is consent-only).
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AmazonSpApiClient {
+
+    public record ListingWriteRequest(
+            String sku,
+            String title,
+            String productType,
+            String conditionType,
+            Double priceInr,
+            int quantity,
+            String barcode
+    ) {}
+
+    public record ListingWriteResult(boolean ok, int httpStatus, String message, String sku) {}
+
 
     private static final String LWA = "https://api.amazon.com/auth/o2/token";
     private static final String SP_API_EU = "https://sellingpartnerapi-eu.amazon.com";
@@ -42,42 +59,53 @@ public class AmazonSpApiClient {
             .build();
 
     private final CatalogStudioProperties properties;
+    private final AmazonCredentialService amazonCredentialService;
     private final ObjectMapper objectMapper;
-    private final AtomicReference<CachedToken> cached = new AtomicReference<>();
+    private final ConcurrentHashMap<String, CachedToken> tokenCache = new ConcurrentHashMap<>();
 
+    /** True when env OMS flag is on and env LWA triple is present (platform ops path). */
     public boolean configured() {
         CatalogStudioProperties.Oms.Amazon cfg = properties.oms().amazon();
         return cfg.enabled() && cfg.configured();
     }
 
-    public String accessToken() {
-        CatalogStudioProperties.Oms.Amazon cfg = properties.oms().amazon();
-        if (!cfg.configured()) {
-            throw new IllegalStateException("Amazon OMS credentials missing in property file");
-        }
-        CachedToken current = cached.get();
+    public boolean configuredForUser(Long userId) {
+        return amazonCredentialService.canResolve(userId);
+    }
+
+    public String accessToken(ResolvedCredentials creds) {
+        requireCreds(creds);
+        CachedToken current = tokenCache.get(creds.cacheKey());
         if (current != null && current.expiresAt().isAfter(Instant.now().plusSeconds(60))) {
             return current.token();
         }
         synchronized (this) {
-            current = cached.get();
+            current = tokenCache.get(creds.cacheKey());
             if (current != null && current.expiresAt().isAfter(Instant.now().plusSeconds(60))) {
                 return current.token();
             }
-            return refresh(cfg);
+            return refresh(creds);
         }
     }
 
+    /** Env-only shortcut for legacy callers. Prefer {@link #fetchOrders(ResolvedCredentials)}. */
     public List<MeeshoRemoteOrder> fetchOrders() {
-        CatalogStudioProperties.Oms.Amazon cfg = properties.oms().amazon();
-        String token = accessToken();
+        return fetchOrders(envCredsOrThrow());
+    }
+
+    public List<MeeshoRemoteOrder> fetchOrders(Long userId) {
+        return fetchOrders(amazonCredentialService.resolve(userId));
+    }
+
+    public List<MeeshoRemoteOrder> fetchOrders(ResolvedCredentials creds) {
+        String token = accessToken(creds);
         Instant createdAfter = Instant.now().minus(14, ChronoUnit.DAYS);
-        String qs = "MarketplaceIds=" + enc(cfg.marketplaceId())
+        String qs = "MarketplaceIds=" + enc(creds.marketplaceId())
                 + "&CreatedAfter=" + enc(createdAfter.toString())
                 + "&OrderStatuses=" + enc("Unshipped")
                 + "," + enc("PartiallyShipped");
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(apiBase(cfg) + "/orders/v0/orders?" + qs))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(apiBase(creds) + "/orders/v0/orders?" + qs))
                     .timeout(Duration.ofSeconds(45))
                     .header("x-amz-access-token", token)
                     .header("Accept", "application/json")
@@ -104,7 +132,7 @@ public class AmazonSpApiClient {
                         Instant.now(),
                         objectMapper.convertValue(order, Map.class)));
             }
-            log.info("Amazon pulled {} orders", out.size());
+            log.info("Amazon pulled {} orders (source={})", out.size(), creds.source());
             return out;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -117,75 +145,304 @@ public class AmazonSpApiClient {
     }
 
     public int pushStock(List<MeeshoStockUpdate> updates) {
+        return pushStock(envCredsOrThrow(), updates);
+    }
+
+    public int pushStock(Long userId, List<MeeshoStockUpdate> updates) {
+        return pushStock(amazonCredentialService.resolve(userId), updates);
+    }
+
+    public int pushStock(ResolvedCredentials creds, List<MeeshoStockUpdate> updates) {
         if (updates == null || updates.isEmpty()) {
             return 0;
         }
-        CatalogStudioProperties.Oms.Amazon cfg = properties.oms().amazon();
-        String token = accessToken();
         int ok = 0;
         for (MeeshoStockUpdate u : updates) {
             if (!StringUtils.hasText(u.sku())) {
                 continue;
             }
-            try {
-                ObjectNode body = objectMapper.createObjectNode();
-                ObjectNode productType = body.putObject("productType");
-                productType.put("name", "PRODUCT");
-                ObjectNode attrs = body.putObject("attributes");
-                var fulfillment = attrs.putArray("fulfillment_availability");
-                ObjectNode avail = fulfillment.addObject();
-                avail.put("fulfillment_channel_code", "DEFAULT");
-                avail.put("quantity", Math.max(0, u.availableQty()));
-                String url = apiBase(cfg) + "/listings/2021-08-01/items/" + enc(u.sku())
-                        + "?marketplaceIds=" + enc(cfg.marketplaceId());
-                HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                        .timeout(Duration.ofSeconds(45))
-                        .header("x-amz-access-token", token)
-                        .header("Content-Type", "application/json")
-                        .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()))
-                        .build();
-                HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    ok++;
-                } else {
-                    log.warn("Amazon inventory HTTP {} sku={} body={}",
-                            response.statusCode(), u.sku(), truncate(response.body()));
-                }
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                break;
-            } catch (Exception ex) {
-                log.warn("Amazon inventory push failed for {}: {}", u.sku(), ex.toString());
+            ListingWriteResult result = patchStockAndPrice(creds, u.sku(), Math.max(0, u.availableQty()), null);
+            if (result.ok()) {
+                ok++;
             }
         }
         return ok;
     }
 
+    /**
+     * Create or fully replace a listing (Listings Items PUT).
+     * Uses Amazon product type from the request when set; otherwise PRODUCT.
+     */
+    public ListingWriteResult upsertListing(Long userId, ListingWriteRequest request) {
+        return upsertListing(amazonCredentialService.resolve(userId), request);
+    }
+
+    public ListingWriteResult upsertListing(ResolvedCredentials creds, ListingWriteRequest request) {
+        requireCreds(creds);
+        requireSellerId(creds);
+        if (request == null || !StringUtils.hasText(request.sku())) {
+            return new ListingWriteResult(false, 400, "SKU required", null);
+        }
+        String sku = request.sku().trim();
+        String productType = StringUtils.hasText(request.productType()) ? request.productType().trim() : "PRODUCT";
+        String condition = StringUtils.hasText(request.conditionType()) ? request.conditionType().trim() : "new_new";
+        String marketplaceId = creds.marketplaceId();
+        try {
+            ObjectNode body = objectMapper.createObjectNode();
+            body.put("productType", productType);
+            body.put("requirements", "LISTING");
+            ObjectNode attrs = body.putObject("attributes");
+
+            attrs.putArray("condition_type").addObject()
+                    .put("value", condition)
+                    .put("marketplace_id", marketplaceId);
+
+            if (StringUtils.hasText(request.title())) {
+                attrs.putArray("item_name").addObject()
+                        .put("value", request.title().trim())
+                        .put("marketplace_id", marketplaceId)
+                        .put("language_tag", "en_IN");
+            }
+
+            if (request.priceInr() != null && request.priceInr() > 0) {
+                ObjectNode offer = attrs.putArray("purchasable_offer").addObject();
+                offer.put("marketplace_id", marketplaceId);
+                offer.put("currency", "INR");
+                offer.putArray("our_price").addObject()
+                        .putArray("schedule").addObject()
+                        .put("value_with_tax", request.priceInr());
+            }
+
+            attrs.putArray("fulfillment_availability").addObject()
+                    .put("fulfillment_channel_code", "DEFAULT")
+                    .put("quantity", Math.max(0, request.quantity()));
+
+            if (StringUtils.hasText(request.barcode())) {
+                attrs.putArray("externally_assigned_product_identifier").addObject()
+                        .put("type", "ean")
+                        .put("value", request.barcode().trim());
+            }
+
+            String url = listingsItemUrl(creds, sku);
+            HttpRequest http = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(60))
+                    .header("x-amz-access-token", accessToken(creds))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(body.toString()))
+                    .build();
+            HttpResponse<String> response = HTTP.send(http, HttpResponse.BodyHandlers.ofString());
+            boolean ok = response.statusCode() >= 200 && response.statusCode() < 300;
+            if (!ok) {
+                log.warn("Amazon listing PUT HTTP {} sku={} body={}",
+                        response.statusCode(), sku, truncate(response.body()));
+            } else {
+                log.info("Amazon listing PUT ok sku={} productType={} source={}",
+                        sku, productType, creds.source());
+            }
+            return new ListingWriteResult(
+                    ok,
+                    response.statusCode(),
+                    ok ? "Listing upserted" : truncate(response.body()),
+                    sku);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new ListingWriteResult(false, 500, "Interrupted", sku);
+        } catch (Exception ex) {
+            log.warn("Amazon listing PUT failed sku={}: {}", sku, ex.toString());
+            return new ListingWriteResult(false, 500, ex.getMessage(), sku);
+        }
+    }
+
+    /** Partial update: stock and/or price via Listings Items PATCH. */
+    public ListingWriteResult patchStockAndPrice(
+            ResolvedCredentials creds, String sku, Integer quantity, Double priceInr) {
+        requireCreds(creds);
+        requireSellerId(creds);
+        if (!StringUtils.hasText(sku)) {
+            return new ListingWriteResult(false, 400, "SKU required", null);
+        }
+        String trimmed = sku.trim();
+        try {
+            ObjectNode body = objectMapper.createObjectNode();
+            body.put("productType", "PRODUCT");
+            ObjectNode attrs = body.putObject("attributes");
+            if (quantity != null) {
+                attrs.putArray("fulfillment_availability").addObject()
+                        .put("fulfillment_channel_code", "DEFAULT")
+                        .put("quantity", Math.max(0, quantity));
+            }
+            if (priceInr != null && priceInr > 0) {
+                ObjectNode offer = attrs.putArray("purchasable_offer").addObject();
+                offer.put("marketplace_id", creds.marketplaceId());
+                offer.put("currency", "INR");
+                offer.putArray("our_price").addObject()
+                        .putArray("schedule").addObject()
+                        .put("value_with_tax", priceInr);
+            }
+            if (attrs.size() == 0) {
+                return new ListingWriteResult(false, 400, "Nothing to patch", trimmed);
+            }
+            HttpRequest http = HttpRequest.newBuilder(URI.create(listingsItemUrl(creds, trimmed)))
+                    .timeout(Duration.ofSeconds(45))
+                    .header("x-amz-access-token", accessToken(creds))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()))
+                    .build();
+            HttpResponse<String> response = HTTP.send(http, HttpResponse.BodyHandlers.ofString());
+            boolean ok = response.statusCode() >= 200 && response.statusCode() < 300;
+            if (!ok) {
+                log.warn("Amazon listing PATCH HTTP {} sku={} body={}",
+                        response.statusCode(), trimmed, truncate(response.body()));
+            }
+            return new ListingWriteResult(
+                    ok,
+                    response.statusCode(),
+                    ok ? "Listing patched" : truncate(response.body()),
+                    trimmed);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new ListingWriteResult(false, 500, "Interrupted", trimmed);
+        } catch (Exception ex) {
+            log.warn("Amazon listing PATCH failed sku={}: {}", trimmed, ex.toString());
+            return new ListingWriteResult(false, 500, ex.getMessage(), trimmed);
+        }
+    }
+
+    public ListingWriteResult deleteListing(Long userId, String sku) {
+        return deleteListing(amazonCredentialService.resolve(userId), sku);
+    }
+
+    public ListingWriteResult deleteListing(ResolvedCredentials creds, String sku) {
+        requireCreds(creds);
+        requireSellerId(creds);
+        if (!StringUtils.hasText(sku)) {
+            return new ListingWriteResult(false, 400, "SKU required", null);
+        }
+        String trimmed = sku.trim();
+        try {
+            HttpRequest http = HttpRequest.newBuilder(URI.create(listingsItemUrl(creds, trimmed)))
+                    .timeout(Duration.ofSeconds(45))
+                    .header("x-amz-access-token", accessToken(creds))
+                    .header("Accept", "application/json")
+                    .DELETE()
+                    .build();
+            HttpResponse<String> response = HTTP.send(http, HttpResponse.BodyHandlers.ofString());
+            boolean ok = response.statusCode() >= 200 && response.statusCode() < 300;
+            if (!ok) {
+                log.warn("Amazon listing DELETE HTTP {} sku={} body={}",
+                        response.statusCode(), trimmed, truncate(response.body()));
+            } else {
+                log.info("Amazon listing DELETE ok sku={} source={}", trimmed, creds.source());
+            }
+            return new ListingWriteResult(
+                    ok,
+                    response.statusCode(),
+                    ok ? "Listing deleted" : truncate(response.body()),
+                    trimmed);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new ListingWriteResult(false, 500, "Interrupted", trimmed);
+        } catch (Exception ex) {
+            log.warn("Amazon listing DELETE failed sku={}: {}", trimmed, ex.toString());
+            return new ListingWriteResult(false, 500, ex.getMessage(), trimmed);
+        }
+    }
+
     public List<MeeshoLabelResult> fetchLabels(List<String> orderIds) {
+        return fetchLabels(envCredsOrNull(), orderIds);
+    }
+
+    public List<MeeshoLabelResult> fetchLabels(Long userId, List<String> orderIds) {
+        return fetchLabels(amazonCredentialService.resolve(userId), orderIds);
+    }
+
+    public List<MeeshoLabelResult> fetchLabels(ResolvedCredentials creds, List<String> orderIds) {
         List<MeeshoLabelResult> results = new ArrayList<>();
         if (orderIds == null) {
             return results;
         }
         for (String orderId : orderIds) {
-            // Shipping API varies by use-case; mark pending until shipment created in Seller Central / courier.
             results.add(new MeeshoLabelResult(orderId, null, null, "PENDING",
-                    "Use Courier integration or Amazon Shipping createShipment for label PDF"));
+                    "Use Courier integration or Amazon Shipping createShipment for label PDF"
+                            + (creds != null && StringUtils.hasText(creds.source())
+                                    ? " (creds=" + creds.source() + ")"
+                                    : "")));
         }
         return results;
     }
 
     public boolean updateListingPrice(String sku, double price) {
-        // Price updates go through Listings Items API attributes; best-effort stub success logging.
-        log.info("Amazon price sync requested sku={} price={}", sku, price);
-        return configured() && StringUtils.hasText(sku);
+        return updateListingPrice(envCredsOrNull(), sku, price);
     }
 
-    private String refresh(CatalogStudioProperties.Oms.Amazon cfg) {
+    public boolean updateListingPrice(Long userId, String sku, double price) {
+        return updateListingPrice(amazonCredentialService.resolve(userId), sku, price);
+    }
+
+    public boolean updateListingPrice(ResolvedCredentials creds, String sku, double price) {
+        if (creds == null || !creds.configured() || !StringUtils.hasText(sku)) {
+            return false;
+        }
+        ListingWriteResult result = patchStockAndPrice(creds, sku, null, price);
+        return result.ok();
+    }
+
+    private static String listingsItemUrl(ResolvedCredentials creds, String sku) {
+        return apiBase(creds)
+                + "/listings/2021-08-01/items/"
+                + enc(creds.sellerId().trim())
+                + "/"
+                + enc(sku)
+                + "?marketplaceIds="
+                + enc(creds.marketplaceId());
+    }
+
+    private static void requireSellerId(ResolvedCredentials creds) {
+        if (!StringUtils.hasText(creds.sellerId())) {
+            throw new IllegalStateException(
+                    "Amazon Seller ID missing. Save Seller ID on Connect Amazon (Account Info → Merchant token).");
+        }
+    }
+
+    private ResolvedCredentials envCredsOrThrow() {
+        CatalogStudioProperties.Oms.Amazon cfg = properties.oms().amazon();
+        if (!cfg.configured()) {
+            throw new IllegalStateException("Amazon OMS credentials missing in property file");
+        }
+        return new ResolvedCredentials(
+                cfg.clientId().trim(),
+                cfg.clientSecret(),
+                cfg.refreshToken(),
+                StringUtils.hasText(cfg.marketplaceId())
+                        ? cfg.marketplaceId().trim()
+                        : "A21TJRUUN4KGV",
+                StringUtils.hasText(cfg.sellerId()) ? cfg.sellerId().trim() : null,
+                cfg.sandbox(),
+                "PROPERTY_FILE");
+    }
+
+    private ResolvedCredentials envCredsOrNull() {
+        CatalogStudioProperties.Oms.Amazon cfg = properties.oms().amazon();
+        if (!cfg.configured()) {
+            return null;
+        }
+        return envCredsOrThrow();
+    }
+
+    private static void requireCreds(ResolvedCredentials creds) {
+        if (creds == null || !creds.configured()) {
+            throw new IllegalStateException("Amazon OMS credentials missing");
+        }
+    }
+
+    private String refresh(ResolvedCredentials creds) {
         try {
             String form = "grant_type=refresh_token"
-                    + "&refresh_token=" + enc(cfg.refreshToken().trim())
-                    + "&client_id=" + enc(cfg.clientId().trim())
-                    + "&client_secret=" + enc(cfg.clientSecret().trim());
+                    + "&refresh_token=" + enc(creds.refreshToken().trim())
+                    + "&client_id=" + enc(creds.clientId().trim())
+                    + "&client_secret=" + enc(creds.clientSecret().trim());
             HttpRequest request = HttpRequest.newBuilder(URI.create(LWA))
                     .timeout(Duration.ofSeconds(30))
                     .header("Content-Type", "application/x-www-form-urlencoded")
@@ -201,8 +458,10 @@ public class AmazonSpApiClient {
                 throw new IllegalStateException("Amazon LWA access_token missing");
             }
             long expiresIn = root.path("expires_in").asLong(3600);
-            cached.set(new CachedToken(token, Instant.now().plusSeconds(Math.max(120, expiresIn - 60))));
-            log.info("Amazon LWA token OK (sandbox={})", cfg.sandbox());
+            tokenCache.put(
+                    creds.cacheKey(),
+                    new CachedToken(token, Instant.now().plusSeconds(Math.max(120, expiresIn - 60))));
+            log.info("Amazon LWA token OK (sandbox={} source={})", creds.sandbox(), creds.source());
             return token;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -214,8 +473,8 @@ public class AmazonSpApiClient {
         }
     }
 
-    private static String apiBase(CatalogStudioProperties.Oms.Amazon cfg) {
-        return cfg.sandbox() ? SP_API_SANDBOX : SP_API_EU;
+    private static String apiBase(ResolvedCredentials creds) {
+        return creds.sandbox() ? SP_API_SANDBOX : SP_API_EU;
     }
 
     private static String enc(String value) {

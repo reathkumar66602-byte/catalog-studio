@@ -2,13 +2,18 @@ package com.catalogstudio.wholesale.service;
 
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.events.supplier.SupplierStoreCreatedEvent;
+import com.catalogstudio.supplier.client.UserDirectoryClient;
+import com.catalogstudio.supplier.client.UserSnapshot;
 import com.catalogstudio.supplier.messaging.DomainEventPublisher;
 import com.catalogstudio.wholesale.dto.GstLookupRequest;
 import com.catalogstudio.wholesale.dto.GstLookupResponse;
+import com.catalogstudio.wholesale.dto.OtpIssueResponse;
 import com.catalogstudio.wholesale.dto.StoreCreateRequest;
 import com.catalogstudio.wholesale.dto.StoreResponse;
 import com.catalogstudio.wholesale.dto.StoreUpdateRequest;
+import com.catalogstudio.wholesale.dto.SupplierBankOtpRequest;
 import com.catalogstudio.wholesale.entity.WholesaleCategory;
+import com.catalogstudio.wholesale.entity.WholesaleOtpChallenge;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.entity.WholesaleStoreCategory;
 import com.catalogstudio.wholesale.repository.WholesaleCategoryRepository;
@@ -20,6 +25,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +46,8 @@ public class WholesaleStoreService {
     private final WholesaleStoreCategoryRepository storeCategoryRepository;
     private final WholesaleMapper mapper;
     private final DomainEventPublisher domainEventPublisher;
+    private final WholesaleOtpService otpService;
+    private final UserDirectoryClient userDirectoryClient;
 
     @Transactional(readOnly = true)
     public Optional<StoreResponse> getMyStore(Long userId) {
@@ -153,23 +161,21 @@ public class WholesaleStoreService {
         if (request.gstPercent() != null) {
             store.setGstPercent(resolveGstPercent(request.gstPercent()));
         }
-        if (request.bankAccountName() != null) {
-            store.setBankAccountName(trimToNull(request.bankAccountName()));
-        }
-        if (request.bankAccountNumber() != null) {
-            store.setBankAccountNumber(trimToNull(request.bankAccountNumber()));
-        }
-        if (request.bankName() != null) {
-            store.setBankName(trimToNull(request.bankName()));
-        }
-        if (request.bankIfsc() != null) {
-            store.setBankIfsc(trimToNull(request.bankIfsc() == null ? null : request.bankIfsc().toUpperCase()));
-        }
-        if (request.bankBranch() != null) {
-            store.setBankBranch(trimToNull(request.bankBranch()));
-        }
+        applyBankDetails(userId, store, request);
         if (request.invoiceTerms() != null) {
             store.setInvoiceTerms(trimToNull(request.invoiceTerms()));
+        }
+        if (request.returnPolicyTitle() != null) {
+            store.setReturnPolicyTitle(trimToNull(request.returnPolicyTitle()));
+        }
+        if (request.returnPolicyDescription() != null) {
+            store.setReturnPolicyDescription(trimToNull(request.returnPolicyDescription()));
+        }
+        if (request.exchangePolicyTitle() != null) {
+            store.setExchangePolicyTitle(trimToNull(request.exchangePolicyTitle()));
+        }
+        if (request.exchangePolicyDescription() != null) {
+            store.setExchangePolicyDescription(trimToNull(request.exchangePolicyDescription()));
         }
         store = storeRepository.save(store);
         if (request.categoryIds() != null) {
@@ -180,6 +186,75 @@ public class WholesaleStoreService {
             syncCategories(store.getId(), categories);
         }
         return mapper.store(store, true);
+    }
+
+    /** Sends an OTP to the supplier's account email to authorise a bank detail change. */
+    @Transactional
+    public OtpIssueResponse requestBankOtp(Long userId, SupplierBankOtpRequest request) {
+        accessService.requireSupplier(userId);
+        WholesaleStore store = storeRepository.findByOwnerUserId(userId)
+                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        if (store.getStatus() == WholesaleStore.Status.SUSPENDED) {
+            throw ApiException.forbidden("This store is suspended. Contact support.");
+        }
+        String email = userDirectoryClient.findById(userId)
+                .map(UserSnapshot::email)
+                .filter(StringUtils::hasText)
+                .orElse(store.getEmail());
+        String payload = WholesaleOtpService.bankPayload(
+                request.bankAccountName(),
+                request.bankAccountNumber(),
+                request.bankName(),
+                request.bankIfsc(),
+                request.bankBranch());
+        WholesaleOtpService.IssuedOtp issued = otpService.issue(
+                WholesaleOtpChallenge.Purpose.SUPPLIER_BANK_UPDATE,
+                userId,
+                email,
+                payload,
+                null,
+                store.getId(),
+                "Bank details for " + store.getStoreName());
+        return new OtpIssueResponse(issued.challengeId(), issued.expiresAt(), issued.emailMasked());
+    }
+
+    /**
+     * Applies bank fields sent in the update. Any change versus the stored values must be authorised by an OTP
+     * issued for exactly the resulting bank details.
+     */
+    private void applyBankDetails(Long userId, WholesaleStore store, StoreUpdateRequest request) {
+        String name = request.bankAccountName() != null
+                ? trimToNull(request.bankAccountName()) : store.getBankAccountName();
+        String number = request.bankAccountNumber() != null
+                ? trimToNull(request.bankAccountNumber()) : store.getBankAccountNumber();
+        String bank = request.bankName() != null ? trimToNull(request.bankName()) : store.getBankName();
+        String ifsc = request.bankIfsc() != null
+                ? trimToNull(request.bankIfsc() == null ? null : request.bankIfsc().toUpperCase())
+                : store.getBankIfsc();
+        String branch = request.bankBranch() != null ? trimToNull(request.bankBranch()) : store.getBankBranch();
+
+        boolean changed = !Objects.equals(name, store.getBankAccountName())
+                || !Objects.equals(number, store.getBankAccountNumber())
+                || !Objects.equals(bank, store.getBankName())
+                || !Objects.equals(ifsc, store.getBankIfsc())
+                || !Objects.equals(branch, store.getBankBranch());
+        if (!changed) {
+            return;
+        }
+        if (request.bankOtpChallengeId() == null || !StringUtils.hasText(request.bankOtpCode())) {
+            throw ApiException.badRequest("Verify the OTP sent to your email to change bank details");
+        }
+        otpService.consume(
+                request.bankOtpChallengeId(),
+                userId,
+                WholesaleOtpChallenge.Purpose.SUPPLIER_BANK_UPDATE,
+                request.bankOtpCode(),
+                WholesaleOtpService.bankPayload(name, number, bank, ifsc, branch));
+        store.setBankAccountName(name);
+        store.setBankAccountNumber(number);
+        store.setBankName(bank);
+        store.setBankIfsc(ifsc);
+        store.setBankBranch(branch);
     }
 
     /** Store for a supplier user, or 404 when none exists yet. */

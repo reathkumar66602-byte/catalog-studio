@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { isSuperAdmin } from "../../routes/roles";
 import { useAuth } from "../../store/auth";
+import { AmazonSpApiPanel } from "./AmazonSpApiPanel";
+import { MyntraPartnerPanel } from "./MyntraPartnerPanel";
 import { PlatformOmsPanel } from "./PlatformOmsPanel";
 import { useI18n } from "../../i18n/LanguageProvider";
 
@@ -24,6 +26,9 @@ export function MarketplacesPage() {
       </div>
 
       {superAdmin && <PlatformOmsPanel />}
+
+      <AmazonSpApiPanel />
+      <MyntraPartnerPanel />
 
       <div className="grid gap-4 md:grid-cols-3">
         {(data || []).map((item: { marketplace: string; status: string; features: string[] }) => (

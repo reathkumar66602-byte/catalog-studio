@@ -11,9 +11,12 @@ public record AmazonSpApiConnectionResponse(
         String accountLabel,
         String clientIdMasked,
         String marketplaceId,
+        String sellerId,
         boolean secretConfigured,
         boolean refreshTokenConfigured,
         boolean sandbox,
+        boolean syncEnabled,
         String syncNote,
-        Instant lastActivityAt
+        Instant lastActivityAt,
+        boolean oauthReady
 ) {}

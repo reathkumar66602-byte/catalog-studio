@@ -56,7 +56,7 @@ export function TipsAdminPage() {
   const qc = useQueryClient();
   const superAdmin = isSuperAdmin(user?.role);
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<"APP_GUIDE" | "ECOMMERCE_TUTORIAL">("ECOMMERCE_TUTORIAL");
+  const [kind, setKind] = useState<"APP_GUIDE" | "ECOMMERCE_TUTORIAL">("APP_GUIDE");
   const [language, setLanguage] = useState<"EN" | "HI" | "BN">("EN");
   const [seriesKey, setSeriesKey] = useState("");
   const [file, setFile] = useState<File | null>(null);

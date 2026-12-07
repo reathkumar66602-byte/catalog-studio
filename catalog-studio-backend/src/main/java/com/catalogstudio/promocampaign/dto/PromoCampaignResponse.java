@@ -1,0 +1,68 @@
+package com.catalogstudio.promocampaign.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record PromoCampaignResponse(
+        UUID id,
+        String kind,
+        String description,
+        String name,
+        String objective,
+        String promotionalTitle,
+        String shortDescription,
+        String landingPageUrl,
+        String ctaText,
+        String timezone,
+        Instant startAt,
+        Instant endAt,
+        Integer priority,
+        String couponCode,
+        String discountDetails,
+        Integer recipientLimit,
+        String registrationSort,
+        Instant registeredFrom,
+        Instant registeredTo,
+        String interestMatchMode,
+        List<String> accountTypes,
+        List<String> states,
+        List<String> cities,
+        List<String> countries,
+        List<Long> interestIds,
+        List<String> channels,
+        String audienceBand,
+        int recurrenceCount,
+        String intervalClass,
+        String status,
+        BigDecimal platformCostInr,
+        BigDecimal profitInr,
+        BigDecimal platformFeeInr,
+        BigDecimal gstInr,
+        BigDecimal payableInr,
+        BigDecimal gstRate,
+        String rateCardVersion,
+        Instant quotedAt,
+        String rejectReason,
+        String reviewComment,
+        Integer estimatedAudience,
+        Instant audienceConfirmedAt,
+        Instant submittedAt,
+        Instant approvedAt,
+        Instant paidAt,
+        Instant createdAt,
+        Instant updatedAt,
+        List<PromoCampaignImageResponse> images,
+        PromoCampaignPaymentResponse payment,
+        List<ScheduleWave> schedules
+) {
+    public record ScheduleWave(
+            UUID id,
+            int waveIndex,
+            Instant runAt,
+            String status,
+            int sentCount,
+            int failedCount
+    ) {}
+}

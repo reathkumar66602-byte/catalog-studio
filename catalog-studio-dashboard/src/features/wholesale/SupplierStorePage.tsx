@@ -24,6 +24,10 @@ type StoreForm = {
   bankName: string;
   bankIfsc: string;
   bankBranch: string;
+  returnPolicyTitle: string;
+  returnPolicyDescription: string;
+  exchangePolicyTitle: string;
+  exchangePolicyDescription: string;
   categoryIds: string[];
 };
 
@@ -52,6 +56,10 @@ const EMPTY_FORM: StoreForm = {
   bankName: "",
   bankIfsc: "",
   bankBranch: "",
+  returnPolicyTitle: "",
+  returnPolicyDescription: "",
+  exchangePolicyTitle: "",
+  exchangePolicyDescription: "",
   categoryIds: [],
 };
 
@@ -64,6 +72,9 @@ export function SupplierStorePage() {
   const [form, setForm] = useState<StoreForm>(EMPTY_FORM);
   const [saved, setSaved] = useState("");
   const [gstLookup, setGstLookup] = useState<GstLookup | null>(null);
+  const [bankOtpChallengeId, setBankOtpChallengeId] = useState<string | null>(null);
+  const [bankOtpCode, setBankOtpCode] = useState("");
+  const [bankOtpHint, setBankOtpHint] = useState("");
 
   const categories = useQuery({
     queryKey: ["ws-categories"],
@@ -99,9 +110,16 @@ export function SupplierStorePage() {
       bankName: current.bankName || "",
       bankIfsc: current.bankIfsc || "",
       bankBranch: current.bankBranch || "",
+      returnPolicyTitle: current.returnPolicyTitle || "",
+      returnPolicyDescription: current.returnPolicyDescription || "",
+      exchangePolicyTitle: current.exchangePolicyTitle || "",
+      exchangePolicyDescription: current.exchangePolicyDescription || "",
       categoryIds: current.categories.map((c) => c.id),
     });
     setGstLookup(null);
+    setBankOtpChallengeId(null);
+    setBankOtpCode("");
+    setBankOtpHint("");
   }, [current]);
 
   const lookupGst = useMutation({
@@ -119,6 +137,34 @@ export function SupplierStorePage() {
     onError: () => {
       setGstLookup(null);
       setForm((f) => ({ ...f, storeName: "" }));
+    },
+  });
+
+  function bankChanged() {
+    if (!current) return false;
+    return (
+      (form.bankAccountName || "") !== (current.bankAccountName || "") ||
+      (form.bankAccountNumber || "") !== (current.bankAccountNumber || "") ||
+      (form.bankName || "") !== (current.bankName || "") ||
+      (form.bankIfsc || "") !== (current.bankIfsc || "") ||
+      (form.bankBranch || "") !== (current.bankBranch || "")
+    );
+  }
+
+  const requestBankOtp = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post("/wholesale/supplier/store/bank-otp", {
+          bankAccountName: form.bankAccountName,
+          bankAccountNumber: form.bankAccountNumber,
+          bankName: form.bankName,
+          bankIfsc: form.bankIfsc.toUpperCase(),
+          bankBranch: form.bankBranch || undefined,
+        })
+      ).data.data as { challengeId: string; emailMasked?: string },
+    onSuccess: (data) => {
+      setBankOtpChallengeId(data.challengeId);
+      setBankOtpHint(`OTP sent to ${data.emailMasked || form.email}`);
     },
   });
 
@@ -141,6 +187,12 @@ export function SupplierStorePage() {
             bankName: form.bankName,
             bankIfsc: form.bankIfsc,
             bankBranch: form.bankBranch,
+            bankOtpChallengeId: bankChanged() ? bankOtpChallengeId : undefined,
+            bankOtpCode: bankChanged() ? bankOtpCode : undefined,
+            returnPolicyTitle: form.returnPolicyTitle,
+            returnPolicyDescription: form.returnPolicyDescription,
+            exchangePolicyTitle: form.exchangePolicyTitle,
+            exchangePolicyDescription: form.exchangePolicyDescription,
             categoryIds: form.categoryIds,
           })
         ).data;
@@ -379,6 +431,56 @@ export function SupplierStorePage() {
               <label className="space-y-1 text-sm sm:col-span-2">
                 <span className="font-medium">Branch</span>
                 <input value={form.bankBranch} onChange={(e) => update("bankBranch", e.target.value)} className={inputClass} />
+              </label>
+              {bankChanged() && (
+                <div className="sm:col-span-2 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+                  <p className="font-semibold text-amber-950">Email OTP required to update bank details</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={requestBankOtp.isPending}
+                      onClick={() => requestBankOtp.mutate()}
+                      className="rounded-lg border border-teal-700 px-3 py-1.5 text-xs font-semibold text-teal-800"
+                    >
+                      {requestBankOtp.isPending ? "Sending..." : "Send OTP to store email"}
+                    </button>
+                    <input
+                      value={bankOtpCode}
+                      onChange={(e) => setBankOtpCode(e.target.value)}
+                      placeholder="Enter OTP"
+                      className={`${inputClass} max-w-[10rem]`}
+                    />
+                  </div>
+                  {bankOtpHint && <p className="text-xs text-teal-800">{bankOtpHint}</p>}
+                  {requestBankOtp.isError && <p className="text-xs text-red-600">{apiErrorMessage(requestBankOtp.error)}</p>}
+                </div>
+              )}
+              <p className="sm:col-span-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Return &amp; exchange policies</p>
+              <label className="space-y-1 text-sm sm:col-span-2">
+                <span className="font-medium">Return policy title</span>
+                <input value={form.returnPolicyTitle} onChange={(e) => update("returnPolicyTitle", e.target.value)} className={inputClass} />
+              </label>
+              <label className="space-y-1 text-sm sm:col-span-2">
+                <span className="font-medium">Return policy description</span>
+                <textarea
+                  rows={3}
+                  value={form.returnPolicyDescription}
+                  onChange={(e) => update("returnPolicyDescription", e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="space-y-1 text-sm sm:col-span-2">
+                <span className="font-medium">Exchange policy title</span>
+                <input value={form.exchangePolicyTitle} onChange={(e) => update("exchangePolicyTitle", e.target.value)} className={inputClass} />
+              </label>
+              <label className="space-y-1 text-sm sm:col-span-2">
+                <span className="font-medium">Exchange policy description</span>
+                <textarea
+                  rows={3}
+                  value={form.exchangePolicyDescription}
+                  onChange={(e) => update("exchangePolicyDescription", e.target.value)}
+                  className={inputClass}
+                />
               </label>
             </>
           )}

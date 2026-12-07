@@ -16,11 +16,25 @@ export function clearAccessExpiry() {
 }
 
 export function accessNeedsRefresh(): boolean {
+  if (!localStorage.getItem("cs_refresh")) {
+    return false;
+  }
+  if (!localStorage.getItem("cs_access")) {
+    return true;
+  }
   const raw = localStorage.getItem(ACCESS_EXPIRES_AT_KEY);
   if (!raw) {
-    return Boolean(localStorage.getItem("cs_refresh") && localStorage.getItem("cs_access"));
+    // Unknown expiry — refresh proactively once rather than wait for 401.
+    return true;
   }
   return Date.now() >= Number(raw);
+}
+
+export function clearStoredSession() {
+  localStorage.removeItem("cs_access");
+  localStorage.removeItem("cs_refresh");
+  localStorage.removeItem("cs_user");
+  clearAccessExpiry();
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -46,11 +60,15 @@ export async function refreshAccessToken(): Promise<string | null> {
         localStorage.setItem("cs_user", JSON.stringify(data.data.user));
       }
       return data.data.accessToken;
-    } catch {
-      localStorage.removeItem("cs_access");
-      localStorage.removeItem("cs_refresh");
-      localStorage.removeItem("cs_user");
-      clearAccessExpiry();
+    } catch (err) {
+      // Only wipe the 30-day session on definitive auth rejection.
+      // Network / 5xx must not force login on page refresh.
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status;
+        if (status === 401 || status === 403) {
+          clearStoredSession();
+        }
+      }
       return null;
     } finally {
       refreshPromise = null;

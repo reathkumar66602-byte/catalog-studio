@@ -190,12 +190,24 @@ export function OrderManagerPage() {
           </p>
           <ul className="mt-3 space-y-2 text-sm">
             {(listings.data || []).slice(0, 10).map((l: any) => (
-              <li key={l.id} className="flex justify-between gap-2 border-b border-slate-100 py-1">
+              <li key={l.id} className="flex items-center justify-between gap-2 border-b border-slate-100 py-1">
                 <span>
                   {l.marketplace} · {l.sku}
                 </span>
-                <span className="text-slate-500">
+                <span className="flex items-center gap-2 text-slate-500">
                   {l.status} · {t("oms.stock")} {l.stockMirror ?? "—"}
+                  {l.status !== "DELETED" && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-red-600 hover:underline"
+                      onClick={() => {
+                        if (!window.confirm(`Delete listing ${l.sku} on ${l.marketplace}?`)) return;
+                        void api.delete(`/oms/listings/${l.id}`).then(() => listings.refetch());
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </span>
               </li>
             ))}

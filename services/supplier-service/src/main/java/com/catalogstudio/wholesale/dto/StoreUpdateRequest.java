@@ -25,6 +25,12 @@ public record StoreUpdateRequest(
         @Size(max = 120) String bankName,
         @Size(max = 20) String bankIfsc,
         @Size(max = 120) String bankBranch,
+        UUID bankOtpChallengeId,
+        @Size(max = 12) String bankOtpCode,
         @Size(max = 4000) String invoiceTerms,
+        @Size(max = 160) String returnPolicyTitle,
+        @Size(max = 4000) String returnPolicyDescription,
+        @Size(max = 160) String exchangePolicyTitle,
+        @Size(max = 4000) String exchangePolicyDescription,
         List<UUID> categoryIds
 ) {}

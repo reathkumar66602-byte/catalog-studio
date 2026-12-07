@@ -30,14 +30,33 @@ public record OrderResponse(
         Instant placedAt,
         Instant acceptedAt,
         Instant rejectedAt,
+        Instant estimatedDispatchAt,
+        String paymentConfirmationNote,
+        String paymentReceiptUrl,
+        Instant paymentSubmittedAt,
+        OrderLogisticsDto outboundShipment,
+        String returnType,
+        String returnReason,
+        OrderLogisticsDto returnShipment,
+        String productCheckResult,
+        String productCheckNote,
+        Instant productCheckedAt,
+        Instant refundInitiatedAt,
+        Instant refundedAt,
+        String refundNote,
+        BankDetailsDto refundBank,
+        OrderLogisticsDto exchangeShipment,
         String billPdfUrl,
         UUID storeId,
         String storeName,
         List<Item> items,
-        /** Only present when status is ACCEPTED/FULFILLED and the viewer is the buyer. */
+        /** Present after accept for buyer view. */
         SupplierContact supplierContact,
+        /** Supplier bank for offline payment (buyer view after accept). */
+        BankDetailsDto supplierBank,
         /** Present for the supplier (store owner) view. */
-        BuyerInfo buyer
+        BuyerInfo buyer,
+        List<OrderTimelineItem> timeline
 ) {
     public record Item(
             UUID id,

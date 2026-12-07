@@ -17,6 +17,7 @@ import { ReviewPage } from "./features/analysis/ReviewPage";
 import { ProductsPage } from "./features/products/ProductsPage";
 import { TemplatesPage, ProfilesPage } from "./features/templates/TemplatesPage";
 import { MarketplacesPage } from "./features/marketplaces/MarketplacesPage";
+import { AmazonOAuthLoginPage } from "./features/marketplaces/AmazonOAuthLoginPage";
 import { OrderManagerPage } from "./features/oms/OrderManagerPage";
 import { AnalysisHistoryPage } from "./features/analysis/AnalysisHistoryPage";
 import { ExtensionPage } from "./features/extension/ExtensionPage";
@@ -27,6 +28,7 @@ import { SubscriptionPaymentResultPage } from "./features/subscription/Subscript
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { BillingAddressPage } from "./features/settings/BillingAddressPage";
 import { EmailTemplatesPage } from "./features/settings/EmailTemplatesPage";
+import { ShoppingInterestsPage } from "./features/settings/ShoppingInterestsPage";
 import { LabelsHubPage } from "./features/labels/LabelsHubPage";
 import { MergePdfPage } from "./features/labels/MergePdfPage";
 import { MeeshoCropPage } from "./features/labels/MeeshoCropPage";
@@ -38,6 +40,13 @@ import { TipsPage } from "./features/tips/TipsPage";
 import { AppGuidePage } from "./features/tips/AppGuidePage";
 import { TutorialsPage } from "./features/tips/TutorialsPage";
 import { TipsAdminPage } from "./features/admin/TipsAdminPage";
+import { PromoCampaignsAdminPage } from "./features/admin/PromoCampaignsAdminPage";
+import { PromoCampaignsPage } from "./features/promocampaigns/PromoCampaignsPage";
+import { PromoCampaignDetailPage } from "./features/promocampaigns/PromoCampaignDetailPage";
+import { PromoCampaignPaymentResultPage } from "./features/promocampaigns/PromoCampaignPaymentResultPage";
+import { PromoCampaignHistoryPage } from "./features/promocampaigns/PromoCampaignHistoryPage";
+import { PromoCampaignPaymentsPage } from "./features/promocampaigns/PromoCampaignPaymentsPage";
+import { PromoCampaignAnalyticsPage } from "./features/promocampaigns/PromoCampaignAnalyticsPage";
 import { InventoryPage } from "./features/inventory/InventoryPage";
 import { LiveStockPage } from "./features/wholesale/LiveStockPage";
 import { WholesaleProductDetailPage } from "./features/wholesale/WholesaleProductDetailPage";
@@ -97,6 +106,8 @@ export default function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              {/* Amazon SP-API OAuth Login URI (must preserve query params before auth). */}
+              <Route path="/marketplaces/amazon/oauth" element={<AmazonOAuthLoginPage />} />
               <Route element={<ProtectedRoute />}>
                 <Route element={<EntitlementGate />}>
                   <Route element={<AppLayout />}>
@@ -168,6 +179,12 @@ export default function App() {
                   <Route path="/support" element={<SupportHubPage />} />
                   <Route path="/support/tickets" element={<MyTicketsPage />} />
                   <Route path="/support/tickets/:id" element={<TicketDetailPage />} />
+                  <Route path="/promo-campaigns" element={<PromoCampaignsPage />} />
+                  <Route path="/promo-campaigns/payment-result" element={<PromoCampaignPaymentResultPage />} />
+                  <Route path="/promo-campaigns/history" element={<PromoCampaignHistoryPage />} />
+                  <Route path="/promo-campaigns/payments" element={<PromoCampaignPaymentsPage />} />
+                  <Route path="/promo-campaigns/analytics" element={<PromoCampaignAnalyticsPage />} />
+                  <Route path="/promo-campaigns/:id" element={<PromoCampaignDetailPage />} />
                   <Route element={<AdminRoute />}>
                     <Route path="/admin/users" element={<UsersAdminPage />} />
                     <Route path="/admin/access" element={<AccessAdminPage />} />
@@ -175,6 +192,7 @@ export default function App() {
                     <Route path="/admin/billing" element={<BillingAdminPage />} />
                     <Route path="/admin/payments" element={<AdminPaymentsPage />} />
                     <Route path="/admin/tips" element={<TipsAdminPage />} />
+                    <Route path="/admin/promo-campaigns" element={<PromoCampaignsAdminPage />} />
                     <Route path="/admin/support-tickets" element={<SupportTicketsAdminPage />} />
                     <Route path="/admin/support-tickets/:id" element={<SupportTicketDetailAdminPage />} />
                     <Route path="/settings/email-templates" element={<EmailTemplatesPage />} />

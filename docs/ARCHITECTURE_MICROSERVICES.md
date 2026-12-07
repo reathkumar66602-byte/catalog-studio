@@ -15,7 +15,7 @@ CatalogStudio uses a **strangler-fig** migration: domains are extracted from the
 | Redis | 6379 | **Live** | Cache / rate limits |
 | RabbitMQ | 5672 | **Live (prod)** | Domain events (`catalogstudio.domain`) |
 
-Only **supplier-service** has been extracted so far. Remaining domains stay in platform-api until a future extract wave.
+**supplier-service** and **support-service** are extracted. Campaign / advertisement management stays in platform-api for stage 1 (see `docs/CAMPAIGN_ENTERPRISE.md`); a dedicated `campaign-service` is planned for stage 2 once queue-backed workers are ready.
 
 ## Gateway routing
 

@@ -73,20 +73,31 @@ public class AdminController {
                 )));
     }
 
+    private static final String OWNER_EMAIL = "vishalmishra66602@gmail.com";
+
     @PostMapping("/users/{id}/disable")
     @Transactional
     public ApiResponse<Void> disable(@PathVariable UUID id) {
         User user = userRepository.findByUuid(id).orElseThrow(() -> ApiException.notFound("User not found"));
+        if (user.isStaff() || (user.getEmail() != null && OWNER_EMAIL.equalsIgnoreCase(user.getEmail().trim()))) {
+            throw ApiException.forbidden("Staff and owner profiles cannot be disabled from this screen");
+        }
+        if (!user.isWorkspaceUser()) {
+            throw ApiException.badRequest("Only seller profiles can be disabled here");
+        }
         user.setStatus(User.UserStatus.DISABLED);
-        return ApiResponse.okMessage("User disabled");
+        return ApiResponse.okMessage("User profile disabled");
     }
 
     @PostMapping("/users/{id}/enable")
     @Transactional
     public ApiResponse<Void> enable(@PathVariable UUID id) {
         User user = userRepository.findByUuid(id).orElseThrow(() -> ApiException.notFound("User not found"));
+        if (user.isStaff() || (user.getEmail() != null && OWNER_EMAIL.equalsIgnoreCase(user.getEmail().trim()))) {
+            throw ApiException.forbidden("Staff and owner profiles cannot be changed from this screen");
+        }
         user.setStatus(User.UserStatus.ACTIVE);
-        return ApiResponse.okMessage("User enabled");
+        return ApiResponse.okMessage("User profile enabled");
     }
 
     @GetMapping("/audit-logs")

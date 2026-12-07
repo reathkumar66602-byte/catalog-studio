@@ -10,7 +10,7 @@ import { useI18n } from "../../i18n/LanguageProvider";
 
 type PendingAction = {
   row: AdminUserRow;
-  action: "ACTIVATE" | "DEACTIVATE" | "CHANGE_PLAN";
+  action: "ACTIVATE" | "DEACTIVATE" | "CHANGE_PLAN" | "DISABLE_PROFILE" | "ENABLE_PROFILE";
   plan: string;
   reference: string;
 };
@@ -55,19 +55,38 @@ export function UsersAdminPage() {
   );
 
   const action = useMutation({
-    mutationFn: (payload: { id: string; action: string; planName: string; reference?: string }) =>
-      api.put(`/admin/workspace/users/${payload.id}/subscription`, {
+    mutationFn: async (payload: {
+      id: string;
+      action: PendingAction["action"];
+      planName: string;
+      reference?: string;
+    }) => {
+      if (payload.action === "DISABLE_PROFILE") {
+        await api.post(`/admin/users/${payload.id}/disable`);
+        return payload.action;
+      }
+      if (payload.action === "ENABLE_PROFILE") {
+        await api.post(`/admin/users/${payload.id}/enable`);
+        return payload.action;
+      }
+      await api.put(`/admin/workspace/users/${payload.id}/subscription`, {
         action: payload.action,
         planName: payload.planName,
         reference: payload.reference,
-      }),
-    onSuccess: async (_res, variables) => {
+      });
+      return payload.action;
+    },
+    onSuccess: async (doneAction) => {
       setPending(null);
       setMessage(
-        variables.action === "ACTIVATE"
+        doneAction === "ACTIVATE"
           ? "Plan activated. The seller workspace is open and an activation row was added to the payment ledger."
-          : variables.action === "DEACTIVATE"
+          : doneAction === "DEACTIVATE"
             ? "Workspace locked. This seller will be asked to recharge."
+            : doneAction === "DISABLE_PROFILE"
+              ? "Profile disabled. This seller cannot sign in until you enable the profile again."
+              : doneAction === "ENABLE_PROFILE"
+                ? "Profile enabled. The seller can sign in again."
             : "Plan switched. Access dates are unchanged and a plan-change record was added to Transactions.",
       );
       await qc.invalidateQueries({ queryKey: ["admin-users"] });
@@ -83,16 +102,26 @@ export function UsersAdminPage() {
   function openAction(row: AdminUserRow, nextAction: PendingAction["action"]) {
     const draft = draftFor(row);
     setMessage("");
+    action.reset();
     setPending({ row, action: nextAction, plan: draft.plan, reference: draft.reference });
   }
 
   function confirmPending() {
     if (!pending) return;
+    if (pending.action === "DISABLE_PROFILE" || pending.action === "ENABLE_PROFILE") {
+      action.mutate({
+        id: pending.row.id,
+        action: pending.action,
+        planName: "",
+      });
+      return;
+    }
     const apiAction = pending.action === "CHANGE_PLAN" && !pending.row.accessEntitled ? "ACTIVATE" : pending.action;
     action.mutate({
       id: pending.row.id,
       action: apiAction,
-      planName: pending.plan,
+      // Deactivate locks the current subscription; plan dropdown must not gate the request.
+      planName: apiAction === "DEACTIVATE" ? "" : pending.plan,
       reference: pending.reference || undefined,
     });
   }
@@ -122,7 +151,7 @@ export function UsersAdminPage() {
           <option value="PAID">Active paid</option>
           <option value="TRIAL">Trial active</option>
           <option value="EXPIRED">Expired / needs recharge</option>
-          <option value="DEACTIVATED">Account deactivated</option>
+          <option value="DEACTIVATED">Profile disabled</option>
         </select>
       </label>
 
@@ -152,7 +181,7 @@ export function UsersAdminPage() {
                 <SortHeader label="Plan" field="plan" sort={sort} onSort={(next) => { setSort(next); setPage(0); }} />
               </th>
               <th>
-                <SortHeader label="Status" field="status" sort={sort} onSort={(next) => { setSort(next); setPage(0); }} />
+                <SortHeader label="Account" field="status" sort={sort} onSort={(next) => { setSort(next); setPage(0); }} />
               </th>
               <th>
                 <SortHeader label="Access" field="access" sort={sort} onSort={(next) => { setSort(next); setPage(0); }} />
@@ -207,12 +236,28 @@ export function UsersAdminPage() {
                     </select>
                     <p className="mt-1 text-xs text-slate-500">{planHint(row)}</p>
                   </td>
-                  <td className="p-3">{row.status}</td>
                   <td className="p-3">
-                    <StatusBadge entitled={row.accessEntitled} status={row.planStatus} />
+                    <span className={row.status === "DISABLED" ? "font-medium text-rose-700" : "font-medium text-slate-700"}>
+                      {row.status === "DISABLED" ? "DISABLED" : row.status}
+                    </span>
+                  </td>
+                  <td className="p-3">
+                    <StatusBadge
+                      entitled={row.status !== "DISABLED" && row.accessEntitled}
+                      status={row.status === "DISABLED" ? "PROFILE OFF" : row.planStatus}
+                    />
                   </td>
                   <td className="p-3 text-xs text-slate-500">
-                    {row.createdAt ? new Date(row.createdAt).toLocaleDateString("en-IN") : "—"}
+                    {row.createdAt
+                      ? new Date(row.createdAt).toLocaleString("en-IN", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: true,
+                        })
+                      : "—"}
                   </td>
                   <td className="p-3">
                     <CheckoutPromoCell row={row} />
@@ -229,35 +274,58 @@ export function UsersAdminPage() {
                   </td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={action.isPending}
-                        onClick={() => openAction(row, "ACTIVATE")}
-                        className="rounded-lg bg-teal-700 px-3 py-1.5 text-white"
-                      >
-                        Activate
-                      </button>
-                      <button
-                        type="button"
-                        disabled={action.isPending || !row.accessEntitled}
-                        title={
-                          row.accessEntitled
-                            ? "Switch the paid plan without collecting another payment"
-                            : "Access has ended. Prefer Cashfree auto-activate; use Activate only for manual override."
-                        }
-                        onClick={() => openAction(row, "CHANGE_PLAN")}
-                        className="rounded-lg border px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        Change plan
-                      </button>
-                      <button
-                        type="button"
-                        disabled={action.isPending}
-                        onClick={() => openAction(row, "DEACTIVATE")}
-                        className="rounded-lg border border-rose-200 px-3 py-1.5 text-rose-700"
-                      >
-                        Deactivate
-                      </button>
+                      {row.status === "DISABLED" ? (
+                        <button
+                          type="button"
+                          disabled={action.isPending}
+                          onClick={() => openAction(row, "ENABLE_PROFILE")}
+                          className="rounded-lg bg-teal-700 px-3 py-1.5 text-white"
+                        >
+                          Enable profile
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={action.isPending}
+                            onClick={() => openAction(row, "ACTIVATE")}
+                            className="rounded-lg bg-teal-700 px-3 py-1.5 text-white"
+                          >
+                            Activate
+                          </button>
+                          <button
+                            type="button"
+                            disabled={action.isPending || !row.accessEntitled}
+                            title={
+                              row.accessEntitled
+                                ? "Switch the paid plan without collecting another payment"
+                                : "Access has ended. Prefer Cashfree auto-activate; use Activate only for manual override."
+                            }
+                            onClick={() => openAction(row, "CHANGE_PLAN")}
+                            className="rounded-lg border px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Change plan
+                          </button>
+                          <button
+                            type="button"
+                            disabled={action.isPending}
+                            title="Lock tools only. Account stays Active and the seller can still sign in."
+                            onClick={() => openAction(row, "DEACTIVATE")}
+                            className="rounded-lg border border-rose-200 px-3 py-1.5 text-rose-700"
+                          >
+                            Lock access
+                          </button>
+                          <button
+                            type="button"
+                            disabled={action.isPending}
+                            title="Turn the profile off. Seller cannot sign in until you enable again."
+                            onClick={() => openAction(row, "DISABLE_PROFILE")}
+                            className="rounded-lg border border-slate-800 px-3 py-1.5 text-slate-900"
+                          >
+                            Disable profile
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -272,8 +340,12 @@ export function UsersAdminPage() {
           confirmLabel={dialog.confirmLabel}
           danger={dialog.danger}
           pending={action.isPending}
+          error={action.isError ? apiErrorMessage(action.error, "Could not update user") : undefined}
           onConfirm={dialog.infoOnly ? () => setPending(null) : confirmPending}
-          onClose={() => setPending(null)}
+          onClose={() => {
+            action.reset();
+            setPending(null);
+          }}
           cancelLabel={dialog.infoOnly ? "Close" : "Cancel"}
         >
           {dialog.body.map((line) => (
@@ -343,11 +415,36 @@ function dialogCopy(pending: PendingAction | null) {
   if (action === "DEACTIVATE") {
     return {
       title: "Lock this workspace",
-      confirmLabel: "Deactivate access",
+      confirmLabel: "Lock access",
       danger: true,
       infoOnly: false,
       body: [
         `${row.email} will be asked to recharge. Listings stay in the account. Tools stay locked until you activate a paid plan.`,
+        "Account stays Active (seller can still sign in). Access becomes needs recharge. This does not disable the profile.",
+      ],
+    };
+  }
+  if (action === "DISABLE_PROFILE") {
+    return {
+      title: "Disable this profile",
+      confirmLabel: "Disable profile",
+      danger: true,
+      infoOnly: false,
+      body: [
+        `${row.email} will not be able to sign in until you click Enable profile.`,
+        "Listings stay stored. This is stronger than Lock access.",
+      ],
+    };
+  }
+  if (action === "ENABLE_PROFILE") {
+    return {
+      title: "Enable this profile",
+      confirmLabel: "Enable profile",
+      danger: false,
+      infoOnly: false,
+      body: [
+        `${row.email} will be able to sign in again.`,
+        "If tools were locked earlier, use Activate after enabling if they still need a paid plan.",
       ],
     };
   }

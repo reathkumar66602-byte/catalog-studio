@@ -20,6 +20,7 @@ import org.springframework.util.StringUtils;
 public class SessionCacheService {
 
     private static final String KEY_PREFIX = "cs:session:";
+    private static final String GRACE_PREFIX = "cs:refresh-grace:";
 
     private final ObjectProvider<StringRedisTemplate> redisProvider;
 
@@ -72,6 +73,36 @@ public class SessionCacheService {
             redis.delete(KEY_PREFIX + refreshTokenHash);
         } catch (RuntimeException ex) {
             log.warn("Redis session evict failed: {}", ex.toString());
+        }
+    }
+
+    /**
+     * After refresh rotation, keep the previous refresh value valid briefly so racing
+     * tabs/requests that still hold the old token do not force a logout.
+     */
+    public void putRefreshGrace(String previousRefreshTokenHash, String newRefreshTokenPlain, Duration ttl) {
+        StringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null || !StringUtils.hasText(previousRefreshTokenHash) || !StringUtils.hasText(newRefreshTokenPlain)) {
+            return;
+        }
+        try {
+            redis.opsForValue().set(GRACE_PREFIX + previousRefreshTokenHash, newRefreshTokenPlain, ttl);
+        } catch (RuntimeException ex) {
+            log.warn("Redis refresh grace put failed: {}", ex.toString());
+        }
+    }
+
+    public Optional<String> getRefreshGrace(String previousRefreshTokenHash) {
+        StringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null || !StringUtils.hasText(previousRefreshTokenHash)) {
+            return Optional.empty();
+        }
+        try {
+            String value = redis.opsForValue().get(GRACE_PREFIX + previousRefreshTokenHash);
+            return StringUtils.hasText(value) ? Optional.of(value) : Optional.empty();
+        } catch (RuntimeException ex) {
+            log.warn("Redis refresh grace get failed: {}", ex.toString());
+            return Optional.empty();
         }
     }
 

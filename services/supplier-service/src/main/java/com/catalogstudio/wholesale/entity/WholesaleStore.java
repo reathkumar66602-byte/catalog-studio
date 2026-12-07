@@ -98,6 +98,18 @@ public class WholesaleStore {
     @Column(name = "invoice_terms", columnDefinition = "text")
     private String invoiceTerms;
 
+    @Column(name = "return_policy_title", length = 160)
+    private String returnPolicyTitle;
+
+    @Column(name = "return_policy_description", columnDefinition = "text")
+    private String returnPolicyDescription;
+
+    @Column(name = "exchange_policy_title", length = 160)
+    private String exchangePolicyTitle;
+
+    @Column(name = "exchange_policy_description", columnDefinition = "text")
+    private String exchangePolicyDescription;
+
     @Builder.Default
     @Column(name = "gst_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal gstPercent = new BigDecimal("18.00");

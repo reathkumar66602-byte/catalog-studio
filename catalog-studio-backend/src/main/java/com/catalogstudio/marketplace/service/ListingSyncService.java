@@ -6,6 +6,8 @@ import com.catalogstudio.inventory.entity.ProductVariant;
 import com.catalogstudio.inventory.repository.InventoryLevelRepository;
 import com.catalogstudio.inventory.repository.ProductVariantRepository;
 import com.catalogstudio.marketplace.client.AmazonSpApiClient;
+import com.catalogstudio.marketplace.client.AmazonSpApiClient.ListingWriteRequest;
+import com.catalogstudio.marketplace.client.AmazonSpApiClient.ListingWriteResult;
 import com.catalogstudio.marketplace.client.FlipkartSellerApiClient;
 import com.catalogstudio.marketplace.entity.MarketplaceConnection;
 import com.catalogstudio.marketplace.entity.MarketplaceListing;
@@ -15,6 +17,7 @@ import com.catalogstudio.marketplace.meesho.MeeshoStockUpdate;
 import com.catalogstudio.marketplace.oms.OmsChannel;
 import com.catalogstudio.marketplace.repository.MarketplaceConnectionRepository;
 import com.catalogstudio.marketplace.repository.MarketplaceListingRepository;
+import com.catalogstudio.product.entity.Product;
 import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.user.repository.UserRepository;
 import java.math.BigDecimal;
@@ -28,7 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-/** Create/update marketplace listings from CS variants + push price/stock. */
+/** Create/update/delete marketplace listings from CS variants + push price/stock. */
 @Service
 @RequiredArgsConstructor
 public class ListingSyncService {
@@ -39,6 +42,7 @@ public class ListingSyncService {
     private final InventoryLevelRepository levelRepository;
     private final FlipkartSellerApiClient flipkartSellerApiClient;
     private final AmazonSpApiClient amazonSpApiClient;
+    private final AmazonCredentialService amazonCredentialService;
     private final MeeshoPanelClient meeshoPanelClient;
     private final MeeshoCredentialService meeshoCredentialService;
     private final OmsAutoActionService autoActionService;
@@ -53,8 +57,18 @@ public class ListingSyncService {
 
     @Transactional
     public Map<String, Object> syncVariantToChannel(UUID variantUuid, String channel, BigDecimal price) {
+        return syncVariantToChannel(variantUuid, channel, price, null);
+    }
+
+    @Transactional
+    public Map<String, Object> syncVariantToChannel(
+            UUID variantUuid, String channel, BigDecimal price, String amazonProductType) {
         Long userId = SecurityUtils.currentUserId();
         OmsChannel ch = OmsChannel.valueOf(channel.trim().toUpperCase());
+        if (ch == OmsChannel.MYNTRA) {
+            throw ApiException.badRequest(
+                    "Myntra OMS is not live yet. Complete partner registration (merchant id + secret), then enable MYNTRA_OMS_ENABLED.");
+        }
         ProductVariant variant = variantRepository.findByUuidAndUserId(variantUuid, userId)
                 .orElseThrow(() -> ApiException.notFound("Variant not found"));
 
@@ -63,12 +77,19 @@ public class ListingSyncService {
                     if (ch == OmsChannel.MEESHO) {
                         return meeshoCredentialService.ensureConnection(userId, userRepository);
                     }
+                    if (ch == OmsChannel.AMAZON) {
+                        return amazonCredentialService.requireConnection(userId, userRepository);
+                    }
                     throw ApiException.badRequest("Connect/sync " + ch.name() + " OMS first");
                 });
 
         InventoryLevel level = levelRepository.findByVariantId(variant.getId()).orElse(null);
         int stock = level == null ? 0 : Math.max(0, level.getOnHand() - level.getReserved());
         BigDecimal listingPrice = price != null ? price : variant.getPrice();
+        Product product = variant.getProduct();
+        String title = firstNonBlank(
+                product == null ? null : product.getName(),
+                variant.getSku());
 
         MarketplaceListing listing = listingRepository.findByVariantIdAndConnectionId(variant.getId(), connection.getId())
                 .orElseGet(() -> MarketplaceListing.builder()
@@ -79,6 +100,7 @@ public class ListingSyncService {
         if (!StringUtils.hasText(listing.getExternalListingId())) {
             listing.setExternalListingId(variant.getSku());
         }
+        listing.setOfferTitle(title);
         listing.setPrice(listingPrice);
         listing.setStockMirror(stock);
         listing.setStatus(stock <= 0 ? "PAUSED" : "LIVE");
@@ -86,29 +108,101 @@ public class ListingSyncService {
         listing.setLastError(null);
 
         try {
-            List<MeeshoStockUpdate> updates = List.of(new MeeshoStockUpdate(variant.getSku(), stock));
-            int pushed = switch (ch) {
-                case FLIPKART -> flipkartSellerApiClient.pushStock(updates);
-                case AMAZON -> amazonSpApiClient.pushStock(updates);
-                case MEESHO -> {
-                    MeeshoPanelSession session = meeshoCredentialService.requireSession(userId);
-                    yield meeshoPanelClient.pushStock(session, updates);
+            if (ch == OmsChannel.AMAZON) {
+                String productType = firstNonBlank(
+                        amazonProductType,
+                        product == null ? null : product.getProductType(),
+                        "PRODUCT");
+                Double priceVal = listingPrice == null ? null : listingPrice.doubleValue();
+                ListingWriteResult upsert = amazonSpApiClient.upsertListing(
+                        userId,
+                        new ListingWriteRequest(
+                                variant.getSku(),
+                                title,
+                                productType,
+                                "new_new",
+                                priceVal,
+                                stock,
+                                variant.getBarcode()));
+                if (!upsert.ok()) {
+                    // Existing ASINs often accept stock/price PATCH even when full PUT needs richer attrs.
+                    ListingWriteResult patch = amazonSpApiClient.patchStockAndPrice(
+                            amazonCredentialService.resolve(userId),
+                            variant.getSku(),
+                            stock,
+                            priceVal);
+                    if (!patch.ok()) {
+                        listing.setStatus("ERROR");
+                        listing.setLastError("Amazon upsert failed: " + upsert.message()
+                                + " | patch: " + patch.message());
+                    } else {
+                        listing.setLastPushedStock(stock);
+                        if (listingPrice != null) {
+                            listing.setLastPushedPrice(listingPrice);
+                        }
+                        listing.setLastError("Upsert partial — stock/price patched. Full create needs Amazon product type + identifiers: "
+                                + upsert.message());
+                    }
+                } else {
+                    listing.setLastPushedStock(stock);
+                    if (listingPrice != null) {
+                        listing.setLastPushedPrice(listingPrice);
+                    }
                 }
-            };
-            if (listingPrice != null) {
-                Map<String, Double> prices = Map.of(variant.getSku(), listingPrice.doubleValue());
-                autoActionService.syncPrices(userId, ch.name(), prices);
-                listing.setLastPushedPrice(listingPrice);
-            }
-            listing.setLastPushedStock(stock);
-            if (pushed == 0) {
-                listing.setLastError("Stock push returned 0 — check channel credentials / listing SKU");
-                listing.setStatus("ERROR");
+            } else {
+                List<MeeshoStockUpdate> updates = List.of(new MeeshoStockUpdate(variant.getSku(), stock));
+                int pushed = switch (ch) {
+                    case FLIPKART -> flipkartSellerApiClient.pushStock(updates);
+                    case MEESHO -> {
+                        MeeshoPanelSession session = meeshoCredentialService.requireSession(userId);
+                        yield meeshoPanelClient.pushStock(session, updates);
+                    }
+                    case AMAZON, MYNTRA -> 0;
+                };
+                if (listingPrice != null) {
+                    Map<String, Double> prices = Map.of(variant.getSku(), listingPrice.doubleValue());
+                    autoActionService.syncPrices(userId, ch.name(), prices);
+                    listing.setLastPushedPrice(listingPrice);
+                }
+                listing.setLastPushedStock(stock);
+                if (pushed == 0) {
+                    listing.setLastError("Stock push returned 0 — check channel credentials / listing SKU");
+                    listing.setStatus("ERROR");
+                }
             }
         } catch (Exception ex) {
             listing.setStatus("ERROR");
             listing.setLastError(ex.getMessage());
         }
+        listingRepository.save(listing);
+        return toMap(listing);
+    }
+
+    @Transactional
+    public Map<String, Object> deleteListing(UUID listingUuid) {
+        Long userId = SecurityUtils.currentUserId();
+        MarketplaceListing listing = listingRepository.findByUuidAndVariant_Product_User_Id(listingUuid, userId)
+                .orElseThrow(() -> ApiException.notFound("Listing not found"));
+        String marketplace = listing.getConnection().getMarketplace();
+        String sku = StringUtils.hasText(listing.getExternalSku())
+                ? listing.getExternalSku()
+                : listing.getVariant().getSku();
+
+        if ("AMAZON".equalsIgnoreCase(marketplace)) {
+            ListingWriteResult deleted = amazonSpApiClient.deleteListing(userId, sku);
+            if (!deleted.ok()) {
+                throw ApiException.badRequest("Amazon delete failed: " + deleted.message());
+            }
+        } else if ("MYNTRA".equalsIgnoreCase(marketplace)) {
+            throw ApiException.badRequest("Myntra delete is not available until partner API credentials are live.");
+        } else {
+            // Flipkart/Meesho: mark deleted locally; remote delist follows their channel APIs later.
+            listing.setLastError("Remote delete not implemented for " + marketplace + "; marked DELETED in Catalog Studio.");
+        }
+        listing.setStatus("DELETED");
+        listing.setStockMirror(0);
+        listing.setLastPushedStock(0);
+        listing.setLastSyncedAt(Instant.now());
         listingRepository.save(listing);
         return toMap(listing);
     }
@@ -127,5 +221,17 @@ public class ListingSyncService {
         map.put("lastSyncedAt", listing.getLastSyncedAt());
         map.put("lastError", listing.getLastError());
         return map;
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return null;
     }
 }

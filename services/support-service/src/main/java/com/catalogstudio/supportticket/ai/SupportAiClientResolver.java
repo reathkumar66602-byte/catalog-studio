@@ -30,15 +30,40 @@ public class SupportAiClientResolver {
             };
             SupportAiClient.AiReply reply = client.reply(locale, history, userMessage, kbContext);
             if (reply == null || reply.content() == null || reply.content().isBlank()) {
-                return SupportAiClient.AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
+                return fallbackProductReply(locale, history, userMessage, kbContext, provider, "empty reply");
             }
             if (!reply.confident()) {
+                // Prefer a product mock answer over forcing a ticket when the LLM hedges.
+                SupportAiClient.AiReply mock = mockSupportClient.reply(locale, history, userMessage, kbContext);
+                if (mock != null && mock.confident() && mock.content() != null && !mock.content().isBlank()
+                        && !mock.suggestTicket()) {
+                    return mock;
+                }
                 return new SupportAiClient.AiReply(reply.content(), false, true);
             }
             return reply;
         } catch (Exception ex) {
             log.warn("Support AI provider {} failed: {}", provider, ex.toString());
-            return SupportAiClient.AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
+            return fallbackProductReply(locale, history, userMessage, kbContext, provider, ex.toString());
         }
+    }
+
+    private SupportAiClient.AiReply fallbackProductReply(
+            String locale,
+            List<SupportAiClient.ChatTurn> history,
+            String userMessage,
+            String kbContext,
+            String provider,
+            String reason) {
+        try {
+            SupportAiClient.AiReply mock = mockSupportClient.reply(locale, history, userMessage, kbContext);
+            if (mock != null && mock.content() != null && !mock.content().isBlank() && !mock.suggestTicket()) {
+                log.info("Support AI fell back to product mock after {} failure: {}", provider, reason);
+                return mock;
+            }
+        } catch (Exception mockEx) {
+            log.warn("Support mock fallback failed: {}", mockEx.toString());
+        }
+        return SupportAiClient.AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
     }
 }

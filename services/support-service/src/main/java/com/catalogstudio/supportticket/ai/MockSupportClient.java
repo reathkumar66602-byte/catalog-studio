@@ -2,6 +2,7 @@ package com.catalogstudio.supportticket.ai;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -10,68 +11,116 @@ public class MockSupportClient implements SupportAiClient {
     @Override
     public AiReply reply(String locale, List<ChatTurn> history, String userMessage, String kbContext) {
         String msg = userMessage == null ? "" : userMessage.toLowerCase(Locale.ROOT);
+        String code = locale == null || locale.isBlank() ? "en" : locale.toLowerCase();
+
         if (containsAny(msg, "password", "otp", "api key", "secret", "refund", "cancel plan")) {
             return AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
         }
+
+        if (containsAny(msg, "trending", "ট্রেন্ড", "ट्रेंडिंग", "bestseller", "best seller", "viral product")) {
+            return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.TRENDING), true, false);
+        }
+
+        if (containsAny(msg, "meesho calculator", "profit calculator", "commission calculator")) {
+            return new AiReply(t(code,
+                    "The Meesho profit calculator estimates selling price, commission, shipping, returns, and profit. Open Tools → Meesho calculator.",
+                    "Meesho ಪ್ರಾಫಿಟ್ ಕ್ಯಾಲ್ಕುಲೇಟರ್ ಮಾರಾಟ ಬೆಲೆ/ಕಮಿಷನ್/ಶಿಪ್ಪಿಂಗ್/ಲಾಭ ಅಂದಾಜು ಮಾಡುತ್ತದೆ. Tools → Meesho calculator ತೆರೆಯಿರಿ.",
+                    "Meesho லாபக் கணிப்பான் விற்பனை விலை/கமிஷன்/லாபத்தை கணக்கிடும். Tools → Meesho calculator திறக்கவும்."), true, false);
+        }
+
+        if (containsAny(msg, "extension", "autofill", "chrome extension")) {
+            return new AiReply(t(code,
+                    "The Catalog Studio Chrome extension autofills Meesho listing fields from your workspace. Pair it from Extension while signed in.",
+                    "Catalog Studio Chrome ವಿಸ್ತರಣೆ workspace ಉತ್ಪನ್ನಗಳಿಂದ Meesho ಫೀಲ್ಡ್‌ಗಳನ್ನು ಭರ್ತಿ ಮಾಡುತ್ತದೆ. Extension ನಿಂದ pair ಮಾಡಿ.",
+                    "Catalog Studio Chrome நீட்டிப்பு workspace பொருட்களிலிருந்து Meesho புலங்களை நிரப்பும். Extension-இல் pair செய்யவும்."), true, false);
+        }
+
+        if (containsAny(msg, "label", "crop", "merge pdf", "shipping label")) {
+            return new AiReply(t(code,
+                    "Label tools crop/merge Meesho and Flipkart shipping-label PDFs. Open Tools → Labels.",
+                    "Label ಪರಿಕರಗಳು Meesho/Flipkart ಶಿಪ್ಪಿಂಗ್-ಲೇಬಲ್ PDF crop/merge ಮಾಡುತ್ತವೆ. Tools → Labels ತೆರೆಯಿರಿ.",
+                    "Label கருவிகள் Meesho/Flipkart ஷிப்பிங்-லேபிள் PDF-ஐ crop/merge செய்யும். Tools → Labels திறக்கவும்."), true, false);
+        }
+
         if (containsAny(msg, "meesho")) {
-            return new AiReply(
-                    "CatalogStudio can sync Meesho via the supplier-panel OMS path when enabled. "
-                            + "Use Marketplaces / OMS in the dashboard for connection and order import. "
-                            + "Do not share Meesho passwords here. If sync fails, create a Marketplace ticket.",
-                    true,
-                    false);
+            return new AiReply(t(code,
+                    "Catalog Studio can sync Meesho via supplier-panel OMS when enabled. Use Marketplaces / Orders. Do not share Meesho passwords here.",
+                    "ಸಕ್ರಿಯವಾದಾಗ Catalog Studio Meesho supplier-panel OMS ಮೂಲಕ ಸಿಂಕ್ ಮಾಡಬಹುದು. Marketplaces / Orders ಬಳಸಿ. ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಬೇಡಿ.",
+                    "இயக்கப்பட்டால் Catalog Studio Meesho supplier-panel OMS வழியாக ஒத்திசைக்கும். Marketplaces / Orders பயன்படுத்தவும். கடவுச்சொல் பகிர வேண்டாம்."), true, false);
         }
+
         if (containsAny(msg, "amazon", "flipkart")) {
-            return new AiReply(
-                    "Amazon (SP-API) and Flipkart (API Partner) connections are managed as OMS integrations. "
-                            + "OAuth/partner credentials are configured by the platform — never paste secrets in chat. "
-                            + "Open Marketplaces settings or create a ticket if a connection error persists.",
-                    true,
-                    false);
+            return new AiReply(t(code,
+                    "Amazon (SP-API) and Flipkart connections are under Marketplaces / OMS. Never paste client secrets in chat.",
+                    "Amazon (SP-API) ಮತ್ತು Flipkart ಸಂಪರ್ಕಗಳು Marketplaces / OMS ನಲ್ಲಿವೆ. Client secret ಚಾಟ್‌ನಲ್ಲಿ ಹಾಕಬೇಡಿ.",
+                    "Amazon (SP-API) மற்றும் Flipkart இணைப்புகள் Marketplaces / OMS-இல் உள்ளன. Client secret அரட்டையில் ஒட்ட வேண்டாம்."), true, false);
         }
-        if (containsAny(msg, "wholesale", "supplier", "gstin", "gst")) {
-            return new AiReply(
-                    "The wholesale Live Stock module lets suppliers verify GSTIN, publish wholesale products, "
-                            + "and fulfil retailer orders with GST bills. Retailers browse and place orders from the wholesale catalog.",
-                    true,
-                    false);
+
+        if (containsAny(msg, "wholesale", "supplier", "gstin", "live stock", "livestock", "live-stock",
+                "লাইভ স্টক", "लाइव स्टॉक", "create supplier", "supplier account", "supplier store")
+                || (msg.contains("live") && msg.contains("stock"))) {
+            return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.LIVE_STOCK), true, false);
         }
+
         if (containsAny(msg, "billing", "subscription", "plan", "quota", "payment", "cashfree")) {
-            return new AiReply(
-                    "Plans control CatalogStudio feature access and quotas (products, photos, shoot). "
-                            + "Payments go through the configured billing/payment flow. "
-                            + "I cannot change plans or issue refunds — create a Billing ticket with your payment reference.",
-                    true,
-                    false);
+            return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.BILLING), true, false);
         }
-        if (containsAny(msg, "shoot", "photo", "image", "ai")) {
-            return new AiReply(
-                    "Product shoot / AI image tools prepare listing photos and consume plan photo quotas. "
-                            + "Use Products / Shoot in the dashboard. If a generation fails, create a Technical ticket with the error time.",
-                    true,
-                    false);
+
+        if (containsAny(msg, "shoot", "photo ai", "ai photo", "ai image", "catalog photo", "product photo", "image generation")) {
+            return new AiReply(t(code,
+                    "Product Shoot prepares AI catalog photos and uses plan photo quota. Open Shoot in the dashboard. Separate from Trending.",
+                    "Product Shoot AI ಕ್ಯಾಟಲಾಗ್ ಫೋಟೋಗಳನ್ನು ತಯಾರಿಸುತ್ತದೆ ಮತ್ತು ಫೋಟೋ ಕೋಟಾ ಬಳಸುತ್ತದೆ. Dashboard → Shoot ತೆರೆಯಿರಿ. Trending ನಿಂದ ಬೇರೆ.",
+                    "Product Shoot AI அட்டவணை புகைப்படங்களை உருவாக்கி கோட்டா பயன்படுத்தும். Dashboard → Shoot திறக்கவும். Trending அல்ல."), true, false);
         }
-        if (containsAny(msg, "order", "oms", "label", "courier", "shiprocket", "delhivery")) {
-            return new AiReply(
-                    "The OMS board collects marketplace orders for fulfilment and can generate courier labels when integrations are configured. "
-                            + "Include the order number in a ticket if a label or sync fails.",
-                    true,
-                    false);
+
+        if (containsAny(msg, "inventory", "stock", "variant")) {
+            return new AiReply(t(code,
+                    "Inventory tracks on-hand quantities for products and variants. Wholesale goods receipts can credit stock.",
+                    "Inventory ಉತ್ಪನ್ನ/ವೇರಿಯಂಟ್ ಸ್ಟಾಕ್ ಅನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡುತ್ತದೆ. Wholesale goods receipt ಸ್ಟಾಕ್ ಹೆಚ್ಚಿಸಬಹುದು.",
+                    "Inventory தயாரிப்பு/வேரியன்ட் இருப்பு கண்காணிக்கும். Wholesale goods receipt இருப்பை அதிகரிக்கலாம்."), true, false);
         }
+
+        if (containsAny(msg, "order", "oms", "courier", "shiprocket", "delhivery")) {
+            return new AiReply(t(code,
+                    "The OMS board collects marketplace orders for fulfilment and courier labels when configured. Include the order number in a ticket if needed.",
+                    "OMS ಬೋರ್ಡ್ ಮಾರುಕಟ್ಟೆ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಕೊರಿಯರ್ ಲೇಬಲ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸುತ್ತದೆ. ಟಿಕೆಟ್‌ನಲ್ಲಿ ಆರ್ಡರ್ ಸಂಖ್ಯೆ ಸೇರಿಸಿ.",
+                    "OMS பலகை சந்தை ஆர்டர்கள் மற்றும் கூரியர் லேபிள்களை நிர்வகிக்கும். டிக்கெட்டில் ஆர்டர் எண் சேர்க்கவும்."), true, false);
+        }
+
         if (kbContext != null && !kbContext.isBlank() && kbContext.length() > 40) {
             String snippet = kbContext.length() > 600 ? kbContext.substring(0, 600) + "…" : kbContext;
             return new AiReply(
-                    "Here is what CatalogStudio docs say that may help:\\n\\n" + snippet
-                            + "\\n\\nIf this does not answer your question, create a support ticket.",
+                    SupportChatCopy.pick(code, SupportChatCopy.DOCS_INTRO)
+                            + snippet
+                            + SupportChatCopy.pick(code, SupportChatCopy.DOCS_OUTRO),
                     true,
                     false);
         }
+
         return AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
+    }
+
+    /** Shorter intents: kn/ta localized; other locales use English until mapped in SupportChatCopy. */
+    private static String t(String code, String en, String kn, String ta) {
+        return SupportChatCopy.pick(code, Map.ofEntries(
+                Map.entry("en", en),
+                Map.entry("kn", kn),
+                Map.entry("ta", ta),
+                Map.entry("hi", en),
+                Map.entry("bn", en),
+                Map.entry("mr", en),
+                Map.entry("gu", en),
+                Map.entry("pa", en),
+                Map.entry("ur", en),
+                Map.entry("or", en),
+                Map.entry("ja", en),
+                Map.entry("zh", en)
+        ));
     }
 
     private boolean containsAny(String haystack, String... needles) {
         for (String n : needles) {
-            if (haystack.contains(n)) {
+            if (haystack.contains(n.toLowerCase(Locale.ROOT))) {
                 return true;
             }
         }

@@ -80,6 +80,12 @@ public class CampaignService {
         template.setSubject(request.subject());
         template.setBodyText(request.bodyText());
         template.setBodyHtml(request.bodyHtml());
+        if (request.providerTemplateName() != null) {
+            template.setProviderTemplateName(blankToNull(request.providerTemplateName()));
+        }
+        if (request.templateLanguage() != null && StringUtils.hasText(request.templateLanguage())) {
+            template.setTemplateLanguage(request.templateLanguage().trim());
+        }
         if (request.variables() != null) {
             template.setVariablesJson(request.variables());
         }
@@ -99,9 +105,19 @@ public class CampaignService {
                 t.getSubject(),
                 t.getBodyText(),
                 t.getBodyHtml(),
+                t.getProviderTemplateName(),
+                t.getTemplateLanguage(),
                 t.getVariablesJson(),
                 t.isEnabled(),
                 t.getUpdatedAt());
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional(readOnly = true)
@@ -391,8 +407,23 @@ public class CampaignService {
         if (template == null) {
             return "WhatsApp template missing for " + type;
         }
-        String body = EmailTemplateRenderer.render(template.getBodyText(), vars);
-        String fail = whatsAppOutboundService.sendText(user.getMobile(), body);
+        // Dynamic Meta/Zoho: provider_template_name + language from DB; body params ordered.
+        // One listed variable → that value is {{1}}. Multiple → full rendered body_text is {{1}}
+        // (Meta marketing templates usually expose a single body variable).
+        List<String> bodyParams = new ArrayList<>();
+        List<String> declared = template.getVariablesJson();
+        if (declared != null && declared.size() == 1 && StringUtils.hasText(declared.get(0))) {
+            String key = declared.get(0).trim();
+            bodyParams.add(EmailTemplateRenderer.render("{{" + key + "}}", vars).trim());
+        } else {
+            bodyParams.add(EmailTemplateRenderer.render(template.getBodyText(), vars).trim());
+        }
+        String fail = whatsAppOutboundService.sendTemplate(
+                user.getMobile(),
+                new com.catalogstudio.campaign.dto.WhatsAppTemplateSend(
+                        template.getProviderTemplateName(),
+                        template.getTemplateLanguage(),
+                        bodyParams));
         if (fail == null) {
             return null;
         }

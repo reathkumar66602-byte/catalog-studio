@@ -9,6 +9,8 @@ public record NotificationTemplateUpdateRequest(
         @Size(max = 255) String subject,
         @NotBlank String bodyText,
         String bodyHtml,
+        @Size(max = 120) String providerTemplateName,
+        @Size(max = 16) String templateLanguage,
         List<String> variables,
         Boolean enabled
 ) {}

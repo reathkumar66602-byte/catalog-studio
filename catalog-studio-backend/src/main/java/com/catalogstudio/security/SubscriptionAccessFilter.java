@@ -34,6 +34,8 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             "/api/v1/payments",
             "/api/v1/extension",
             "/api/v1/app-guide",
+            "/api/v1/tutorials",
+            "/api/v1/tips",
             "/swagger-ui",
             "/v3/api-docs",
             "/actuator"

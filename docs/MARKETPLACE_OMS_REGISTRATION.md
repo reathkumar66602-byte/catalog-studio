@@ -126,38 +126,44 @@ You do **not** need a Professional Selling account only to develop SP-API apps w
     - Note **LWA Client ID** and **Client Secret**  
     - Complete Appstore listing requirements for public apps  
 
-### Suggested OAuth redirect (align with backend when implemented)
+### OAuth URIs (implemented)
+
+Register these exact HTTPS routes on the Catalog Studio SP-API app (SPP → Edit App):
 
 ```text
-https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback
+OAuth Login URI:    https://www.catalogstudio.in/marketplaces/amazon/oauth
+OAuth Redirect URI: https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback
 ```
 
-Use the exact HTTPS route your backend exposes. Until OAuth callback is implemented, you can still create the SPP app and keep sandbox testing with authorized test sellers.
+Prod sellers use **Connect with Amazon** on OMS / Marketplaces. Platform owns LWA Client ID/Secret; each seller’s refresh token is stored encrypted after Allow. Draft apps include `version=beta` via `AMAZON_OAUTH_DRAFT=true`.
 
 ### Map Amazon credentials into Catalog Studio
 
-After approval, set production secrets (never commit):
+After approval, set production secrets on the VM `.env.gcp` (never commit):
 
 ```env
 AMAZON_OMS_ENABLED=true
 AMAZON_LWA_CLIENT_ID=<from SP-API / LWA app>
 AMAZON_LWA_CLIENT_SECRET=<from SP-API / LWA app>
-AMAZON_LWA_REFRESH_TOKEN=<seller-authorized refresh token; per seller in multi-tenant OAuth>
+AMAZON_APPLICATION_ID=<amzn1.sp.solution....>
+AMAZON_LWA_REFRESH_TOKEN=   # optional platform ops only; sellers use OAuth
 AMAZON_MARKETPLACE_ID=A21TJRUUN4KGV
 AMAZON_SP_API_SANDBOX=false
+AMAZON_OAUTH_DRAFT=true
+AMAZON_OAUTH_REDIRECT_URI=https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback
 ```
 
 Notes:
 
 - `A21TJRUUN4KGV` = Amazon.in marketplace id (already default in Catalog Studio).  
-- Public multi-seller SaaS should store **per-seller refresh tokens** after OAuth, not one global refresh token forever. The platform OMS env vars are the bootstrap / ops path already wired in `application.yml`; per-tenant OAuth is the long-term public-app model.  
-- Keep `AMAZON_SP_API_SANDBOX=true` until production approval and first live seller authorization.
+- Public multi-seller SaaS stores **per-seller refresh tokens** after OAuth; env LWA Client ID/Secret are the platform app credentials.
 
 ### Catalog Studio code touchpoints
 
 - Env / config: `catalog-studio-backend/src/main/resources/application.yml` → `oms.amazon`  
-- Admin OMS: Marketplaces page → Platform OMS  
-- SP-API controller: `/api/v1/marketplaces/amazon/sp-api`
+- OAuth: `/api/v1/marketplaces/amazon/oauth/start`, `/oauth/continue`, `/callback`  
+- UI: Marketplaces → **Connect with Amazon**  
+- SP-API status/connect: `/api/v1/marketplaces/amazon/sp-api`
 
 ---
 
@@ -334,13 +340,22 @@ Before Amazon reviews your public developer profile, confirm:
 
 ---
 
+## D) Myntra — Partner / PPMP OMS track
+
+Myntra is **not** open self-serve like Amazon SPP or Flipkart Partner. Follow **`docs/MYNTRA_PARTNER_REGISTRATION.md`**.
+
+Summary: raise an MMIP OMS integration ticket → receive Merchant ID + Secret + Warehouse ID → set `MYNTRA_*` env → enable after test SKU/order. Channel enum + Platform OMS chip are scaffolded; live client ships after credentials.
+
+---
+
 ## Recommended order of work
 
 1. **Flipkart Partner register** (faster partner verification ~72h) — create third-party app + save App ID/Secret.  
 2. **Amazon SPP** — identity verification + Public Developer profile (longest review).  
 3. **Meesho** — supplier panel for current OMS; send partner API email in parallel.  
-4. Paste credentials into production secrets and enable OMS flags.  
-5. Implement Flipkart (and Amazon) **OAuth callbacks** for true multi-seller connect if not already live.
+4. **Myntra** — MMIP OMS ticket with pilot PPMP seller (see `docs/MYNTRA_PARTNER_REGISTRATION.md`).  
+5. Paste credentials into production secrets and enable OMS flags.  
+6. Amazon/Flipkart OAuth callbacks for multi-seller connect (Amazon OAuth live; Flipkart pending partner approval).
 
 ---
 
@@ -350,4 +365,5 @@ Before Amazon reviews your public developer profile, confirm:
 - Amazon SPP: https://solutionproviderportal.amazon.com/  
 - Flipkart FMSAPI / application types: https://seller.flipkart.com/api-docs/FMSAPI.html  
 - Flipkart Partner register: https://www.partner.flipkart.com/register  
+- Myntra MMIP: https://mmip.myntrainfo.com/  
 - Catalog Studio env template: `/.env.example` (Platform OMS section)

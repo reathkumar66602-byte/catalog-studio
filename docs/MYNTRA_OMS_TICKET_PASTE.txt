@@ -1,0 +1,33 @@
+﻿Subject line to use in Myntra Partner Portal ticket:
+
+OMS migration / integration request — Catalog Studio (PPMP)
+
+Ticket body (paste into Partner Portal → Help / Raise ticket):
+
+Hello Myntra Partner / Integration team,
+
+We operate Catalog Studio (https://www.catalogstudio.in), a multi-channel OMS for Indian sellers (Amazon SP-API, Flipkart Partner API, Meesho panel, and now Myntra PPMP — Base.com-style multi-seller).
+
+Please enable / migrate PPMP API access for OMS integration with Catalog Studio:
+
+- Company / OMS: Catalog Studio (Shritaji)
+- Website: https://www.catalogstudio.in
+- Contact: support@catalogstudio.in | +91 9560111849
+- Pilot seller: Bhagawati / Shritaji (same business as Catalog Studio ops) — update Seller ID if different on your portal
+- Business model: PPMP (third-party OMS / API), not M-Direct only
+- Required from Myntra: Merchant ID, Client Secret / Secret Key, Store Code / Warehouse ID(s), v4 API auth details
+- Scope: inventory push, order create/update, RTD, invoice/label download, returns
+- We will clear pending orders / set pilot stock as required for migration validation, then complete single-SKU inventory sync + test order before go-live
+- Inbound webhook: Catalog Studio will share an access token on this ticket once Merchant ID is issued (same pattern as other OMS partners)
+
+Thank you,
+Catalog Studio
+support@catalogstudio.in
++91 9560111849
+
+---
+How to submit (Myntra requires seller login):
+1) Open https://partners.myntrainfo.com/ and sign in with your Myntra Partner / PPMP seller account
+2) Raise ticket / Help → OMS migration or Integration
+3) Paste the body above
+4) Reply to this email with the ticket number when created

@@ -72,7 +72,10 @@ public class PaymentTransactionService {
             discount = nz(pricing.discountAmount());
             promo = pricing.promoCode();
             gstin = pricing.companyGstin();
-        } else if (type != TransactionType.TRIAL && plan != null && plan.getPrice() != null) {
+        } else if (type != TransactionType.TRIAL
+                && type != TransactionType.DEACTIVATION
+                && plan != null
+                && plan.getPrice() != null) {
             amount = plan.getPrice();
             base = plan.getPrice();
             BillingSettings billing = billingSettingsService.current();

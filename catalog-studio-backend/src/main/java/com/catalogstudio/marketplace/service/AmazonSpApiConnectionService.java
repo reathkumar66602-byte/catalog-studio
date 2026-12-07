@@ -1,6 +1,7 @@
 package com.catalogstudio.marketplace.service;
 
 import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.marketplace.crypto.CredentialCrypto;
 import com.catalogstudio.marketplace.dto.AmazonSpApiConnectRequest;
 import com.catalogstudio.marketplace.dto.AmazonSpApiConnectionResponse;
@@ -17,8 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Stores Amazon SP-API LWA credentials for later orders/inventory sync.
- * Live SP-API calls are not enabled until the HTTP client is wired.
+ * Stores Amazon SP-API LWA credentials per seller for OMS sync (Base.com-style).
+ * Live calls resolve these via {@link AmazonCredentialService}.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +33,7 @@ public class AmazonSpApiConnectionService {
     private final MarketplaceConnectionRepository connectionRepository;
     private final UserRepository userRepository;
     private final CredentialCrypto credentialCrypto;
+    private final CatalogStudioProperties properties;
 
     @Transactional(readOnly = true)
     public AmazonSpApiConnectionResponse status(Long userId) {
@@ -46,12 +48,18 @@ public class AmazonSpApiConnectionService {
                         null,
                         null,
                         DEFAULT_MARKETPLACE_ID,
+                        null,
                         false,
                         false,
-                        true,
-                        "Create a private SP-API app in Seller Central → Apps & Services → Develop Apps. "
-                                + "Paste LWA Client ID, Client Secret, and Refresh Token here.",
-                        null));
+                        properties.oms().amazon().sandbox(),
+                        false,
+                        oauthReady()
+                                ? "Click Connect with Amazon and authorize Catalog Studio in Seller Central. "
+                                  + "Seller ID is stored from Allow — required for create/update/delete listings."
+                                : "Amazon OAuth is not live yet. Platform must set AMAZON_OMS_ENABLED, LWA Client ID/Secret, "
+                                  + "and AMAZON_APPLICATION_ID.",
+                        null,
+                        oauthReady()));
     }
 
     @Transactional
@@ -66,24 +74,30 @@ public class AmazonSpApiConnectionService {
             throw ApiException.badRequest("Refresh token looks too short. Authorize the app in Seller Central first.");
         }
 
-        boolean sandbox = request.sandbox() == null || request.sandbox();
+        // Prefer production when caller omits sandbox (OAuth/prod path). Explicit true keeps sandbox.
+        boolean sandbox = Boolean.TRUE.equals(request.sandbox());
         String marketplaceId = StringUtils.hasText(request.marketplaceId())
                 ? request.marketplaceId().trim()
                 : DEFAULT_MARKETPLACE_ID;
+        String sellerId = StringUtils.hasText(request.sellerId()) ? request.sellerId().trim() : null;
 
         Map<String, Object> config = new HashMap<>();
         config.put("clientId", clientId);
         config.put("clientSecretEnc", credentialCrypto.encrypt(clientSecret));
         config.put("refreshTokenEnc", credentialCrypto.encrypt(refreshToken));
         config.put("marketplaceId", marketplaceId);
+        if (StringUtils.hasText(sellerId)) {
+            config.put("sellerId", sellerId);
+        }
         config.put("sandbox", sandbox);
         config.put("accountLabel", StringUtils.hasText(request.accountLabel())
                 ? request.accountLabel().trim()
                 : "Amazon main");
-        config.put("syncEnabled", false);
+        config.put("syncEnabled", true);
+        config.put("credentialSource", "CONNECTION_DB");
         config.put("syncNote", sandbox
-                ? "Credentials saved (Sandbox). Stock/order sync turns on after SP-API client is enabled."
-                : "Credentials saved (Production). Stock/order sync turns on after SP-API client is enabled.");
+                ? "Credentials saved (Sandbox). OMS can sync orders/stock with these LWA credentials."
+                : "Credentials saved (Production). OMS can sync orders/stock with these LWA credentials.");
 
         MarketplaceConnection connection = connectionRepository.findByUserIdAndMarketplace(userId, MARKETPLACE)
                 .orElseGet(() -> MarketplaceConnection.builder()
@@ -123,6 +137,7 @@ public class AmazonSpApiConnectionService {
         boolean refresh = StringUtils.hasText(stringVal(cfg.get("refreshTokenEnc")))
                 || StringUtils.hasText(stringVal(cfg.get("refreshToken")));
         boolean sandbox = cfg.get("sandbox") == null || boolVal(cfg.get("sandbox"));
+        boolean syncEnabled = boolVal(cfg.get("syncEnabled"));
         String marketplaceId = stringVal(cfg.get("marketplaceId"));
         if (!StringUtils.hasText(marketplaceId)) {
             marketplaceId = DEFAULT_MARKETPLACE_ID;
@@ -135,11 +150,18 @@ public class AmazonSpApiConnectionService {
                 stringVal(cfg.get("accountLabel")),
                 mask(clientId),
                 marketplaceId,
+                stringVal(cfg.get("sellerId")),
                 secret,
                 refresh,
                 sandbox,
+                syncEnabled,
                 stringVal(cfg.get("syncNote")),
-                connection.getLastActivityAt());
+                connection.getLastActivityAt(),
+                oauthReady());
+    }
+
+    private boolean oauthReady() {
+        return properties.oms().amazon().oauthReady();
     }
 
     private static String stringVal(Object value) {

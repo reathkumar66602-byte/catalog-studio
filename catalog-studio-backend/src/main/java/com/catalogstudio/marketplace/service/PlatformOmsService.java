@@ -53,6 +53,7 @@ public class PlatformOmsService {
     private final MeeshoStatusMapper meeshoStatusMapper;
     private final FlipkartSellerApiClient flipkartSellerApiClient;
     private final AmazonSpApiClient amazonSpApiClient;
+    private final AmazonCredentialService amazonCredentialService;
     private final OmsAutoActionService autoActionService;
 
     @Transactional(readOnly = true)
@@ -60,7 +61,11 @@ public class PlatformOmsService {
         CatalogStudioProperties.Oms oms = properties.oms();
         return new OmsPlatformStatusResponse(
                 "CATALOG_STUDIO",
-                List.of(flipkartStatus(oms.flipkart()), amazonStatus(oms.amazon()), meeshoStatus(oms.meesho())),
+                List.of(
+                        flipkartStatus(oms.flipkart()),
+                        amazonStatus(oms.amazon()),
+                        meeshoStatus(oms.meesho()),
+                        myntraStatus(oms.myntra())),
                 null);
     }
 
@@ -147,9 +152,10 @@ public class PlatformOmsService {
     private SyncCounts syncOrders(OmsChannel channel, MarketplaceConnection connection) {
         List<MeeshoRemoteOrder> remote = switch (channel) {
             case FLIPKART -> flipkartSellerApiClient.fetchOrders();
-            case AMAZON -> amazonSpApiClient.fetchOrders();
+            case AMAZON -> amazonSpApiClient.fetchOrders(platformUserId());
             case MEESHO -> meeshoPanelClient.fetchPendingOrders(
                     meeshoCredentialService.requireSession(platformUserId()));
+            case MYNTRA -> List.of();
         };
         int ok = 0;
         for (MeeshoRemoteOrder item : remote) {
@@ -177,8 +183,8 @@ public class PlatformOmsService {
                 .toList();
         int pushed = switch (channel) {
             case FLIPKART -> flipkartSellerApiClient.pushStock(updates);
-            case AMAZON -> amazonSpApiClient.pushStock(updates);
-            case MEESHO -> 0;
+            case AMAZON -> amazonSpApiClient.pushStock(platformUserId(), updates);
+            case MEESHO, MYNTRA -> 0;
         };
         touch(connection, "lastStockSyncAt");
         int failed = Math.max(0, updates.size() - pushed);
@@ -200,9 +206,10 @@ public class PlatformOmsService {
                 .toList();
         List<MeeshoLabelResult> labels = switch (channel) {
             case FLIPKART -> flipkartSellerApiClient.fetchLabels(ids);
-            case AMAZON -> amazonSpApiClient.fetchLabels(ids);
+            case AMAZON -> amazonSpApiClient.fetchLabels(platformUserId(), ids);
             case MEESHO -> meeshoPanelClient.fetchLabels(
                     meeshoCredentialService.requireSession(platformUserId()), ids);
+            case MYNTRA -> List.of();
         };
         Map<String, MeeshoLabelResult> byId = new HashMap<>();
         for (MeeshoLabelResult label : labels) {
@@ -287,16 +294,15 @@ public class PlatformOmsService {
         if (channel == OmsChannel.MEESHO) {
             return meeshoCredentialService.ensureConnection(userId, userRepository);
         }
+        if (channel == OmsChannel.AMAZON) {
+            return amazonCredentialService.requireConnection(userId, userRepository);
+        }
         MarketplaceConnection connection = connectionRepository.findByUserIdAndMarketplace(userId, channel.name())
                 .orElseGet(() -> MarketplaceConnection.builder()
                         .user(userRepository.getReferenceById(userId))
                         .marketplace(channel.name())
                         .build());
-        connection.setConnectionType(switch (channel) {
-            case FLIPKART -> "SELLER_API";
-            case AMAZON -> "SP_API";
-            case MEESHO -> "PANEL_LOGIN";
-        });
+        connection.setConnectionType("SELLER_API");
         connection.setStatus(ConnectionStatus.CONNECTED);
         Map<String, Object> cfg = new HashMap<>(
                 connection.getConfigurationJson() == null ? Map.of() : connection.getConfigurationJson());
@@ -321,7 +327,7 @@ public class PlatformOmsService {
         CatalogStudioProperties.Oms oms = properties.oms();
         boolean ok = switch (channel) {
             case FLIPKART -> oms.flipkart().enabled() && oms.flipkart().configured();
-            case AMAZON -> oms.amazon().enabled() && oms.amazon().configured();
+            case AMAZON -> amazonCredentialService.canResolve(platformUserId());
             case MEESHO -> {
                 try {
                     meeshoCredentialService.resolve(platformUserId());
@@ -331,11 +337,18 @@ public class PlatformOmsService {
                     yield false;
                 }
             }
+            case MYNTRA -> oms.myntra().enabled() && oms.myntra().configured();
         };
         if (!ok) {
-            throw ApiException.badRequest(channel == OmsChannel.MEESHO
-                    ? "Connect your own Meesho Supplier Panel account first (each seller uses a separate Meesho login)."
-                    : channelTitle(channel) + " is not connected yet.");
+            throw ApiException.badRequest(switch (channel) {
+                case MEESHO ->
+                        "Connect your own Meesho Supplier Panel account first (each seller uses a separate Meesho login).";
+                case AMAZON ->
+                        "Connect Amazon SP-API LWA credentials first, or set AMAZON_OMS_ENABLED with AMAZON_LWA_* env.";
+                case MYNTRA ->
+                        "Myntra partner credentials are not configured yet (MYNTRA_MERCHANT_ID / MYNTRA_SECRET_KEY).";
+                default -> channelTitle(channel) + " is not connected yet.";
+            });
         }
     }
 
@@ -350,11 +363,20 @@ public class PlatformOmsService {
     }
 
     private OmsChannelStatusResponse amazonStatus(CatalogStudioProperties.Oms.Amazon cfg) {
+        boolean resolved = amazonCredentialService.canResolve(platformUserId());
+        boolean sandbox = cfg.sandbox();
+        try {
+            if (resolved) {
+                sandbox = amazonCredentialService.resolve(platformUserId()).sandbox();
+            }
+        } catch (RuntimeException ignored) {
+            // status chip still uses env sandbox when resolve fails mid-way
+        }
         return new OmsChannelStatusResponse(
                 "AMAZON",
-                cfg.enabled(),
-                cfg.configured(),
-                cfg.sandbox(),
+                cfg.enabled() || amazonCredentialService.hasUserConnection(platformUserId()),
+                resolved,
+                sandbox,
                 null,
                 null);
     }
@@ -373,11 +395,22 @@ public class PlatformOmsService {
         return SecurityUtils.currentUserId();
     }
 
+    private OmsChannelStatusResponse myntraStatus(CatalogStudioProperties.Oms.Myntra cfg) {
+        return new OmsChannelStatusResponse(
+                "MYNTRA",
+                cfg.enabled(),
+                cfg.configured(),
+                false,
+                null,
+                null);
+    }
+
     private static String channelTitle(OmsChannel channel) {
         return switch (channel) {
             case FLIPKART -> "Flipkart";
             case AMAZON -> "Amazon";
             case MEESHO -> "Meesho";
+            case MYNTRA -> "Myntra";
         };
     }
 
@@ -385,7 +418,7 @@ public class PlatformOmsService {
         try {
             return OmsChannel.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (Exception ex) {
-            throw ApiException.badRequest("channel must be FLIPKART, AMAZON, or MEESHO");
+            throw ApiException.badRequest("channel must be FLIPKART, AMAZON, MEESHO, or MYNTRA");
         }
     }
 

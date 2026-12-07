@@ -1,0 +1,148 @@
+package com.catalogstudio.promocampaign.controller;
+
+import com.catalogstudio.common.api.ApiResponse;
+import com.catalogstudio.promocampaign.dto.AudiencePreviewRequest;
+import com.catalogstudio.promocampaign.dto.AudiencePreviewResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignAnalyticsResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignPaymentResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteRequest;
+import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignUpsertRequest;
+import com.catalogstudio.promocampaign.service.PromoCampaignAnalyticsService;
+import com.catalogstudio.promocampaign.service.PromoCampaignChannelStatus;
+import com.catalogstudio.promocampaign.service.PromoCampaignAudienceService;
+import com.catalogstudio.promocampaign.service.PromoCampaignInvoiceService;
+import com.catalogstudio.promocampaign.service.PromoCampaignMapper;
+import com.catalogstudio.promocampaign.service.PromoCampaignService;
+import jakarta.validation.Valid;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+@RestController
+@RequestMapping("/api/v1/promo-campaigns")
+@RequiredArgsConstructor
+public class PromoCampaignController {
+
+    private final PromoCampaignService promoCampaignService;
+    private final PromoCampaignAudienceService audienceService;
+    private final PromoCampaignAnalyticsService analyticsService;
+    private final PromoCampaignInvoiceService invoiceService;
+    private final PromoCampaignChannelStatus channelStatus;
+
+    @GetMapping("/capabilities")
+    public ApiResponse<Map<String, Object>> capabilities() {
+        return ApiResponse.ok(Map.of(
+                "channels", channelStatus.capabilities()
+        ));
+    }
+
+    @PostMapping("/quote")
+    public ApiResponse<PromoCampaignQuoteResponse> quote(@Valid @RequestBody PromoCampaignQuoteRequest request) {
+        return ApiResponse.ok(promoCampaignService.quote(request));
+    }
+
+    @PostMapping("/audience/preview")
+    public ApiResponse<AudiencePreviewResponse> previewAudience(
+            @Valid @RequestBody AudiencePreviewRequest request
+    ) {
+        return ApiResponse.ok(audienceService.preview(request));
+    }
+
+    @GetMapping("/analytics")
+    public ApiResponse<PromoCampaignAnalyticsResponse> analytics() {
+        return ApiResponse.ok(analyticsService.mine());
+    }
+
+    @GetMapping("/payments")
+    public ApiResponse<List<Map<String, Object>>> payments() {
+        return ApiResponse.ok(invoiceService.listMineBillable().stream().map(payment -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            PromoCampaignPaymentResponse mapped = PromoCampaignMapper.payment(payment);
+            row.put("payment", mapped);
+            row.put("campaignId", payment.getRequest().getUuid());
+            row.put("campaignName", payment.getRequest().getName());
+            row.put("campaignKind", payment.getRequest().getKind().name());
+            row.put("campaignStatus", payment.getRequest().getStatus().name());
+            return row;
+        }).toList());
+    }
+
+    @GetMapping(value = "/payments/{paymentId}/invoice", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> paymentInvoice(@PathVariable UUID paymentId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_HTML)
+                .body(invoiceService.renderInvoiceHtmlForPayment(paymentId));
+    }
+
+    @GetMapping
+    public ApiResponse<List<PromoCampaignResponse>> listMine() {
+        return ApiResponse.ok(promoCampaignService.listMine());
+    }
+
+    @GetMapping(value = "/{id}/invoice", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> campaignInvoice(@PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_HTML)
+                .body(invoiceService.renderInvoiceHtml(id));
+    }
+
+    @PostMapping
+    public ApiResponse<PromoCampaignResponse> create(@Valid @RequestBody PromoCampaignUpsertRequest request) {
+        return ApiResponse.ok("Campaign request saved", promoCampaignService.create(request));
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<PromoCampaignResponse> get(@PathVariable UUID id) {
+        return ApiResponse.ok(promoCampaignService.getMine(id));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<PromoCampaignResponse> update(
+            @PathVariable UUID id,
+            @Valid @RequestBody PromoCampaignUpsertRequest request
+    ) {
+        return ApiResponse.ok("Campaign request updated", promoCampaignService.update(id, request));
+    }
+
+    @PostMapping("/{id}/submit")
+    public ApiResponse<PromoCampaignResponse> submit(@PathVariable UUID id) {
+        return ApiResponse.ok("Submitted for approval", promoCampaignService.submit(id));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ApiResponse<PromoCampaignResponse> cancel(@PathVariable UUID id) {
+        return ApiResponse.ok("Cancelled", promoCampaignService.cancel(id));
+    }
+
+    @PostMapping(value = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<PromoCampaignResponse> uploadImage(
+            @PathVariable UUID id,
+            @RequestPart("file") MultipartFile file
+    ) {
+        return ApiResponse.ok("Image uploaded", promoCampaignService.uploadImage(id, file));
+    }
+
+    @DeleteMapping("/{id}/images/{imageId}")
+    public ApiResponse<PromoCampaignResponse> deleteImage(
+            @PathVariable UUID id,
+            @PathVariable UUID imageId
+    ) {
+        return ApiResponse.ok("Image removed", promoCampaignService.deleteImage(id, imageId));
+    }
+}

@@ -31,6 +31,11 @@ public class SupportChatController {
         return ApiResponse.ok(chatService.createSession(request == null ? new CreateChatSessionRequest(null) : request));
     }
 
+    @GetMapping("/sessions/{uuid}")
+    public ApiResponse<ChatSessionResponse> getSession(@PathVariable UUID uuid) {
+        return ApiResponse.ok(chatService.getSession(uuid));
+    }
+
     @PostMapping("/sessions/{uuid}/messages")
     public ApiResponse<ChatMessageResponse> postMessage(
             @PathVariable UUID uuid,

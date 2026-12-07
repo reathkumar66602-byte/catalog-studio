@@ -12,13 +12,16 @@ import { formatTicketStatus, priorityTone, statusTone, type ChatMessageResponse 
 type Tab = "chat" | "tickets";
 
 const SESSION_KEY = "cs_support_chat_session";
+const SESSION_LOCALE_KEY = "cs_support_chat_locale";
 
 export function SupportHubPage() {
   const { locale: uiLocale } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>("chat");
-  const [chatLocale, setChatLocale] = useState<LocaleCode>(normalizeLocale(uiLocale));
+  const [chatLocale, setChatLocale] = useState<LocaleCode>(() =>
+    normalizeLocale(localStorage.getItem(SESSION_LOCALE_KEY) || uiLocale),
+  );
   const [sessionUuid, setSessionUuid] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
   const [messages, setMessages] = useState<ChatMessageResponse[]>([]);
   const [draft, setDraft] = useState("");
@@ -33,10 +36,22 @@ export function SupportHubPage() {
   });
 
   const loadMessages = useMutation({
-    mutationFn: (uuid: string) => supportApi.listChatMessages(uuid),
-    onSuccess: (list) => setMessages(list),
+    mutationFn: async (uuid: string) => {
+      const [session, list] = await Promise.all([
+        supportApi.getChatSession(uuid),
+        supportApi.listChatMessages(uuid),
+      ]);
+      return { session, list };
+    },
+    onSuccess: ({ session, list }) => {
+      const serverLocale = normalizeLocale(session.locale || chatLocale);
+      setChatLocale(serverLocale);
+      localStorage.setItem(SESSION_LOCALE_KEY, serverLocale);
+      setMessages(list);
+    },
     onError: (err) => {
       localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_LOCALE_KEY);
       setSessionUuid(null);
       setMessages([]);
       setError(apiErrorMessage(err, "Could not load chat"));
@@ -55,7 +70,10 @@ export function SupportHubPage() {
   const startSession = useMutation({
     mutationFn: () => supportApi.createChatSession(chatLocale),
     onSuccess: (session) => {
+      const locale = normalizeLocale(session.locale || chatLocale);
       localStorage.setItem(SESSION_KEY, session.uuid);
+      localStorage.setItem(SESSION_LOCALE_KEY, locale);
+      setChatLocale(locale);
       setSessionUuid(session.uuid);
       setMessages([]);
       setError("");
@@ -70,9 +88,9 @@ export function SupportHubPage() {
       const list = await supportApi.listChatMessages(sessionUuid);
       return { reply, list };
     },
-    onSuccess: ({ reply, list }) => {
+    onSuccess: ({ list }) => {
       setMessages(list);
-      if (reply.suggestTicket) setShowTicketForm(true);
+      // Ticket form opens only when the user clicks "Create a Support Ticket".
       setDraft("");
       setError("");
     },
@@ -84,8 +102,10 @@ export function SupportHubPage() {
       if (!sessionUuid) return Promise.resolve(null);
       return supportApi.updateChatLocale(sessionUuid, next);
     },
-    onSuccess: (_res, next) => {
-      setChatLocale(next);
+    onSuccess: (res, next) => {
+      const locale = normalizeLocale(res?.locale || next);
+      setChatLocale(locale);
+      localStorage.setItem(SESSION_LOCALE_KEY, locale);
       setError("");
     },
     onError: (err) => setError(apiErrorMessage(err, "Could not update language")),
@@ -229,6 +249,7 @@ export function SupportHubPage() {
                   type="button"
                   onClick={() => {
                     localStorage.removeItem(SESSION_KEY);
+                    localStorage.removeItem(SESSION_LOCALE_KEY);
                     setSessionUuid(null);
                     setMessages([]);
                     setShowTicketForm(false);
@@ -246,7 +267,7 @@ export function SupportHubPage() {
                   )}
                   {messages.length === 0 && !loadMessages.isPending && (
                     <p className="text-sm text-slate-500">
-                      Ask anything about Catalog Studio — subscriptions, marketplaces, labels, and more.
+                      Ask about Catalog Studio — Trending, Shoot, Live Stock, OMS, labels, billing, and more. Replies follow the language selected above.
                     </p>
                   )}
                   {messages.map((msg) => {

@@ -61,6 +61,18 @@ public class NotificationTemplate {
     @Column(name = "body_html", columnDefinition = "text")
     private String bodyHtml;
 
+    /**
+     * Meta Cloud API template name (or MSG91 template id when reused). When blank, env
+     * {@code CATALOGSTUDIO_WHATSAPP_TEMPLATE_ALIAS} is used for WhatsApp sends.
+     */
+    @Column(name = "provider_template_name", length = 120)
+    private String providerTemplateName;
+
+    /** Meta template language code, e.g. {@code en} or {@code en_US}. */
+    @Builder.Default
+    @Column(name = "template_language", length = 16)
+    private String templateLanguage = "en";
+
     @Builder.Default
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "variables_json", nullable = false, columnDefinition = "jsonb")

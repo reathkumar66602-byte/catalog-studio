@@ -13,6 +13,8 @@ public record NotificationTemplateResponse(
         String subject,
         String bodyText,
         String bodyHtml,
+        String providerTemplateName,
+        String templateLanguage,
         List<String> variables,
         boolean enabled,
         Instant updatedAt

@@ -42,8 +42,11 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${access}`;
         return api(original);
       }
-      const next = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/login?next=${next}`;
+      // Redirect only when the refresh token was actually cleared (auth rejected).
+      if (!localStorage.getItem("cs_refresh")) {
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/login?next=${next}`;
+      }
     }
     if (error.response?.status === 402) {
       const here = window.location.pathname;

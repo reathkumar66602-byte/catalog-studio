@@ -1,5 +1,6 @@
 package com.catalogstudio.subscription.service;
 
+import com.catalogstudio.promocampaign.service.PromoCampaignPaymentService;
 import com.catalogstudio.subscription.dto.PriceBreakdown;
 import com.catalogstudio.subscription.entity.PaymentTransaction;
 import com.catalogstudio.subscription.entity.PaymentTransaction.TransactionStatus;
@@ -35,6 +36,7 @@ public class CashfreeWebhookService {
     private final SubscriptionActivationService activationService;
     private final CashfreeClient cashfreeClient;
     private final ObjectMapper objectMapper;
+    private final PromoCampaignPaymentService promoCampaignPaymentService;
 
     @Transactional
     public void handle(String timestamp, String signature, String rawBody) {
@@ -93,6 +95,12 @@ public class CashfreeWebhookService {
         }
         if (!StringUtils.hasText(orderId)) {
             log.warn("Cashfree paid webhook missing order_id");
+            return;
+        }
+
+        // Seller-paid promoted campaigns use PC-* order ids — claim before subscription checkout.
+        if (PromoCampaignPaymentService.isPromoOrder(orderId)) {
+            promoCampaignPaymentService.claimPaidWebhook(orderId, paymentId);
             return;
         }
 

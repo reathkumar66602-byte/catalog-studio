@@ -55,35 +55,39 @@ class TutorialAccessServiceTest {
 
     @Test
     void tutorialPlanGrantedWhenEntitled() {
-        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("TUTORIAL_MONTHLY", true, false));
+        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("TUTORIAL_MONTHLY", true, false, Map.of()));
         assertTrue(service.hasTutorialAccess(seller));
     }
 
     @Test
-    void tutorialPlanGrantedEvenIfStillMarkedTrial() {
-        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("TUTORIAL_MONTHLY", true, true));
+    void catalogPlanWithTutorialsFeatureGranted() {
+        when(subscriptionAccessService.statusOf(seller))
+                .thenReturn(status("PRO", true, false, Map.of("ecommerceTutorials", true)));
         assertTrue(service.hasTutorialAccess(seller));
     }
 
     @Test
-    void paidCatalogPlanDoesNotIncludeTutorials() {
-        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("PRO", true, false));
+    void catalogPlanWithoutTutorialsFeatureDenied() {
+        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("PRO", true, false, Map.of()));
         assertFalse(service.hasTutorialAccess(seller));
     }
 
     @Test
-    void basicTrialDenied() {
-        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("BASIC", true, true));
-        assertFalse(service.hasTutorialAccess(seller));
+    void basicTrialWithFeatureGranted() {
+        when(subscriptionAccessService.statusOf(seller))
+                .thenReturn(status("BASIC", true, true, Map.of("ecommerceTutorials", true)));
+        assertTrue(service.hasTutorialAccess(seller));
     }
 
     @Test
-    void expiredTutorialDenied() {
-        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("TUTORIAL_MONTHLY", false, false));
+    void expiredPlanDeniedEvenWithFeature() {
+        when(subscriptionAccessService.statusOf(seller))
+                .thenReturn(status("PRO", false, false, Map.of("ecommerceTutorials", true)));
         assertFalse(service.hasTutorialAccess(seller));
     }
 
-    private static SubscriptionStatusResponse status(String plan, boolean entitled, boolean trialActive) {
+    private static SubscriptionStatusResponse status(
+            String plan, boolean entitled, boolean trialActive, Map<String, Object> features) {
         return new SubscriptionStatusResponse(
                 plan,
                 entitled ? (trialActive ? "TRIAL" : "ACTIVE") : "EXPIRED",
@@ -94,7 +98,7 @@ class TutorialAccessServiceTest {
                 !entitled,
                 trialActive,
                 0,
-                Map.of(),
+                features,
                 "seller@test.com",
                 0,
                 null,

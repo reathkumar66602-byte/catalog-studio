@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,7 +56,17 @@ public class OrderManagerController {
         UUID variantId = UUID.fromString(String.valueOf(body.get("variantId")));
         String channel = String.valueOf(body.get("channel"));
         BigDecimal price = body.get("price") == null ? null : new BigDecimal(String.valueOf(body.get("price")));
-        return ApiResponse.ok("Listing sync finished", listingSyncService.syncVariantToChannel(variantId, channel, price));
+        String amazonProductType = body.get("amazonProductType") == null
+                ? null
+                : String.valueOf(body.get("amazonProductType"));
+        return ApiResponse.ok(
+                "Listing sync finished",
+                listingSyncService.syncVariantToChannel(variantId, channel, price, amazonProductType));
+    }
+
+    @DeleteMapping("/listings/{listingId}")
+    public ApiResponse<Map<String, Object>> deleteListing(@PathVariable UUID listingId) {
+        return ApiResponse.ok("Listing deleted", listingSyncService.deleteListing(listingId));
     }
 
     @GetMapping("/auto-actions")

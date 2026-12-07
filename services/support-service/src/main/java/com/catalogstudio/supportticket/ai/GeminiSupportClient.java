@@ -59,9 +59,11 @@ public class GeminiSupportClient implements SupportAiClient {
             Map<String, Object> body = new HashMap<>();
             body.put("systemInstruction", Map.of(
                     "parts", List.of(Map.of("text", SupportAiPrompts.system(locale)
-                            + "\\n\\nKnowledge context:\\n" + (kbContext == null ? "" : kbContext)))));
+                            + "\n\nKnowledge context:\n" + (kbContext == null ? "" : kbContext)))));
             body.put("contents", contents);
-            body.put("generationConfig", Map.of("temperature", 0.2));
+            body.put("generationConfig", Map.of(
+                    "temperature", 0.2,
+                    "maxOutputTokens", Math.max(64, properties.support().ai().maxOutputTokens())));
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))

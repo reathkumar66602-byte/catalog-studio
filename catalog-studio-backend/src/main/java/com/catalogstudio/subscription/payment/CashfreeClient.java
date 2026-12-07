@@ -105,6 +105,63 @@ public class CashfreeClient {
         }
     }
 
+    /**
+     * Initiates a full or partial refund for a successful Cashfree order.
+     * Docs: POST /orders/{order_id}/refunds
+     */
+    public RefundCreated createRefund(String orderId, String refundId, double amountInr, String note) {
+        if (!properties.configured()) {
+            throw ApiException.badRequest("Cashfree payment gateway is not configured");
+        }
+        if (!StringUtils.hasText(orderId) || !StringUtils.hasText(refundId)) {
+            throw ApiException.badRequest("orderId and refundId are required for refund");
+        }
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("refund_amount", amountInr);
+        body.put("refund_id", refundId);
+        body.put("refund_speed", "STANDARD");
+        if (StringUtils.hasText(note)) {
+            String trimmed = note.trim();
+            body.put("refund_note", trimmed.length() > 100 ? trimmed.substring(0, 100) : trimmed);
+        }
+        try {
+            String response = restClient.post()
+                    .uri(properties.resolvedBaseUrl() + "/orders/{orderId}/refunds", orderId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .headers(this::authHeaders)
+                    .body(body.toString())
+                    .retrieve()
+                    .body(String.class);
+            JsonNode root = objectMapper.readTree(response == null ? "{}" : response);
+            String cfRefundId = firstText(root, "cf_refund_id", "refund_id");
+            String status = firstText(root, "refund_status", "status");
+            log.info("Cashfree refund created orderId={} refundId={} cfRefundId={} status={}",
+                    orderId, refundId, cfRefundId, status);
+            return new RefundCreated(orderId, refundId, cfRefundId, status == null ? "" : status);
+        } catch (RestClientResponseException ex) {
+            log.warn("Cashfree refund failed HTTP {} orderId={} body={}",
+                    ex.getStatusCode().value(), orderId, ex.getResponseBodyAsString());
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "Could not refund Cashfree payment. Please retry or refund manually in Cashfree.");
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Cashfree refund failed for order {}", orderId, ex);
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "Could not refund Cashfree payment. Please retry or refund manually in Cashfree.");
+        }
+    }
+
+    private static String firstText(JsonNode root, String... fields) {
+        for (String field : fields) {
+            String value = root.path(field).asText(null);
+            if (StringUtils.hasText(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     private void authHeaders(org.springframework.http.HttpHeaders headers) {
         headers.add("x-client-id", properties.appId().trim());
         headers.add("x-client-secret", properties.secretKey().trim());
@@ -113,4 +170,6 @@ public class CashfreeClient {
     }
 
     public record OrderCreated(String orderId, String cfOrderId, String paymentSessionId, String status) {}
+
+    public record RefundCreated(String orderId, String refundId, String cfRefundId, String status) {}
 }

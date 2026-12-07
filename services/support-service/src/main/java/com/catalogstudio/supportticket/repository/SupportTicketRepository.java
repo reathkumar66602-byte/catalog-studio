@@ -34,34 +34,48 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
             @Param("q") String q,
             Pageable pageable);
 
+    /**
+     * Optional filters use int flags (0=off, 1=on) instead of nullable JDBC params.
+     * Postgres cannot infer types for unbound null Instant/String in {@code :param is null}.
+     */
     @Query("""
             select t from SupportTicket t
             left join t.category c
             where t.deletedAt is null
-              and (:status is null or t.status = :status)
-              and (:priority is null or t.priority = :priority)
-              and (:categoryId is null or c.id = :categoryId)
-              and (:assigneeId is null or t.assignedAdminUserId = :assigneeId)
-              and (:from is null or t.createdAt >= :from)
-              and (:to is null or t.createdAt <= :to)
-              and (:slaBreached = false or (t.slaBreachedAt is not null
-                   or (t.slaDeadlineAt is not null and t.slaDeadlineAt < :now
-                       and t.status not in (com.catalogstudio.supportticket.entity.TicketStatus.RESOLVED,
-                                            com.catalogstudio.supportticket.entity.TicketStatus.CLOSED))))
-              and (:q is null or lower(t.subject) like lower(concat('%', cast(:q as string), '%'))
+              and (:statusMode = 0 or t.status = :status)
+              and (:priorityMode = 0 or t.priority = :priority)
+              and (:categoryMode = 0 or c.id = :categoryId)
+              and (:assigneeMode = 0 or t.assignedAdminUserId = :assigneeId)
+              and (:fromMode = 0 or t.createdAt >= :from)
+              and (:toMode = 0 or t.createdAt <= :to)
+              and (
+                    :slaMode = 0
+                 or t.slaBreachedAt is not null
+                 or (t.slaDeadlineAt is not null and t.slaDeadlineAt < :now
+                     and t.status not in (com.catalogstudio.supportticket.entity.TicketStatus.RESOLVED,
+                                          com.catalogstudio.supportticket.entity.TicketStatus.CLOSED))
+              )
+              and (:qMode = 0 or lower(t.subject) like lower(concat('%', cast(:q as string), '%'))
                    or lower(t.ticketNumber) like lower(concat('%', cast(:q as string), '%'))
                    or lower(t.customerEmail) like lower(concat('%', cast(:q as string), '%'))
                    or lower(coalesce(t.customerName, '')) like lower(concat('%', cast(:q as string), '%')))
             """ )
     Page<SupportTicket> searchAdminTickets(
+            @Param("statusMode") int statusMode,
             @Param("status") TicketStatus status,
+            @Param("priorityMode") int priorityMode,
             @Param("priority") TicketPriority priority,
+            @Param("categoryMode") int categoryMode,
             @Param("categoryId") Long categoryId,
+            @Param("assigneeMode") int assigneeMode,
             @Param("assigneeId") Long assigneeId,
+            @Param("fromMode") int fromMode,
             @Param("from") Instant from,
+            @Param("toMode") int toMode,
             @Param("to") Instant to,
-            @Param("slaBreached") boolean slaBreached,
+            @Param("slaMode") int slaMode,
             @Param("now") Instant now,
+            @Param("qMode") int qMode,
             @Param("q") String q,
             Pageable pageable);
 

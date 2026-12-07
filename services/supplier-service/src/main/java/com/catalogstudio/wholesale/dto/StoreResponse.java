@@ -34,5 +34,9 @@ public record StoreResponse(
         String bankName,
         String bankIfsc,
         String bankBranch,
-        String invoiceTerms
+        String invoiceTerms,
+        String returnPolicyTitle,
+        String returnPolicyDescription,
+        String exchangePolicyTitle,
+        String exchangePolicyDescription
 ) {}

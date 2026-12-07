@@ -8,26 +8,32 @@ import com.catalogstudio.wholesale.dto.BillHistoryResponse;
 import com.catalogstudio.wholesale.dto.CouponCreateRequest;
 import com.catalogstudio.wholesale.dto.CouponResponse;
 import com.catalogstudio.wholesale.dto.CouponUpdateRequest;
+import com.catalogstudio.wholesale.dto.DispatchOrderRequest;
 import com.catalogstudio.wholesale.dto.GstLookupRequest;
 import com.catalogstudio.wholesale.dto.GstLookupResponse;
 import com.catalogstudio.wholesale.dto.ManualBillRequest;
 import com.catalogstudio.wholesale.dto.OrderResponse;
+import com.catalogstudio.wholesale.dto.OtpIssueResponse;
 import com.catalogstudio.wholesale.dto.PageResponse;
 import com.catalogstudio.wholesale.dto.ProductAutofillResponse;
 import com.catalogstudio.wholesale.dto.ProductCardResponse;
 import com.catalogstudio.wholesale.dto.ProductCreateRequest;
 import com.catalogstudio.wholesale.dto.ProductDetailResponse;
+import com.catalogstudio.wholesale.dto.ProductCheckRequest;
 import com.catalogstudio.wholesale.dto.ProductImageResponse;
 import com.catalogstudio.wholesale.dto.ProductUpdateRequest;
+import com.catalogstudio.wholesale.dto.RefundActionRequest;
 import com.catalogstudio.wholesale.dto.RejectOrderRequest;
 import com.catalogstudio.wholesale.dto.StockAdjustRequest;
 import com.catalogstudio.wholesale.dto.StoreCreateRequest;
 import com.catalogstudio.wholesale.dto.StoreResponse;
 import com.catalogstudio.wholesale.dto.StoreUpdateRequest;
+import com.catalogstudio.wholesale.dto.SupplierBankOtpRequest;
 import com.catalogstudio.wholesale.dto.VariantCell;
 import com.catalogstudio.wholesale.dto.VariantInput;
 import com.catalogstudio.wholesale.service.WholesaleBillHistoryService;
 import com.catalogstudio.wholesale.service.WholesaleCouponService;
+import com.catalogstudio.wholesale.service.WholesaleOrderLifecycleService;
 import com.catalogstudio.wholesale.service.WholesaleOrderService;
 import com.catalogstudio.wholesale.service.WholesaleProductAutofillService;
 import com.catalogstudio.wholesale.service.WholesaleProductService;
@@ -66,6 +72,7 @@ public class WholesaleSupplierController {
     private final WholesaleOrderService orderService;
     private final WholesaleCouponService couponService;
     private final WholesaleBillHistoryService billHistoryService;
+    private final WholesaleOrderLifecycleService lifecycleService;
 
     // --- store ----------------------------------------------------------------------------
 
@@ -91,6 +98,14 @@ public class WholesaleSupplierController {
     @PostMapping("/store")
     public ApiResponse<StoreResponse> createStore(@Valid @RequestBody StoreCreateRequest request) {
         return ApiResponse.ok("Store created and GST verified", storeService.create(SecurityUtils.currentUserId(), request));
+    }
+
+    /** Emails an OTP required before bank details can be changed via {@code PUT /store}. */
+    @PostMapping("/store/bank-otp")
+    public ApiResponse<OtpIssueResponse> requestBankOtp(@Valid @RequestBody SupplierBankOtpRequest request) {
+        return ApiResponse.ok(
+                "OTP sent to your email",
+                storeService.requestBankOtp(SecurityUtils.currentUserId(), request));
     }
 
     @PutMapping("/store")
@@ -248,6 +263,58 @@ public class WholesaleSupplierController {
     @PostMapping("/orders/{id}/fulfill")
     public ApiResponse<OrderResponse> fulfill(@PathVariable UUID id) {
         return ApiResponse.ok("Order marked fulfilled", orderService.fulfillOrder(SecurityUtils.currentUserId(), id));
+    }
+
+    @PostMapping("/orders/{id}/dispatch")
+    public ApiResponse<OrderResponse> dispatch(
+            @PathVariable UUID id, @Valid @RequestBody DispatchOrderRequest request) {
+        return ApiResponse.ok("Order dispatched", lifecycleService.dispatch(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PostMapping("/orders/{id}/return/received")
+    public ApiResponse<OrderResponse> returnReceived(@PathVariable UUID id) {
+        return ApiResponse.ok(
+                "Return marked received",
+                lifecycleService.markReturnReceived(SecurityUtils.currentUserId(), id));
+    }
+
+    @PostMapping("/orders/{id}/product-check")
+    public ApiResponse<OrderResponse> productCheck(
+            @PathVariable UUID id, @Valid @RequestBody ProductCheckRequest request) {
+        return ApiResponse.ok(
+                "Product check recorded",
+                lifecycleService.productCheck(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PostMapping("/orders/{id}/refund/initiate")
+    public ApiResponse<OrderResponse> initiateRefund(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) RefundActionRequest request) {
+        return ApiResponse.ok(
+                "Refund initiated",
+                lifecycleService.initiateRefund(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PostMapping("/orders/{id}/refund/complete")
+    public ApiResponse<OrderResponse> markRefunded(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) RefundActionRequest request) {
+        return ApiResponse.ok(
+                "Order marked refunded",
+                lifecycleService.markRefunded(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PostMapping("/orders/{id}/exchange/ready-to-ship")
+    public ApiResponse<OrderResponse> exchangeReadyToShip(@PathVariable UUID id) {
+        return ApiResponse.ok(
+                "Exchange ready to ship",
+                lifecycleService.markExchangeReadyToShip(SecurityUtils.currentUserId(), id));
+    }
+
+    @PostMapping("/orders/{id}/exchange/dispatch")
+    public ApiResponse<OrderResponse> dispatchExchange(
+            @PathVariable UUID id, @Valid @RequestBody DispatchOrderRequest request) {
+        return ApiResponse.ok(
+                "Exchange dispatched",
+                lifecycleService.dispatchExchange(SecurityUtils.currentUserId(), id, request));
     }
 
     @PutMapping("/orders/{id}/bill")

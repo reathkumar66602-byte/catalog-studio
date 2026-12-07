@@ -82,6 +82,10 @@ export type ProductDetail = {
     state?: string | null;
     phone?: string | null;
     email?: string | null;
+    returnPolicyTitle?: string | null;
+    returnPolicyDescription?: string | null;
+    exchangePolicyTitle?: string | null;
+    exchangePolicyDescription?: string | null;
   };
   images: { id: string; url: string; colorLabel?: string | null; sortOrder: number }[];
   colors: ColorSwatch[];
@@ -89,6 +93,54 @@ export type ProductDetail = {
   stockMatrix: Record<string, Record<string, number>>;
   variants: VariantCell[];
 };
+
+export type BankDetails = {
+  accountName?: string | null;
+  accountNumber?: string | null;
+  bankName?: string | null;
+  ifsc?: string | null;
+  branch?: string | null;
+  masked?: boolean;
+};
+
+export type OrderLogistics = {
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  at?: string | null;
+};
+
+export type OrderTimelineItem = {
+  id: string;
+  fromStatus?: string | null;
+  toStatus: string;
+  actorRole?: string | null;
+  note?: string | null;
+  at: string;
+};
+
+export type WholesaleOrderStatus =
+  | "PLACED"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "PAYMENT_SUBMITTED"
+  | "READY_FOR_DISPATCH"
+  | "DISPATCHED"
+  | "RETURN_REQUESTED"
+  | "RETURN_IN_TRANSIT"
+  | "RETURN_RECEIVED"
+  | "PRODUCT_CHECKING"
+  | "REFUND_INITIATED"
+  | "REFUNDED"
+  | "EXCHANGE_REQUESTED"
+  | "EXCHANGE_IN_TRANSIT"
+  | "EXCHANGE_RECEIVED"
+  | "EXCHANGE_CHECKING"
+  | "EXCHANGE_ACCEPTED"
+  | "EXCHANGE_READY_TO_SHIP"
+  | "EXCHANGE_DISPATCHED"
+  | "FULFILLED";
 
 export type WholesaleStore = {
   id: string;
@@ -116,6 +168,10 @@ export type WholesaleStore = {
   bankIfsc?: string | null;
   bankBranch?: string | null;
   invoiceTerms?: string | null;
+  returnPolicyTitle?: string | null;
+  returnPolicyDescription?: string | null;
+  exchangePolicyTitle?: string | null;
+  exchangePolicyDescription?: string | null;
 };
 
 export type WholesaleCoupon = {
@@ -161,7 +217,7 @@ export type OrderItem = {
 export type WholesaleOrder = {
   id: string;
   orderNumber: string;
-  status: "PLACED" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "FULFILLED";
+  status: WholesaleOrderStatus;
   source?: "ONLINE" | "MANUAL" | null;
   buyerNote?: string | null;
   supplierNote?: string | null;
@@ -183,11 +239,28 @@ export type WholesaleOrder = {
   placedAt: string;
   acceptedAt?: string | null;
   rejectedAt?: string | null;
+  estimatedDispatchAt?: string | null;
+  paymentConfirmationNote?: string | null;
+  paymentReceiptUrl?: string | null;
+  paymentSubmittedAt?: string | null;
+  outboundShipment?: OrderLogistics | null;
+  returnType?: "RETURN" | "EXCHANGE" | "CANCEL" | string | null;
+  returnReason?: string | null;
+  returnShipment?: OrderLogistics | null;
+  productCheckResult?: "PASSED" | "FAILED" | string | null;
+  productCheckNote?: string | null;
+  productCheckedAt?: string | null;
+  refundInitiatedAt?: string | null;
+  refundedAt?: string | null;
+  refundNote?: string | null;
+  refundBank?: BankDetails | null;
+  exchangeShipment?: OrderLogistics | null;
   billPdfUrl?: string | null;
   storeId?: string | null;
   storeName?: string | null;
   items: OrderItem[];
   supplierContact?: { phone?: string | null; email?: string | null } | null;
+  supplierBank?: BankDetails | null;
   buyer?: {
     name?: string | null;
     email?: string | null;
@@ -195,6 +268,7 @@ export type WholesaleOrder = {
     gstin?: string | null;
     address?: string | null;
   } | null;
+  timeline?: OrderTimelineItem[] | null;
 };
 
 export function formatInr(value?: number | null) {
@@ -233,10 +307,38 @@ export function canOpenSupplierStore(
 export const ORDER_STATUS_STYLE: Record<string, string> = {
   PLACED: "bg-amber-100 text-amber-800",
   ACCEPTED: "bg-teal-100 text-teal-800",
+  PAYMENT_SUBMITTED: "bg-sky-100 text-sky-800",
+  READY_FOR_DISPATCH: "bg-indigo-100 text-indigo-800",
+  DISPATCHED: "bg-blue-100 text-blue-800",
   FULFILLED: "bg-emerald-100 text-emerald-800",
   REJECTED: "bg-red-100 text-red-700",
   CANCELLED: "bg-slate-200 text-slate-700",
+  RETURN_REQUESTED: "bg-orange-100 text-orange-800",
+  RETURN_IN_TRANSIT: "bg-orange-100 text-orange-800",
+  RETURN_RECEIVED: "bg-orange-100 text-orange-900",
+  PRODUCT_CHECKING: "bg-violet-100 text-violet-800",
+  REFUND_INITIATED: "bg-fuchsia-100 text-fuchsia-800",
+  REFUNDED: "bg-emerald-100 text-emerald-900",
+  EXCHANGE_REQUESTED: "bg-cyan-100 text-cyan-800",
+  EXCHANGE_IN_TRANSIT: "bg-cyan-100 text-cyan-800",
+  EXCHANGE_RECEIVED: "bg-cyan-100 text-cyan-900",
+  EXCHANGE_CHECKING: "bg-violet-100 text-violet-800",
+  EXCHANGE_ACCEPTED: "bg-teal-100 text-teal-900",
+  EXCHANGE_READY_TO_SHIP: "bg-indigo-100 text-indigo-900",
+  EXCHANGE_DISPATCHED: "bg-blue-100 text-blue-900",
 };
+
+export function canBuyerCancel(status: string) {
+  return ["PLACED", "ACCEPTED", "PAYMENT_SUBMITTED", "READY_FOR_DISPATCH"].includes(status);
+}
+
+export function canBuyerPay(status: string) {
+  return status === "ACCEPTED";
+}
+
+export function canBuyerRequestReturn(status: string) {
+  return status === "DISPATCHED" || status === "EXCHANGE_DISPATCHED" || status === "FULFILLED";
+}
 
 export function formatDateTime(value?: string | null) {
   if (!value) return "";

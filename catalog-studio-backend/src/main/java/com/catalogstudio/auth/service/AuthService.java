@@ -200,8 +200,21 @@ public class AuthService {
     @Transactional
     public AuthResponse refresh(String refreshToken) {
         String oldHash = TokenHasher.sha256(refreshToken);
-        UserSession session = sessionRepository.findByRefreshTokenHash(oldHash)
-                .orElseThrow(() -> ApiException.unauthorized("Invalid refresh token"));
+        UserSession session = sessionRepository.findByRefreshTokenHash(oldHash).orElse(null);
+        if (session == null) {
+            // Race-safe reuse: another request already rotated this refresh token moments ago.
+            String reused = sessionCacheService.getRefreshGrace(oldHash).orElse(null);
+            if (reused != null) {
+                String reusedHash = TokenHasher.sha256(reused);
+                UserSession active = sessionRepository.findByRefreshTokenHash(reusedHash)
+                        .orElseThrow(() -> ApiException.unauthorized("Invalid refresh token"));
+                if (!active.isActive()) {
+                    throw ApiException.unauthorized("Refresh token expired or revoked");
+                }
+                return tokensFor(active.getUser(), reused, active.getExpiresAt());
+            }
+            throw ApiException.unauthorized("Invalid refresh token");
+        }
         if (!session.isActive()) {
             sessionCacheService.evict(oldHash);
             throw ApiException.unauthorized("Refresh token expired or revoked");
@@ -213,6 +226,7 @@ public class AuthService {
         session.setLastUsedAt(Instant.now());
         sessionCacheService.evict(oldHash);
         sessionCacheService.put(newHash, session.getId(), session.getUser().getId(), session.getExpiresAt());
+        sessionCacheService.putRefreshGrace(oldHash, newRefresh, Duration.ofSeconds(60));
         return tokensFor(session.getUser(), newRefresh, session.getExpiresAt());
     }
 

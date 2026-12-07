@@ -80,7 +80,7 @@ public class OmsAutoActionService {
         for (Map.Entry<String, Double> e : skuPrices.entrySet()) {
             boolean done = switch (channel.toUpperCase()) {
                 case "FLIPKART" -> flipkartSellerApiClient.updateListingPrice(e.getKey(), e.getValue());
-                case "AMAZON" -> amazonSpApiClient.updateListingPrice(e.getKey(), e.getValue());
+                case "AMAZON" -> amazonSpApiClient.updateListingPrice(userId, e.getKey(), e.getValue());
                 case "MEESHO" -> meeshoPanelClient.pushPrices(
                         meeshoCredentialService.requireSession(userId),
                         Map.of(e.getKey(), e.getValue())) > 0;

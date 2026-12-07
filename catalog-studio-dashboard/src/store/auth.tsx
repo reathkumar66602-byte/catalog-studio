@@ -1,9 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { clearAccessExpiry, rememberAccessExpiry, refreshAccessToken } from "../api/session";
+import {
+  accessNeedsRefresh,
+  clearAccessExpiry,
+  clearStoredSession,
+  rememberAccessExpiry,
+  refreshAccessToken,
+} from "../api/session";
 import type { UserSummary } from "../types";
 
 type AuthState = {
   user: UserSummary | null;
+  /** False until first session restore / refresh attempt finishes. */
+  ready: boolean;
   setSession: (user: UserSummary, access: string, refresh: string, expiresInSeconds?: number) => void;
   updateUser: (user: UserSummary) => void;
   logout: () => void;
@@ -11,40 +19,65 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserSummary | null>(() => {
-    const raw = localStorage.getItem("cs_user");
-    return raw ? (JSON.parse(raw) as UserSummary) : null;
-  });
+function readStoredUser(): UserSummary | null {
+  const raw = localStorage.getItem("cs_user");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as UserSummary;
+  } catch {
+    return null;
+  }
+}
 
-  // Keep PWA sessions warm: refresh access JWT before expiry while the app is open.
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<UserSummary | null>(() => readStoredUser());
+  const [ready, setReady] = useState(false);
+
+  // Restore session on load / keep access JWT warm while the app is open.
   useEffect(() => {
-    if (!localStorage.getItem("cs_refresh")) {
-      return;
+    let cancelled = false;
+
+    async function bootstrap() {
+      const hasRefresh = Boolean(localStorage.getItem("cs_refresh"));
+      if (hasRefresh && accessNeedsRefresh()) {
+        await refreshAccessToken();
+      }
+      if (!cancelled) {
+        setUser(readStoredUser());
+        setReady(true);
+      }
     }
-    const tick = () => {
-      void refreshAccessToken().then((access) => {
-        if (!access && window.location.pathname !== "/login") {
-          // Soft: wait for next API 401 to redirect; avoid bounce on public pages.
-        }
-        const raw = localStorage.getItem("cs_user");
-        if (raw) {
-          try {
-            setUser(JSON.parse(raw) as UserSummary);
-          } catch {
-            /* ignore */
-          }
-        }
+
+    void bootstrap();
+
+    const id = window.setInterval(() => {
+      if (!localStorage.getItem("cs_refresh")) return;
+      if (!accessNeedsRefresh()) return;
+      void refreshAccessToken().then(() => {
+        if (!cancelled) setUser(readStoredUser());
       });
+    }, 5 * 60 * 1000);
+
+    // Multi-tab sync: when another tab rotates tokens, pick up the new session.
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || !["cs_user", "cs_access", "cs_refresh", "cs_access_expires_at"].includes(event.key)) {
+        return;
+      }
+      setUser(readStoredUser());
     };
-    tick();
-    const id = window.setInterval(tick, 10 * 60 * 1000);
-    return () => window.clearInterval(id);
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const value = useMemo<AuthState>(
     () => ({
       user,
+      ready,
       setSession: (next, access, refresh, expiresInSeconds = 900) => {
         localStorage.setItem("cs_access", access);
         localStorage.setItem("cs_refresh", refresh);
@@ -57,14 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(next);
       },
       logout: () => {
-        localStorage.removeItem("cs_access");
-        localStorage.removeItem("cs_refresh");
-        localStorage.removeItem("cs_user");
+        clearStoredSession();
         clearAccessExpiry();
         setUser(null);
       },
     }),
-    [user],
+    [user, ready],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

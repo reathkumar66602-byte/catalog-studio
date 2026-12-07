@@ -130,7 +130,7 @@ public class BillingSettingsService {
     private BillingSettings createDefault() {
         return repository.save(BillingSettings.builder()
                 .settingsKey(DEFAULT_KEY)
-                .trialDays(2)
+                .trialDays(0)
                 .trialPlan("BASIC")
                 .whatsappNumber(StringUtils.hasText(fromProperty()) ? fromProperty() : "919560111849")
                 .payeeName("VISHAL KUMAR MISHRA")

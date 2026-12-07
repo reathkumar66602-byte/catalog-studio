@@ -3,15 +3,20 @@ package com.catalogstudio.wholesale.controller;
 import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.wholesale.dto.BillHistoryResponse;
+import com.catalogstudio.wholesale.dto.BuyerRefundBankOtpRequest;
 import com.catalogstudio.wholesale.dto.ConfirmGoodsReceiptRequest;
 import com.catalogstudio.wholesale.dto.GoodsReceiptResponse;
 import com.catalogstudio.wholesale.dto.OrderPreviewRequest;
 import com.catalogstudio.wholesale.dto.OrderPreviewResponse;
 import com.catalogstudio.wholesale.dto.OrderResponse;
+import com.catalogstudio.wholesale.dto.OtpIssueResponse;
 import com.catalogstudio.wholesale.dto.PageResponse;
 import com.catalogstudio.wholesale.dto.PlaceOrderRequest;
+import com.catalogstudio.wholesale.dto.ReturnRequestDto;
+import com.catalogstudio.wholesale.dto.ReturnShipRequest;
 import com.catalogstudio.wholesale.service.GoodsReceiptService;
 import com.catalogstudio.wholesale.service.WholesaleBillHistoryService;
+import com.catalogstudio.wholesale.service.WholesaleOrderLifecycleService;
 import com.catalogstudio.wholesale.service.WholesaleOrderService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,7 +32,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/wholesale/buyer")
@@ -38,6 +45,7 @@ public class WholesaleBuyerController {
     private final WholesaleOrderService orderService;
     private final WholesaleBillHistoryService billHistoryService;
     private final GoodsReceiptService goodsReceiptService;
+    private final WholesaleOrderLifecycleService lifecycleService;
 
     @PostMapping("/orders/preview")
     public ApiResponse<OrderPreviewResponse> previewOrder(@Valid @RequestBody OrderPreviewRequest request) {
@@ -66,6 +74,43 @@ public class WholesaleBuyerController {
     @PostMapping("/orders/{id}/cancel")
     public ApiResponse<OrderResponse> cancel(@PathVariable UUID id) {
         return ApiResponse.ok("Order cancelled", orderService.cancelOrder(SecurityUtils.currentUserId(), id));
+    }
+
+    @PostMapping(value = "/orders/{id}/payment", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<OrderResponse> submitPayment(
+            @PathVariable UUID id,
+            @RequestParam("paymentConfirmationNote") String paymentConfirmationNote,
+            @RequestParam("calledSupplierConfirmed") boolean calledSupplierConfirmed,
+            @RequestPart(value = "receipt", required = false) MultipartFile receipt
+    ) {
+        return ApiResponse.ok(
+                "Payment submitted",
+                lifecycleService.submitPayment(
+                        SecurityUtils.currentUserId(), id, paymentConfirmationNote, calledSupplierConfirmed, receipt));
+    }
+
+    @PostMapping("/orders/{id}/refund-bank/otp")
+    public ApiResponse<OtpIssueResponse> requestRefundBankOtp(
+            @PathVariable UUID id, @Valid @RequestBody BuyerRefundBankOtpRequest request) {
+        return ApiResponse.ok(
+                "OTP sent to your email",
+                lifecycleService.requestRefundBankOtp(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PostMapping("/orders/{id}/return")
+    public ApiResponse<OrderResponse> requestReturn(
+            @PathVariable UUID id, @Valid @RequestBody ReturnRequestDto request) {
+        return ApiResponse.ok(
+                "Request submitted",
+                lifecycleService.requestReturn(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PostMapping("/orders/{id}/return/ship")
+    public ApiResponse<OrderResponse> shipReturn(
+            @PathVariable UUID id, @Valid @RequestBody ReturnShipRequest request) {
+        return ApiResponse.ok(
+                "Return shipment saved",
+                lifecycleService.shipReturn(SecurityUtils.currentUserId(), id, request));
     }
 
     @GetMapping("/orders/{id}/goods-receipt")

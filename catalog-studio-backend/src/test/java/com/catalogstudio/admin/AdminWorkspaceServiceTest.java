@@ -24,7 +24,9 @@ import com.catalogstudio.subscription.entity.SubscriptionPlan;
 import com.catalogstudio.subscription.repository.SubscriptionPlanRepository;
 import com.catalogstudio.subscription.repository.SubscriptionRepository;
 import com.catalogstudio.subscription.service.PaymentTransactionService;
+import com.catalogstudio.subscription.service.PricingService;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
+import com.catalogstudio.subscription.service.SubscriptionActivationService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
 import java.math.BigDecimal;
@@ -50,7 +52,9 @@ class AdminWorkspaceServiceTest {
     @Mock SubscriptionRepository subscriptionRepository;
     @Mock SubscriptionPlanRepository planRepository;
     @Mock SubscriptionAccessService subscriptionAccessService;
+    @Mock SubscriptionActivationService subscriptionActivationService;
     @Mock PaymentTransactionService paymentTransactionService;
+    @Mock PricingService pricingService;
     @Mock FeatureAccessService featureAccessService;
     @Mock AuditService auditService;
     @Mock TemplatedEmailService templatedEmailService;
@@ -201,6 +205,33 @@ class AdminWorkspaceServiceTest {
         verify(paymentTransactionService).record(
                 eq(seller), eq(pro), eq(TransactionType.PLAN_CHANGE), eq(TransactionStatus.SUCCESS),
                 eq("MANUAL"), eq("admin-ref"), org.mockito.ArgumentMatchers.contains("BASIC"));
+    }
+
+    @Test
+    void deactivateLocksAccessWithoutRequiringPlanName() {
+        Subscription current = Subscription.builder()
+                .user(seller)
+                .plan(basic)
+                .status(SubscriptionStatus.ACTIVE)
+                .startDate(LocalDate.now().minusDays(2))
+                .endDate(LocalDate.now().plusDays(20))
+                .build();
+        when(userRepository.findByUuid(seller.getUuid())).thenReturn(Optional.of(seller));
+        when(subscriptionRepository.findFirstByUserIdOrderByCreatedAtDesc(11L)).thenReturn(Optional.of(current));
+        when(subscriptionRepository.save(current)).thenReturn(current);
+        when(featureAccessService.mapFor(seller)).thenReturn(Map.of());
+        when(subscriptionAccessService.statusOf(seller)).thenReturn(status("BASIC", false));
+
+        workspaceService.applySubscription(
+                seller.getUuid(), new AdminSubscriptionActionRequest("DEACTIVATE", "NOT_A_REAL_PLAN", null, null));
+
+        assertThat(current.getStatus()).isEqualTo(SubscriptionStatus.EXPIRED);
+        assertThat(current.getEndDate()).isEqualTo(LocalDate.now().minusDays(1));
+        verify(subscriptionRepository).save(current);
+        verify(paymentTransactionService).record(
+                eq(seller), eq(basic), eq(TransactionType.DEACTIVATION), eq(TransactionStatus.EXPIRED),
+                eq("MANUAL"), eq("admin:vishalmishra66602@gmail.com"),
+                eq("Subscription deactivated by admin"));
     }
 
     @Test

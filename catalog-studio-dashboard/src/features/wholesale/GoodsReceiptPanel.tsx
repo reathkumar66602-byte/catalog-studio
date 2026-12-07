@@ -37,7 +37,11 @@ type DraftLine = {
 export function GoodsReceiptPanel({ order }: { order: WholesaleOrder }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const open = order.status === "ACCEPTED" || order.status === "FULFILLED";
+  const open =
+    order.status === "ACCEPTED" ||
+    order.status === "DISPATCHED" ||
+    order.status === "EXCHANGE_DISPATCHED" ||
+    order.status === "FULFILLED";
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<DraftLine[]>(() =>
     order.items.map((item) => ({

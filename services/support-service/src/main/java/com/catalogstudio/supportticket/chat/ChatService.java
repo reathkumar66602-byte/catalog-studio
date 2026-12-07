@@ -6,6 +6,7 @@ import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.supportticket.SupportedLocales;
 import com.catalogstudio.supportticket.ai.SupportAiClient;
 import com.catalogstudio.supportticket.ai.SupportAiClientResolver;
+import com.catalogstudio.supportticket.ai.SupportChatGuard;
 import com.catalogstudio.supportticket.dto.ChatMessageRequest;
 import com.catalogstudio.supportticket.dto.ChatMessageResponse;
 import com.catalogstudio.supportticket.dto.ChatSessionResponse;
@@ -19,6 +20,7 @@ import com.catalogstudio.supportticket.knowledge.KnowledgeRetrievalService;
 import com.catalogstudio.supportticket.repository.SupportChatMessageRepository;
 import com.catalogstudio.supportticket.repository.SupportChatSessionRepository;
 import com.catalogstudio.supportticket.service.SupportMapper;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,7 @@ public class ChatService {
     private final SupportChatMessageRepository messageRepository;
     private final KnowledgeRetrievalService knowledgeRetrievalService;
     private final SupportAiClientResolver aiClientResolver;
+    private final SupportChatGuard chatGuard;
 
     @Transactional
     public ChatSessionResponse createSession(CreateChatSessionRequest request) {
@@ -55,10 +58,13 @@ public class ChatService {
             throw ApiException.badRequest("Chat session is closed");
         }
 
+        String content = chatGuard.sanitizeUserMessage(request.content());
+        chatGuard.assertDailyQuota(user.id());
+
         SupportChatMessage userMessage = messageRepository.save(SupportChatMessage.builder()
                 .sessionId(session.getId())
                 .role(ChatMessageRole.USER)
-                .content(request.content().trim())
+                .content(content)
                 .build());
 
         List<SupportChatMessage> history = messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
@@ -70,9 +76,14 @@ public class ChatService {
                         m.getContent()))
                 .toList();
 
-        String kb = knowledgeRetrievalService.buildContext(session.getLocale(), request.content());
+        int maxTurns = chatGuard.historyTurnLimit();
+        if (turns.size() > maxTurns) {
+            turns = new ArrayList<>(turns.subList(turns.size() - maxTurns, turns.size()));
+        }
+
+        String kb = knowledgeRetrievalService.buildContext(session.getLocale(), content);
         SupportAiClient.AiReply reply = aiClientResolver.reply(
-                session.getLocale(), turns, request.content().trim(), kb);
+                session.getLocale(), turns, content, kb);
 
         if (reply.suggestTicket()) {
             session.setStatus(ChatSessionStatus.ESCALATED);
@@ -86,6 +97,15 @@ public class ChatService {
                 .metadata(reply.suggestTicket() ? "{\"suggestTicket\":true}" : null)
                 .build());
         return SupportMapper.toChatMessage(assistant, reply.suggestTicket());
+    }
+
+    @Transactional(readOnly = true)
+    public ChatSessionResponse getSession(UUID sessionUuid) {
+        AuthUser user = SecurityUtils.currentUser();
+        SupportChatSession session = sessionRepository
+                .findByUuidAndCustomerUserId(sessionUuid, user.id())
+                .orElseThrow(() -> ApiException.notFound("Chat session not found"));
+        return SupportMapper.toChatSession(session);
     }
 
     @Transactional(readOnly = true)

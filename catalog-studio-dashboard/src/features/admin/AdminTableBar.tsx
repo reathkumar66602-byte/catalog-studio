@@ -78,9 +78,14 @@ export function SortHeader({
 }
 
 export function StatusBadge({ entitled, status }: { entitled: boolean; status?: string }) {
+  const label = entitled
+    ? status || "ACTIVE"
+    : status && status !== "ACTIVE"
+      ? status
+      : "NEEDS RECHARGE";
   return (
     <span className={entitled ? "font-medium text-emerald-700" : "font-medium text-amber-700"}>
-      {status || (entitled ? "ACTIVE" : "EXPIRED")}
+      {label}
     </span>
   );
 }

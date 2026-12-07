@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
+import { SupplierOrderLifecyclePanel } from "./OrderLifecyclePanels";
 import {
   formatDateTime,
   formatInr,
@@ -14,7 +15,19 @@ import {
   type WholesaleStore,
 } from "./wholesale";
 
-const FILTERS = ["", "PLACED", "ACCEPTED", "FULFILLED", "REJECTED", "CANCELLED"] as const;
+const FILTERS = [
+  "",
+  "PLACED",
+  "ACCEPTED",
+  "READY_FOR_DISPATCH",
+  "DISPATCHED",
+  "RETURN_REQUESTED",
+  "REFUND_INITIATED",
+  "EXCHANGE_REQUESTED",
+  "FULFILLED",
+  "REJECTED",
+  "CANCELLED",
+] as const;
 
 export function SupplierOrdersPage() {
   const { t } = useI18n();
@@ -140,6 +153,7 @@ export function SupplierOrdersPage() {
 function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeName?: string }) {
   const qc = useQueryClient();
   const [note, setNote] = useState("");
+  const [estimatedDispatchAt, setEstimatedDispatchAt] = useState("");
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const open = order.status === "PLACED";
@@ -151,12 +165,16 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
 
   const accept = useMutation({
     mutationFn: async () => {
+      if (!estimatedDispatchAt) {
+        throw new Error("Estimated dispatch date/time is required");
+      }
       const lines = order.items
         .filter((item) => prices[item.id] !== undefined && prices[item.id] !== "" && Number(prices[item.id]) !== item.unitPrice)
         .map((item) => ({ itemId: item.id, unitPrice: Number(prices[item.id]) }));
       return api.post(`/wholesale/supplier/orders/${order.id}/accept`, {
         supplierNote: note.trim() || undefined,
         lines: lines.length ? lines : undefined,
+        estimatedDispatchAt: new Date(estimatedDispatchAt).toISOString(),
       });
     },
     onSuccess: refresh,
@@ -331,6 +349,16 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
 
       {open && (
         <div className="space-y-2">
+          <label className="block text-xs font-medium text-slate-600">
+            Estimated dispatch date &amp; time
+            <input
+              type="datetime-local"
+              required
+              value={estimatedDispatchAt}
+              onChange={(e) => setEstimatedDispatchAt(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
           <textarea
             rows={2}
             maxLength={1000}
@@ -342,7 +370,7 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !estimatedDispatchAt}
               onClick={() => accept.mutate()}
               className="rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
             >
@@ -362,14 +390,16 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
         </div>
       )}
 
+      <SupplierOrderLifecyclePanel order={order} />
+
       {order.status === "ACCEPTED" && (
         <button
           type="button"
           disabled={busy}
           onClick={() => fulfill.mutate()}
-          className="rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+          className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
         >
-          Mark fulfilled
+          Legacy: mark fulfilled (offline)
         </button>
       )}
       {error && <p className="text-sm text-red-600">{apiErrorMessage(error)}</p>}

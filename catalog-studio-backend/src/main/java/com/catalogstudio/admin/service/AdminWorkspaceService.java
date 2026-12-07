@@ -242,20 +242,17 @@ public class AdminWorkspaceService {
     }
 
     private AdminUserRow deactivate(User actor, User target, AdminSubscriptionActionRequest request) {
-        SubscriptionPlan plan = StringUtils.hasText(request.planName())
-                ? requirePlan(request.planName())
-                : null;
+        // Lock access only — do not re-validate or switch the selected plan dropdown.
+        // A stale/inactive planName from the UI previously caused silent-looking failures.
         Subscription subscription = latest(target.getId());
-        if (subscription == null) {
+        if (subscription == null || subscription.getPlan() == null) {
             throw ApiException.badRequest("This user has no subscription to deactivate");
-        }
-        if (plan != null) {
-            subscription.setPlan(plan);
         }
         subscription.setPendingPlan(null);
         subscription.setStatus(SubscriptionStatus.EXPIRED);
         subscription.setEndDate(LocalDate.now().minusDays(1));
         subscriptionAccessService.clearPendingAfterActivation(subscription);
+        subscriptionRepository.save(subscription);
         String notes = StringUtils.hasText(request.notes())
                 ? request.notes().trim()
                 : "Subscription deactivated by admin";

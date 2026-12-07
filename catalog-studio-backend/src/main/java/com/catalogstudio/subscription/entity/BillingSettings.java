@@ -35,7 +35,7 @@ public class BillingSettings {
 
     @Builder.Default
     @Column(name = "trial_days", nullable = false)
-    private int trialDays = 2;
+    private int trialDays = 0;
 
     @Builder.Default
     @Column(name = "trial_plan", nullable = false, length = 40)

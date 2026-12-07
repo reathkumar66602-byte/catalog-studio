@@ -1,12 +1,21 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, apiErrorMessage } from "../../api/client";
 import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../store/auth";
 import type { AccountProfile, UserSessionRow, UserSummary } from "../../types";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { LanguageSelect } from "../../i18n/LanguageSelect";
+import { promoCampaignApi } from "../promocampaigns/api";
+import type { InterestCategory, MarketingConsent, PromoChannel } from "../promocampaigns/types";
+
+function flattenInterests(tree: InterestCategory[], depth = 0): Array<InterestCategory & { depth: number }> {
+  return tree.flatMap((item) => [
+    { ...item, depth },
+    ...flattenInterests(item.children || [], depth + 1),
+  ]);
+}
 
 export function SettingsPage() {
   const { user, updateUser, logout } = useAuth();
@@ -22,6 +31,18 @@ export function SettingsPage() {
     queryKey: ["sessions"],
     queryFn: async () => (await api.get("/me/sessions")).data.data as UserSessionRow[],
   });
+  const interestTree = useQuery({
+    queryKey: ["interests"],
+    queryFn: promoCampaignApi.interests,
+  });
+  const myInterests = useQuery({
+    queryKey: ["my-interests"],
+    queryFn: promoCampaignApi.myInterests,
+  });
+  const marketingConsents = useQuery({
+    queryKey: ["marketing-consents"],
+    queryFn: promoCampaignApi.marketingConsents,
+  });
   const [form, setForm] = useState({
     name: "",
     mobile: "",
@@ -34,6 +55,9 @@ export function SettingsPage() {
   const [formError, setFormError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
+  const [selectedInterestUuids, setSelectedInterestUuids] = useState<string[]>([]);
+  const [preferenceMessage, setPreferenceMessage] = useState("");
+  const interestOptions = useMemo(() => flattenInterests(interestTree.data || []), [interestTree.data]);
 
   useEffect(() => {
     if (!data) return;
@@ -46,6 +70,10 @@ export function SettingsPage() {
       preferredAiProvider: data.preferredAiProvider || "",
     });
   }, [data]);
+
+  useEffect(() => {
+    if (myInterests.data) setSelectedInterestUuids(myInterests.data.map((item) => item.uuid));
+  }, [myInterests.data]);
 
   const saveProfile = useMutation({
     mutationFn: () => api.put("/me", form),
@@ -70,6 +98,22 @@ export function SettingsPage() {
       setMessage("");
       setFormError(apiErrorMessage(err, t("settings.saveFail")));
     },
+  });
+
+  const saveInterests = useMutation({
+    mutationFn: () => promoCampaignApi.updateMyInterests(selectedInterestUuids),
+    onSuccess: async () => {
+      setPreferenceMessage("Shopping interests saved.");
+      await qc.invalidateQueries({ queryKey: ["my-interests"] });
+    },
+    onError: (err) => setPreferenceMessage(apiErrorMessage(err, "Could not save shopping interests")),
+  });
+
+  const updateConsent = useMutation({
+    mutationFn: ({ channel, status }: Pick<MarketingConsent, "channel" | "status">) =>
+      promoCampaignApi.updateMarketingConsent(channel, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["marketing-consents"] }),
+    onError: (err) => setPreferenceMessage(apiErrorMessage(err, "Could not update marketing preference")),
   });
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -206,6 +250,70 @@ export function SettingsPage() {
           {saveProfile.isPending ? t("settings.saving") : t("settings.save")}
         </button>
       </form>
+
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
+        <div>
+          <h2 className="font-medium">Shopping interests</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Choose topics you care about and control which campaign channels may contact you.
+          </p>
+        </div>
+        {interestTree.isLoading || myInterests.isLoading ? (
+          <p className="text-sm text-slate-500">Loading interests…</p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {interestOptions.map((interest) => (
+              <label key={interest.uuid} className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selectedInterestUuids.includes(interest.uuid)}
+                  onChange={() => setSelectedInterestUuids((current) =>
+                    current.includes(interest.uuid)
+                      ? current.filter((uuid) => uuid !== interest.uuid)
+                      : [...current, interest.uuid],
+                  )}
+                />
+                <span style={{ paddingLeft: `${interest.depth * 12}px` }}>{interest.name}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={saveInterests.isPending}
+          onClick={() => {
+            setPreferenceMessage("");
+            saveInterests.mutate();
+          }}
+          className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {saveInterests.isPending ? "Saving…" : "Save interests"}
+        </button>
+        <div className="border-t border-slate-100 pt-4">
+          <h3 className="text-sm font-semibold text-slate-800">Marketing channels</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {(["EMAIL", "WHATSAPP", "SMS"] as PromoChannel[]).map((channel) => {
+              const consent = marketingConsents.data?.find((item) => item.channel === channel);
+              const optedIn = consent?.status !== "OPTED_OUT";
+              return (
+                <label key={channel} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+                  <span>{channel}</span>
+                  <input
+                    type="checkbox"
+                    checked={optedIn}
+                    disabled={updateConsent.isPending}
+                    onChange={() => updateConsent.mutate({
+                      channel,
+                      status: optedIn ? "OPTED_OUT" : "OPTED_IN",
+                    })}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
+        {preferenceMessage && <p className="text-sm text-slate-700">{preferenceMessage}</p>}
+      </section>
 
       <form onSubmit={changePassword} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="font-medium">{t("settings.password")}</h2>

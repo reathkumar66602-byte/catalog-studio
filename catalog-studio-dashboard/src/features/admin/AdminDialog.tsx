@@ -7,6 +7,7 @@ export function AdminDialog({
   cancelLabel = "Cancel",
   danger = false,
   pending = false,
+  error,
   onConfirm,
   onClose,
 }: {
@@ -16,6 +17,7 @@ export function AdminDialog({
   cancelLabel?: string;
   danger?: boolean;
   pending?: boolean;
+  error?: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -24,6 +26,11 @@ export function AdminDialog({
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
         <div className="mt-3 space-y-2 text-sm leading-6 text-slate-600">{children}</div>
+        {error ? (
+          <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+            {error}
+          </p>
+        ) : null}
         <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"

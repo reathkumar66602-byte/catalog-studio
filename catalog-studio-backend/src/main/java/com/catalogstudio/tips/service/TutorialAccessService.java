@@ -14,8 +14,8 @@ import org.springframework.stereotype.Service;
  * Who may watch ecommerce tutorial videos (paid library).
  * App guides are free for any authenticated user and do not use this helper.
  *
- * <p>Access is limited to staff and entitled {@code TUTORIAL_*} plan holders.
- * Seller / supplier Catalog Studio plans do not include the tutorial library.
+ * <p>Access: staff, entitled {@code TUTORIAL_*} holders, or any entitled Catalog Studio plan
+ * that includes the {@code ecommerceTutorials} plan feature (seller / supplier / PRO+).
  */
 @Service
 @RequiredArgsConstructor
@@ -48,10 +48,13 @@ public class TutorialAccessService {
             return false;
         }
         String plan = status.plan() == null ? "" : status.plan().toUpperCase(Locale.ROOT);
-        return plan.startsWith("TUTORIAL_");
+        if (plan.startsWith("TUTORIAL_")) {
+            return true;
+        }
+        return planFeatureEnabled(status.features(), PLAN_FEATURE_TUTORIALS);
     }
 
-    /** Tutorial SKU is a focused library — not a full Catalog Studio workspace. */
+    /** Tutorial-only SKU is a focused library — not a full Catalog Studio workspace. */
     public boolean isTutorialOnlyPlan(User user) {
         if (user == null || user.isStaff()) {
             return false;
@@ -63,8 +66,10 @@ public class TutorialAccessService {
 
     public void requireTutorialAccess(User user) {
         if (!hasTutorialAccess(user)) {
-            throw ApiException.forbidden(
-                    "Ecommerce tutorials require a Tutorial subscription. Open Subscription to purchase access.");
+            throw new ApiException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Ecommerce tutorials are included with Catalog Studio plans above ₹499. Open Subscription to recharge a higher plan.",
+                    "TUTORIALS_PLAN_REQUIRED");
         }
     }
 

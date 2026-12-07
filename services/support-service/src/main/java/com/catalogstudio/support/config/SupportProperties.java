@@ -57,7 +57,12 @@ public record SupportProperties(
                 @DefaultValue("") String apiKey,
                 @DefaultValue("gpt-4o-mini") String model,
                 @DefaultValue("gemini-2.0-flash") String geminiModel,
-                @DefaultValue("25") int timeoutSeconds
+                @DefaultValue("25") int timeoutSeconds,
+                @DefaultValue("2000") int maxMessageChars,
+                @DefaultValue("10") int maxHistoryTurns,
+                @DefaultValue("500") int maxOutputTokens,
+                @DefaultValue("80") int dailyUserMessageLimit,
+                @DefaultValue("true") boolean jailbreakBlockEnabled
         ) {
             public String providerKey() {
                 return provider == null ? "mock" : provider.trim().toLowerCase();

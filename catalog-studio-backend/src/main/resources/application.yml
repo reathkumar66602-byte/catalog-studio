@@ -135,17 +135,28 @@ catalogstudio:
     maps-api-key: ${GOOGLE_MAPS_API_KEY:}
   billing:
     whatsapp-number: ${BILLING_WHATSAPP_NUMBER:919560111849}
-  # Outbound campaign WhatsApp. Keep disabled until Zoho lists the WABA + agent API key.
-  # Zoho CPaaS IN: https://cpaas.zoho.in/v1.1/whatsapp (auth: Zoho-enczapikey …; template payload).
+  # Outbound campaign WhatsApp. Prefer Meta Cloud API (WABA 1768199410953003); Zoho CPaaS optional.
+  # Meta: graph.facebook.com/v21.0/{phone-number-id}/messages — from-number = phone number id.
   whatsapp:
     send-enabled: ${CATALOGSTUDIO_WHATSAPP_SEND_ENABLED:false}
-    provider: ${CATALOGSTUDIO_WHATSAPP_PROVIDER:zoho}
-    api-url: ${CATALOGSTUDIO_WHATSAPP_API_URL:https://cpaas.zoho.in/v1.1/whatsapp}
+    provider: ${CATALOGSTUDIO_WHATSAPP_PROVIDER:meta}
+    api-url: ${CATALOGSTUDIO_WHATSAPP_API_URL:https://graph.facebook.com/v21.0}
     api-token: ${CATALOGSTUDIO_WHATSAPP_API_TOKEN:}
     from-number: ${CATALOGSTUDIO_WHATSAPP_FROM_NUMBER:}
     template-alias: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_ALIAS:}
     template-key: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_KEY:}
     merge-body-field: ${CATALOGSTUDIO_WHATSAPP_MERGE_BODY_FIELD:body}
+    template-language: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_LANGUAGE:en}
+  # Outbound SMS. Prefer MSG91 Flow; Zoho CPaaS optional. India needs 6-char DLT sender + template.
+  sms:
+    send-enabled: ${CATALOGSTUDIO_SMS_SEND_ENABLED:false}
+    provider: ${CATALOGSTUDIO_SMS_PROVIDER:msg91}
+    api-url: ${CATALOGSTUDIO_SMS_API_URL:https://control.msg91.com/api/v5/flow}
+    api-token: ${CATALOGSTUDIO_SMS_API_TOKEN:}
+    sender-key: ${CATALOGSTUDIO_SMS_SENDER_KEY:}
+    template-alias: ${CATALOGSTUDIO_SMS_TEMPLATE_ALIAS:}
+    template-key: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY:}
+    merge-body-field: ${CATALOGSTUDIO_SMS_MERGE_BODY_FIELD:body}
   cashfree:
     enabled: ${CASHFREE_ENABLED:true}
     env: ${CASHFREE_ENV:PROD}
@@ -211,7 +222,12 @@ catalogstudio:
       client-secret: ${AMAZON_LWA_CLIENT_SECRET:}
       refresh-token: ${AMAZON_LWA_REFRESH_TOKEN:}
       marketplace-id: ${AMAZON_MARKETPLACE_ID:A21TJRUUN4KGV}
+      seller-id: ${AMAZON_SELLER_ID:}
       sandbox: ${AMAZON_SP_API_SANDBOX:true}
+      application-id: ${AMAZON_APPLICATION_ID:}
+      redirect-uri: ${AMAZON_OAUTH_REDIRECT_URI:https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback}
+      consent-base-url: ${AMAZON_CONSENT_BASE_URL:https://sellercentral.amazon.in}
+      draft: ${AMAZON_OAUTH_DRAFT:true}
     meesho:
       # Feature flag. Per-seller Meesho email/password are saved when each user connects in UI.
       enabled: ${MEESHO_OMS_ENABLED:true}
@@ -226,3 +242,10 @@ catalogstudio:
       order-poll-ms: ${MEESHO_ORDER_POLL_MS:300000}
       push-stock-on-change: ${MEESHO_PUSH_STOCK_ON_CHANGE:true}
       reserve-on-order-import: ${MEESHO_RESERVE_ON_ORDER_IMPORT:true}
+    myntra:
+      # Partner API via MMIP ticket — not open self-serve registration.
+      enabled: ${MYNTRA_OMS_ENABLED:false}
+      merchant-id: ${MYNTRA_MERCHANT_ID:}
+      secret-key: ${MYNTRA_SECRET_KEY:}
+      warehouse-id: ${MYNTRA_WAREHOUSE_ID:}
+      base-url: ${MYNTRA_API_BASE_URL:https://apis.myntra.com}

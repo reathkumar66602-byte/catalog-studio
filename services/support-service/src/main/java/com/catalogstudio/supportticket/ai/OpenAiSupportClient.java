@@ -41,7 +41,7 @@ public class OpenAiSupportClient implements SupportAiClient {
         try {
             List<Map<String, String>> messages = new ArrayList<>();
             messages.add(Map.of("role", "system", "content", SupportAiPrompts.system(locale)
-                    + "\\n\\nKnowledge context:\\n" + (kbContext == null ? "" : kbContext)));
+                    + "\n\nKnowledge context:\n" + (kbContext == null ? "" : kbContext)));
             if (history != null) {
                 for (ChatTurn turn : history) {
                     String role = "assistant".equalsIgnoreCase(turn.role()) ? "assistant" : "user";
@@ -53,6 +53,7 @@ public class OpenAiSupportClient implements SupportAiClient {
             Map<String, Object> body = new HashMap<>();
             body.put("model", properties.support().ai().model());
             body.put("temperature", 0.2);
+            body.put("max_tokens", Math.max(64, properties.support().ai().maxOutputTokens()));
             body.put("messages", messages);
 
             HttpRequest request = HttpRequest.newBuilder()

@@ -1,6 +1,8 @@
 package com.catalogstudio.supportticket.service;
 
 import com.catalogstudio.common.api.ApiResponse;
+import com.catalogstudio.security.AuthUser;
+import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.support.config.SupportProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -50,7 +52,8 @@ public class SupportRateLimitFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-        String key = request.getRemoteAddr() + ":" + bucket;
+        String identity = clientKey(request);
+        String key = identity + ":" + bucket;
         if (!allow(key, limit)) {
             response.setStatus(429);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -59,6 +62,22 @@ public class SupportRateLimitFilter extends OncePerRequestFilter {
             return;
         }
         filterChain.doFilter(request, response);
+    }
+
+    private String clientKey(HttpServletRequest request) {
+        try {
+            AuthUser user = SecurityUtils.optionalUser().orElse(null);
+            if (user != null && user.id() != null) {
+                return "u:" + user.id();
+            }
+        } catch (Exception ignored) {
+            // fall through to IP
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return "ip:" + forwarded.split(",")[0].trim();
+        }
+        return "ip:" + request.getRemoteAddr();
     }
 
     private boolean allow(String key, int limit) {

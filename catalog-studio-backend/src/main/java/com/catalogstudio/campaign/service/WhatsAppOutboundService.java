@@ -1,5 +1,6 @@
 package com.catalogstudio.campaign.service;
 
+import com.catalogstudio.campaign.dto.WhatsAppTemplateSend;
 import com.catalogstudio.config.CatalogStudioProperties;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -7,6 +8,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,29 +27,83 @@ public class WhatsAppOutboundService {
 
     public boolean configured() {
         CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
-        return wa != null
-                && wa.sendEnabled()
-                && StringUtils.hasText(wa.apiUrl())
-                && StringUtils.hasText(wa.apiToken());
+        if (wa == null
+                || !wa.sendEnabled()
+                || !StringUtils.hasText(wa.apiUrl())
+                || !StringUtils.hasText(wa.apiToken())) {
+            return false;
+        }
+        String provider = providerKey(wa);
+        if ("meta".equals(provider)) {
+            // Template name can be supplied per send (DB) or via env alias.
+            return StringUtils.hasText(wa.fromNumber());
+        }
+        if ("zoho".equals(provider)) {
+            return StringUtils.hasText(wa.fromNumber())
+                    && (StringUtils.hasText(wa.templateAlias()) || StringUtils.hasText(wa.templateKey()));
+        }
+        return true;
     }
 
     public String capabilityMessage() {
         if (configured()) {
             return "WhatsApp delivery is on.";
         }
-        return "";
+        CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
+        String provider = wa == null ? "meta" : providerKey(wa);
+        if (wa == null || !wa.sendEnabled()) {
+            if ("meta".equals(provider)) {
+                return "WhatsApp send is disabled. Create a Meta Cloud API system-user token + phone number id "
+                        + "for WABA 1768199410953003, approve a marketing template, then set "
+                        + "CATALOGSTUDIO_WHATSAPP_SEND_ENABLED=true with PROVIDER=meta.";
+            }
+            return "WhatsApp send is disabled until the provider lists a Connected WABA, then set "
+                    + "CATALOGSTUDIO_WHATSAPP_SEND_ENABLED=true with token, from-number, and template.";
+        }
+        if (!StringUtils.hasText(wa.apiToken())) {
+            return "meta".equals(provider)
+                    ? "WhatsApp API token missing (Meta permanent system-user token)."
+                    : "WhatsApp API token missing (Zoho agent API key).";
+        }
+        if (!StringUtils.hasText(wa.apiUrl())) {
+            return "WhatsApp API URL missing.";
+        }
+        if (("zoho".equals(provider) || "meta".equals(provider)) && !StringUtils.hasText(wa.fromNumber())) {
+            return "meta".equals(provider)
+                    ? "WhatsApp from-number missing (Meta phone number id)."
+                    : "WhatsApp from-number missing (WABA phone).";
+        }
+        if ("zoho".equals(provider)
+                && !StringUtils.hasText(wa.templateAlias())
+                && !StringUtils.hasText(wa.templateKey())) {
+            return "WhatsApp template name/alias missing.";
+        }
+        return "WhatsApp is not fully configured.";
     }
 
     /**
-     * Sends a WhatsApp message when configured. Returns null on success, or a skip/error reason.
-     * <p>
-     * Provider modes (via {@code catalogstudio.whatsapp.provider}):
-     * <ul>
-     *   <li>{@code bearer} — POST {@code {"to","body"}} with {@code Authorization: Bearer …}</li>
-     *   <li>{@code zoho} — Zoho CPaaS WhatsApp API (template + merge_info; Zoho-enczapikey)</li>
-     * </ul>
+     * Sends using the default env template (single body variable). Prefer
+     * {@link #sendTemplate(String, WhatsAppTemplateSend)} for dynamic per-campaign Meta templates.
      */
     public String sendText(String mobile, String body) {
+        CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
+        String templateName = wa != null && StringUtils.hasText(wa.templateAlias())
+                ? wa.templateAlias().trim()
+                : (wa != null && StringUtils.hasText(wa.templateKey()) ? wa.templateKey().trim() : "");
+        String language = wa != null && StringUtils.hasText(wa.templateLanguage())
+                ? wa.templateLanguage().trim()
+                : "en";
+        if (!StringUtils.hasText(templateName) && !"bearer".equals(providerKey(wa))) {
+            return "WhatsApp template name missing (set provider_template_name or CATALOGSTUDIO_WHATSAPP_TEMPLATE_ALIAS)";
+        }
+        return sendTemplate(mobile, WhatsAppTemplateSend.singleBody(templateName, language, body));
+    }
+
+    /**
+     * Dynamic template send: Meta name/language/body params come from the campaign DB row (or caller).
+     * Returns null on success, otherwise a skip/error reason.
+     */
+    public String sendTemplate(String mobile, WhatsAppTemplateSend template) {
         if (!configured()) {
             return "WhatsApp API not configured";
         }
@@ -55,42 +112,95 @@ public class WhatsAppOutboundService {
             return "User has no valid mobile number";
         }
         CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
-        String provider = wa.provider() == null ? "bearer" : wa.provider().trim().toLowerCase();
+        String provider = providerKey(wa);
         try {
-            if ("zoho".equals(provider)) {
-                return sendZoho(wa, digits, body);
-            }
-            return sendBearer(wa, digits, body);
+            return switch (provider) {
+                case "meta" -> sendMetaTemplate(wa, digits, resolveTemplate(wa, template));
+                case "zoho" -> sendZohoTemplate(wa, digits, resolveTemplate(wa, template));
+                default -> {
+                    String body = template != null && template.bodyParams() != null && !template.bodyParams().isEmpty()
+                            ? template.bodyParams().get(0)
+                            : "";
+                    yield sendBearer(wa, digits, body);
+                }
+            };
         } catch (Exception ex) {
             log.warn("WhatsApp send failed to {}: {}", mobile, ex.toString());
             return "WhatsApp send failed";
         }
     }
 
-    private String sendBearer(CatalogStudioProperties.Whatsapp wa, String digits, String body)
-            throws Exception {
-        String json = "{\"to\":\"" + digits + "\",\"body\":" + toJsonString(body) + "}";
+    private WhatsAppTemplateSend resolveTemplate(
+            CatalogStudioProperties.Whatsapp wa, WhatsAppTemplateSend template
+    ) {
+        String name = template != null && StringUtils.hasText(template.templateName())
+                ? template.templateName().trim()
+                : (StringUtils.hasText(wa.templateAlias())
+                        ? wa.templateAlias().trim()
+                        : (StringUtils.hasText(wa.templateKey()) ? wa.templateKey().trim() : ""));
+        String language = template != null && StringUtils.hasText(template.language())
+                ? template.language().trim()
+                : (StringUtils.hasText(wa.templateLanguage()) ? wa.templateLanguage().trim() : "en");
+        List<String> params = template != null && template.bodyParams() != null
+                ? template.bodyParams()
+                : List.of();
+        return new WhatsAppTemplateSend(name, language, params);
+    }
+
+    private String sendMetaTemplate(
+            CatalogStudioProperties.Whatsapp wa, String digits, WhatsAppTemplateSend template
+    ) throws Exception {
+        if (!StringUtils.hasText(wa.fromNumber())) {
+            return "WhatsApp phone number id not configured";
+        }
+        if (!StringUtils.hasText(template.templateName())) {
+            return "WhatsApp Meta template name not configured";
+        }
+        String to = digits.startsWith("91") && digits.length() >= 12 ? digits : indianDigits(digits);
+        String language = StringUtils.hasText(template.language()) ? template.language() : "en";
+
+        StringBuilder json = new StringBuilder(640);
+        json.append("{\"messaging_product\":\"whatsapp\",\"to\":").append(toJsonString(to))
+                .append(",\"type\":\"template\",\"template\":{")
+                .append("\"name\":").append(toJsonString(template.templateName()))
+                .append(",\"language\":{\"code\":").append(toJsonString(language)).append('}');
+
+        List<String> params = sanitizeParams(template.bodyParams());
+        if (!params.isEmpty()) {
+            json.append(",\"components\":[{\"type\":\"body\",\"parameters\":[");
+            for (int i = 0; i < params.size(); i++) {
+                if (i > 0) {
+                    json.append(',');
+                }
+                json.append("{\"type\":\"text\",\"text\":").append(toJsonString(params.get(i))).append('}');
+            }
+            json.append("]}]");
+        }
+        json.append("}}");
+
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(wa.apiUrl().trim()))
+                .uri(URI.create(metaMessagesUrl(wa)))
                 .timeout(Duration.ofSeconds(30))
                 .header("Authorization", "Bearer " + wa.apiToken().trim())
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(json.getBytes(StandardCharsets.UTF_8)))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(json.toString().getBytes(StandardCharsets.UTF_8)))
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() >= 400) {
-            return "WhatsApp provider returned HTTP " + response.statusCode()
-                    + ": " + truncate(response.body());
+            String detail = truncate(response.body());
+            log.warn("Meta WhatsApp HTTP {}: {}", response.statusCode(), detail);
+            return "WhatsApp provider returned HTTP " + response.statusCode() + ": " + detail;
         }
         return null;
     }
 
-    private String sendZoho(CatalogStudioProperties.Whatsapp wa, String digits, String body)
-            throws Exception {
+    private String sendZohoTemplate(
+            CatalogStudioProperties.Whatsapp wa, String digits, WhatsAppTemplateSend template
+    ) throws Exception {
         if (!StringUtils.hasText(wa.fromNumber())) {
             return "WhatsApp from number not configured";
         }
-        if (!StringUtils.hasText(wa.templateAlias()) && !StringUtils.hasText(wa.templateKey())) {
+        if (!StringUtils.hasText(template.templateName())) {
             return "WhatsApp Zoho template alias/key not configured";
         }
         String to = digits.startsWith("+") ? digits : ("+" + digits);
@@ -98,17 +208,16 @@ public class WhatsAppOutboundService {
         if (!from.startsWith("+")) {
             from = "+" + from;
         }
-        StringBuilder json = new StringBuilder(256);
-        json.append("{\"from\":").append(toJsonString(from))
-                .append(",\"to\":").append(toJsonString(to));
-        if (StringUtils.hasText(wa.templateKey())) {
-            json.append(",\"template_key\":").append(toJsonString(wa.templateKey().trim()));
-        } else {
-            json.append(",\"template_alias\":").append(toJsonString(wa.templateAlias().trim()));
-        }
-        // Campaign body is rendered text; map into a single merge field expected by the Meta template.
+        String body = template.bodyParams() != null && !template.bodyParams().isEmpty()
+                ? String.join(" ", sanitizeParams(template.bodyParams()))
+                : "";
         String mergeField = StringUtils.hasText(wa.mergeBodyField()) ? wa.mergeBodyField().trim() : "body";
-        json.append(",\"merge_info\":{")
+
+        StringBuilder json = new StringBuilder(320);
+        json.append("{\"from\":").append(toJsonString(from))
+                .append(",\"to\":").append(toJsonString(to))
+                .append(",\"template_alias\":").append(toJsonString(template.templateName()))
+                .append(",\"merge_info\":{")
                 .append(toJsonString(mergeField)).append(':').append(toJsonString(body))
                 .append("}}");
 
@@ -131,6 +240,68 @@ public class WhatsAppOutboundService {
             return "WhatsApp provider returned HTTP " + response.statusCode() + ": " + detail;
         }
         return null;
+    }
+
+    private String sendBearer(CatalogStudioProperties.Whatsapp wa, String digits, String body)
+            throws Exception {
+        String json = "{\"to\":\"" + digits + "\",\"body\":" + toJsonString(body) + "}";
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(wa.apiUrl().trim()))
+                .timeout(Duration.ofSeconds(30))
+                .header("Authorization", "Bearer " + wa.apiToken().trim())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(json.getBytes(StandardCharsets.UTF_8)))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 400) {
+            return "WhatsApp provider returned HTTP " + response.statusCode()
+                    + ": " + truncate(response.body());
+        }
+        return null;
+    }
+
+    private static String metaMessagesUrl(CatalogStudioProperties.Whatsapp wa) {
+        String base = wa.apiUrl().trim().replaceAll("/+$", "");
+        String phoneId = wa.fromNumber().trim();
+        if (base.contains("{phone_number_id}")) {
+            return base.replace("{phone_number_id}", phoneId);
+        }
+        if (base.endsWith("/messages")) {
+            return base;
+        }
+        return base + "/" + phoneId + "/messages";
+    }
+
+    private static List<String> sanitizeParams(List<String> params) {
+        if (params == null || params.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(params.size());
+        for (String p : params) {
+            if (p == null) {
+                continue;
+            }
+            // Meta rejects newlines / tabs in template parameters.
+            String cleaned = p.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim();
+            if (!cleaned.isEmpty()) {
+                out.add(cleaned);
+            }
+        }
+        return out;
+    }
+
+    private static String providerKey(CatalogStudioProperties.Whatsapp wa) {
+        if (wa == null || wa.provider() == null) {
+            return "meta";
+        }
+        return wa.provider().trim().toLowerCase();
+    }
+
+    private static String indianDigits(String digits) {
+        if (digits.length() == 10) {
+            return "91" + digits;
+        }
+        return digits;
     }
 
     private static String truncate(String body) {

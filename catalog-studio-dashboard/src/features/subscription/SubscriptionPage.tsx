@@ -9,11 +9,16 @@ import { canOpenSupplierStore, canSupply } from "../wholesale/wholesale";
 import { useAuth } from "../../store/auth";
 import { billedPhrase, cycleUnit, includesStore, isUnlimited, planGroup, planTitle, termMonths } from "./planDisplay";
 
-type PlanFilter = "all" | "tutorial" | "supplier";
+type PlanFilter = "all" | "supplier";
 
 function quota(value: unknown) {
   const count = Number(value);
   return Number.isFinite(count) ? count.toLocaleString("en-IN") : "—";
+}
+
+function includesTutorials(plan: PlanCard) {
+  const flag = plan.features?.ecommerceTutorials;
+  return flag === true || flag === "true" || (typeof flag === "string" && flag.trim().length > 0);
 }
 
 export function SubscriptionPage() {
@@ -23,9 +28,7 @@ export function SubscriptionPage() {
   const { user } = useAuth();
   const [params] = useSearchParams();
   const initialFilter = (params.get("filter") || "all").toLowerCase();
-  const [filter, setFilter] = useState<PlanFilter>(
-    initialFilter === "tutorial" || initialFilter === "supplier" ? initialFilter : "all",
-  );
+  const [filter, setFilter] = useState<PlanFilter>(initialFilter === "supplier" ? "supplier" : "all");
 
   const { data: current } = useQuery({
     queryKey: ["sub"],
@@ -38,8 +41,8 @@ export function SubscriptionPage() {
 
   const locked = Boolean(current?.requiresRecharge);
   const grouped = useMemo(() => {
-    const rows = (plans || []).filter((plan) => plan.purchasable);
-    const by = (group: "seller" | "supplier" | "pro_plus" | "tutorial") =>
+    const rows = (plans || []).filter((plan) => plan.purchasable && planGroup(plan) !== "tutorial");
+    const by = (group: "seller" | "supplier" | "pro_plus") =>
       rows
         .filter((plan) => planGroup(plan) === group)
         .sort((a, b) => termMonths(a) - termMonths(b) || Number(a.price) - Number(b.price));
@@ -47,7 +50,6 @@ export function SubscriptionPage() {
       seller: by("seller"),
       supplier: by("supplier"),
       proPlus: by("pro_plus"),
-      tutorial: by("tutorial"),
     };
   }, [plans]);
 
@@ -70,7 +72,6 @@ export function SubscriptionPage() {
 
   const showSeller = filter === "all";
   const showSupplier = filter === "all" || filter === "supplier";
-  const showTutorial = filter === "all" || filter === "tutorial";
 
   return (
     <div className="space-y-6">
@@ -88,7 +89,6 @@ export function SubscriptionPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800"
             >
               <option value="all">{t("sub.filterAll")}</option>
-              <option value="tutorial">{t("sub.filterTutorial")}</option>
               <option value="supplier">{t("sub.filterSupplier")}</option>
             </select>
           </label>
@@ -154,7 +154,7 @@ export function SubscriptionPage() {
         <>
           <PlanSection
             title="Seller plans"
-            subtitle="Monthly tools for listings, photos, labels, and tips."
+            subtitle="Monthly tools for listings, photos, and labels. Ecommerce tutorials are included on plans above ₹499."
             plans={grouped.seller}
             current={current}
             onChoose={choose}
@@ -162,7 +162,7 @@ export function SubscriptionPage() {
           />
           <PlanSection
             title="PRO+ and BUSINESS"
-            subtitle="Unlimited autofill, shoot photos, trending products, labels, and tips. PRO+ is one month without a store. BUSINESS half-year and yearly include a GST wholesale store."
+            subtitle="Unlimited autofill, shoot photos, trending products, labels, and ecommerce tutorials. PRO+ is one month without a store. BUSINESS half-year and yearly include a GST wholesale store."
             plans={grouped.proPlus}
             current={current}
             onChoose={choose}
@@ -180,17 +180,6 @@ export function SubscriptionPage() {
           t={t}
         />
       )}
-      {showTutorial && (
-        <PlanSection
-          title="Ecommerce tutorials"
-          subtitle="Standalone monthly tutorial video library (₹1,999). Included only with the Tutorials plan — not with seller or supplier plans."
-          plans={grouped.tutorial}
-          current={current}
-          onChoose={choose}
-          t={t}
-          tutorialOnly
-        />
-      )}
     </div>
   );
 }
@@ -202,7 +191,6 @@ function PlanSection({
   current,
   onChoose,
   t,
-  tutorialOnly,
 }: {
   title: string;
   subtitle: string;
@@ -210,7 +198,6 @@ function PlanSection({
   current?: SubscriptionStatus;
   onChoose: (name: string) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
-  tutorialOnly?: boolean;
 }) {
   if (!plans.length) return null;
   return (
@@ -221,14 +208,7 @@ function PlanSection({
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {plans.map((plan) => (
-          <PlanCardView
-            key={plan.name}
-            plan={plan}
-            current={current}
-            onChoose={onChoose}
-            t={t}
-            tutorialOnly={tutorialOnly}
-          />
+          <PlanCardView key={plan.name} plan={plan} current={current} onChoose={onChoose} t={t} />
         ))}
       </div>
     </section>
@@ -240,16 +220,15 @@ function PlanCardView({
   current,
   onChoose,
   t,
-  tutorialOnly,
 }: {
   plan: PlanCard;
   current?: SubscriptionStatus;
   onChoose: (name: string) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
-  tutorialOnly?: boolean;
 }) {
   const active = current?.plan === plan.name && current.accessEntitled;
   const store = includesStore(plan);
+  const tutorials = includesTutorials(plan);
   const unlimited = isUnlimited(plan.features);
   const months = termMonths(plan);
   const monthly = months > 1 ? Math.round(Number(plan.price) / months) : null;
@@ -284,30 +263,22 @@ function PlanCardView({
       </p>
       {monthly && <p className="mt-1 text-xs text-slate-500">Taxes and promo applied on the next step</p>}
       <ul className="mt-4 flex-1 space-y-1 text-sm text-slate-600">
-        {tutorialOnly ? (
+        {unlimited ? (
           <>
-            <li>{t("sub.ecommerceTutorials")}</li>
-            <li>Q&amp;A comments on each video</li>
+            <li>Unlimited autofill</li>
+            <li>Unlimited shoot photos</li>
+            <li>Unlimited trending products</li>
           </>
         ) : (
           <>
-            {unlimited ? (
-              <>
-                <li>Unlimited autofill</li>
-                <li>Unlimited shoot photos</li>
-                <li>Unlimited trending products</li>
-              </>
-            ) : (
-              <>
-                <li>{t("sub.aiMonth", { n: quota(plan.features?.monthlyAiAnalyses) })}</li>
-                <li>{t("sub.shootMonth", { n: quota(plan.features?.monthlyShootPhotos) })}</li>
-                <li>{t("sub.trendingMonth", { n: quota(plan.features?.monthlyTrendingProducts) })}</li>
-              </>
-            )}
-            <li>{t("sub.labelUnlimited")}</li>
-            {store && <li className="font-medium text-teal-800">GST-verified wholesale store</li>}
+            <li>{t("sub.aiMonth", { n: quota(plan.features?.monthlyAiAnalyses) })}</li>
+            <li>{t("sub.shootMonth", { n: quota(plan.features?.monthlyShootPhotos) })}</li>
+            <li>{t("sub.trendingMonth", { n: quota(plan.features?.monthlyTrendingProducts) })}</li>
           </>
         )}
+        <li>{t("sub.labelUnlimited")}</li>
+        {tutorials && <li>{t("sub.ecommerceTutorials")}</li>}
+        {store && <li className="font-medium text-teal-800">GST-verified wholesale store</li>}
       </ul>
       <button
         type="button"

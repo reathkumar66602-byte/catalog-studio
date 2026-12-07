@@ -87,16 +87,34 @@ public class AdminTicketService {
                     .map(c -> c.getId())
                     .orElseThrow(() -> ApiException.badRequest("Unknown category code"));
         }
+        // Mode flags avoid Postgres "could not determine data type of parameter" on null binds.
+        int statusMode = statusEnum != null ? 1 : 0;
+        int priorityMode = priorityEnum != null ? 1 : 0;
+        int categoryMode = categoryId != null ? 1 : 0;
+        int assigneeMode = assigneeId != null ? 1 : 0;
+        int fromMode = from != null ? 1 : 0;
+        int toMode = to != null ? 1 : 0;
+        int slaMode = Boolean.TRUE.equals(slaBreached) ? 1 : 0;
+        String query = StringUtils.hasText(q) ? q.trim() : "";
+        int qMode = StringUtils.hasText(query) ? 1 : 0;
+        Instant now = Instant.now();
         return ticketRepository.searchAdminTickets(
-                        statusEnum,
-                        priorityEnum,
-                        categoryId,
-                        assigneeId,
-                        from,
-                        to,
-                        Boolean.TRUE.equals(slaBreached),
-                        Instant.now(),
-                        StringUtils.hasText(q) ? q.trim() : null,
+                        statusMode,
+                        statusEnum != null ? statusEnum : TicketStatus.OPEN,
+                        priorityMode,
+                        priorityEnum != null ? priorityEnum : TicketPriority.MEDIUM,
+                        categoryMode,
+                        categoryId != null ? categoryId : 0L,
+                        assigneeMode,
+                        assigneeId != null ? assigneeId : 0L,
+                        fromMode,
+                        from != null ? from : Instant.EPOCH,
+                        toMode,
+                        to != null ? to : now,
+                        slaMode,
+                        now,
+                        qMode,
+                        query,
                         pageable)
                 .map(SupportMapper::toSummary);
     }

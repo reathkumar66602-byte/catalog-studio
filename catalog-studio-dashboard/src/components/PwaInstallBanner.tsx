@@ -14,6 +14,11 @@ function isIosDevice() {
   return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+function isAndroidDevice() {
+  if (typeof navigator === "undefined") return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
 function isStandalone() {
   if (typeof window === "undefined") return true;
   const media = window.matchMedia("(display-mode: standalone)").matches;
@@ -21,14 +26,20 @@ function isStandalone() {
   return media || ios;
 }
 
+function isInAppBrowser() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter|LinkedInApp|Snapchat|Pinterest|MicroMessenger|TikTok/i.test(ua);
+}
+
 /**
  * Soft prompt so mobile users can add Catalog Studio to the home screen.
- * Android/Chrome uses beforeinstallprompt; iOS shows Share → Add to Home Screen.
+ * Android/Chrome uses beforeinstallprompt when available; otherwise shows menu steps.
+ * iOS shows Share → Add to Home Screen.
  */
 export function PwaInstallBanner() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showIos, setShowIos] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [mode, setMode] = useState<"hidden" | "native" | "ios" | "android-manual" | "in-app">("hidden");
 
   useEffect(() => {
     if (isStandalone()) return;
@@ -38,23 +49,36 @@ export function PwaInstallBanner() {
       /* ignore */
     }
 
+    if (isInAppBrowser()) {
+      setMode("in-app");
+      return;
+    }
+
     const onPrompt = (event: Event) => {
       event.preventDefault();
       setDeferred(event as BeforeInstallPromptEvent);
-      setVisible(true);
+      setMode("native");
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
 
     if (isIosDevice()) {
-      setShowIos(true);
-      setVisible(true);
+      setMode("ios");
+    } else if (isAndroidDevice()) {
+      // Chrome often delays or skips beforeinstallprompt; still show how to install.
+      const timer = window.setTimeout(() => {
+        setMode((current) => (current === "hidden" ? "android-manual" : current));
+      }, 1800);
+      return () => {
+        window.clearTimeout(timer);
+        window.removeEventListener("beforeinstallprompt", onPrompt);
+      };
     }
 
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
   function dismiss() {
-    setVisible(false);
+    setMode("hidden");
     setDeferred(null);
     try {
       sessionStorage.setItem(DISMISS_KEY, "1");
@@ -70,7 +94,16 @@ export function PwaInstallBanner() {
     dismiss();
   }
 
-  if (!visible) return null;
+  if (mode === "hidden") return null;
+
+  const copy =
+    mode === "ios"
+      ? "Tap Share, then Add to Home Screen for a one-tap app icon."
+      : mode === "in-app"
+        ? "Open this site in Chrome or Safari (not WhatsApp/Instagram browser), then Install / Add to Home Screen."
+        : mode === "android-manual"
+          ? "In Chrome: tap ⋮ menu → Install app (or Add to Home screen)."
+          : "Install the app for quick access like a native app on your phone.";
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-[60] p-3 sm:p-4 pointer-events-none">
@@ -78,11 +111,7 @@ export function PwaInstallBanner() {
         <img src="/pwa-192.png" alt="" className="mt-0.5 h-11 w-11 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-900">Add Catalog Studio to Home Screen</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-            {showIos && !deferred
-              ? "Tap Share, then Add to Home Screen for a one-tap app icon."
-              : "Install the app for quick access like a native app on your phone."}
-          </p>
+          <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{copy}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {deferred && (
               <button

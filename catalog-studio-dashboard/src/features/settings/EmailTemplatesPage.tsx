@@ -22,6 +22,10 @@ type CampaignTemplate = {
   subject?: string | null;
   bodyText: string;
   bodyHtml?: string | null;
+  /** Meta Cloud API template name (dynamic per campaign). */
+  providerTemplateName?: string | null;
+  /** Meta language code, e.g. en */
+  templateLanguage?: string | null;
   variables?: string[];
   enabled: boolean;
 };
@@ -300,6 +304,32 @@ export function EmailTemplatesPage() {
                   placeholder="Email subject"
                 />
               )}
+              {isWhatsApp && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm">
+                    <span className="mb-1 block text-slate-600">Meta template name</span>
+                    <input
+                      value={campaignDraft.providerTemplateName || ""}
+                      onChange={(event) =>
+                        setCampaignDraft({ ...campaignDraft, providerTemplateName: event.target.value })
+                      }
+                      className="w-full rounded-xl border px-3 py-2 font-mono text-sm"
+                      placeholder="cs_seller_offer"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="mb-1 block text-slate-600">Language code</span>
+                    <input
+                      value={campaignDraft.templateLanguage || "en"}
+                      onChange={(event) =>
+                        setCampaignDraft({ ...campaignDraft, templateLanguage: event.target.value })
+                      }
+                      className="w-full rounded-xl border px-3 py-2 font-mono text-sm"
+                      placeholder="en"
+                    />
+                  </label>
+                </div>
+              )}
               {!isWhatsApp && (
                 <textarea
                   value={campaignDraft.bodyHtml || ""}
@@ -312,11 +342,18 @@ export function EmailTemplatesPage() {
                 value={campaignDraft.bodyText || ""}
                 onChange={(event) => setCampaignDraft({ ...campaignDraft, bodyText: event.target.value })}
                 className={`w-full rounded-xl border px-3 py-2 font-mono text-sm ${isWhatsApp ? "min-h-40" : "min-h-24"}`}
-                placeholder={isWhatsApp ? "WhatsApp message text" : "Plain text body"}
+                placeholder={
+                  isWhatsApp
+                    ? "Rendered into Meta {{1}} (or listed variables if only one)"
+                    : "Plain text body"
+                }
               />
               {campaignDraft.variables && campaignDraft.variables.length > 0 && (
                 <p className="text-xs text-slate-500">
                   Variables: {campaignDraft.variables.map((v) => `{{${v}}}`).join(", ")}
+                  {isWhatsApp
+                    ? " — with one variable, that value is Meta {{1}}; otherwise full body_text is {{1}}."
+                    : ""}
                 </p>
               )}
               <label className="flex items-center gap-2 text-sm">

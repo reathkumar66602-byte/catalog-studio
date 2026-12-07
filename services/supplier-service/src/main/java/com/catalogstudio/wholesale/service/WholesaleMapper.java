@@ -4,7 +4,10 @@ import com.catalogstudio.supplier.client.UserDirectoryClient;
 import com.catalogstudio.supplier.client.UserSnapshot;
 import com.catalogstudio.wholesale.dto.CategoryResponse;
 import com.catalogstudio.wholesale.dto.ColorSwatch;
+import com.catalogstudio.wholesale.dto.BankDetailsDto;
+import com.catalogstudio.wholesale.dto.OrderLogisticsDto;
 import com.catalogstudio.wholesale.dto.OrderResponse;
+import com.catalogstudio.wholesale.dto.OrderTimelineItem;
 import com.catalogstudio.wholesale.dto.ProductCardResponse;
 import com.catalogstudio.wholesale.dto.ProductDetailResponse;
 import com.catalogstudio.wholesale.dto.ProductImageResponse;
@@ -13,6 +16,7 @@ import com.catalogstudio.wholesale.dto.VariantCell;
 import com.catalogstudio.wholesale.entity.WholesaleCategory;
 import com.catalogstudio.wholesale.entity.WholesaleOrder;
 import com.catalogstudio.wholesale.entity.WholesaleOrderItem;
+import com.catalogstudio.wholesale.entity.WholesaleOrderStatusHistory;
 import com.catalogstudio.wholesale.entity.WholesaleProduct;
 import com.catalogstudio.wholesale.entity.WholesaleProductImage;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
@@ -20,6 +24,7 @@ import com.catalogstudio.wholesale.entity.WholesaleStoreCategory;
 import com.catalogstudio.wholesale.entity.WholesaleVariant;
 import com.catalogstudio.wholesale.repository.WholesaleCategoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleOrderItemRepository;
+import com.catalogstudio.wholesale.repository.WholesaleOrderStatusHistoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleProductImageRepository;
 import com.catalogstudio.wholesale.repository.WholesaleProductRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreCategoryRepository;
@@ -54,6 +59,7 @@ public class WholesaleMapper {
     private final WholesaleProductImageRepository imageRepository;
     private final WholesaleVariantRepository variantRepository;
     private final WholesaleOrderItemRepository orderItemRepository;
+    private final WholesaleOrderStatusHistoryRepository orderStatusHistoryRepository;
     private final UserDirectoryClient userDirectoryClient;
 
     public CategoryResponse category(WholesaleCategory category) {
@@ -112,7 +118,11 @@ public class WholesaleMapper {
                     ownerView ? store.getBankName() : null,
                     ownerView ? store.getBankIfsc() : null,
                     ownerView ? store.getBankBranch() : null,
-                    ownerView ? store.getInvoiceTerms() : null));
+                    ownerView ? store.getInvoiceTerms() : null,
+                    store.getReturnPolicyTitle(),
+                    store.getReturnPolicyDescription(),
+                    store.getExchangePolicyTitle(),
+                    store.getExchangePolicyDescription()));
         }
         return result;
     }
@@ -218,7 +228,11 @@ public class WholesaleMapper {
                         store.getCity(),
                         store.getState(),
                         store.getPhone(),
-                        store.getEmail()),
+                        store.getEmail(),
+                        store.getReturnPolicyTitle(),
+                        store.getReturnPolicyDescription(),
+                        store.getExchangePolicyTitle(),
+                        store.getExchangePolicyDescription()),
                 images.stream()
                         .map(i -> new ProductImageResponse(i.getUuid(), i.getPublicUrl(), i.getColorLabel(), i.getSortOrder()))
                         .toList(),
@@ -309,6 +323,17 @@ public class WholesaleMapper {
             }
         }
 
+        Map<Long, List<OrderTimelineItem>> timelines = new HashMap<>();
+        for (WholesaleOrderStatusHistory entry : orderStatusHistoryRepository.findByOrderIdInOrderByCreatedAtAsc(orderIds)) {
+            timelines.computeIfAbsent(entry.getOrderId(), k -> new ArrayList<>()).add(new OrderTimelineItem(
+                    entry.getUuid(),
+                    entry.getFromStatus(),
+                    entry.getToStatus(),
+                    entry.getActorRole(),
+                    entry.getNote(),
+                    entry.getCreatedAt()));
+        }
+
         List<OrderResponse> result = new ArrayList<>(orders.size());
         for (WholesaleOrder order : orders) {
             WholesaleStore store = stores.get(order.getStoreId());
@@ -382,14 +407,98 @@ public class WholesaleMapper {
                     order.getPlacedAt(),
                     order.getAcceptedAt(),
                     order.getRejectedAt(),
+                    order.getEstimatedDispatchAt(),
+                    order.getPaymentConfirmationNote(),
+                    order.getPaymentReceiptUrl(),
+                    order.getPaymentSubmittedAt(),
+                    logistics(order.getCourierName(), order.getCourierTrackingNumber(),
+                            order.getCourierTrackingUrl(), order.getDispatchedAt()),
+                    order.getReturnType(),
+                    order.getReturnReason(),
+                    logistics(order.getReturnCourierName(), order.getReturnTrackingNumber(),
+                            order.getReturnTrackingUrl(), order.getReturnShippedAt()),
+                    order.getProductCheckResult(),
+                    order.getProductCheckNote(),
+                    order.getProductCheckedAt(),
+                    order.getRefundInitiatedAt(),
+                    order.getRefundedAt(),
+                    order.getRefundNote(),
+                    refundBank(order, buyerView),
+                    logistics(order.getExchangeCourierName(), order.getExchangeTrackingNumber(),
+                            order.getExchangeTrackingUrl(), order.getExchangeDispatchedAt()),
                     order.getBillPdfUrl(),
                     store == null ? null : store.getUuid(),
                     store == null ? null : store.getStoreName(),
                     items,
                     contact,
-                    buyer));
+                    buyerView ? supplierBank(order, store) : null,
+                    buyer,
+                    timelines.getOrDefault(order.getId(), List.of())));
         }
         return result;
+    }
+
+    /** Statuses in which the buyer's refund bank details are relevant (return / cancel / exchange flow). */
+    private static final Set<WholesaleOrder.Status> RETURN_FLOW = Set.of(
+            WholesaleOrder.Status.RETURN_REQUESTED,
+            WholesaleOrder.Status.RETURN_IN_TRANSIT,
+            WholesaleOrder.Status.RETURN_RECEIVED,
+            WholesaleOrder.Status.PRODUCT_CHECKING,
+            WholesaleOrder.Status.REFUND_INITIATED,
+            WholesaleOrder.Status.REFUNDED,
+            WholesaleOrder.Status.EXCHANGE_REQUESTED,
+            WholesaleOrder.Status.EXCHANGE_IN_TRANSIT,
+            WholesaleOrder.Status.EXCHANGE_RECEIVED,
+            WholesaleOrder.Status.EXCHANGE_CHECKING,
+            WholesaleOrder.Status.EXCHANGE_ACCEPTED,
+            WholesaleOrder.Status.EXCHANGE_READY_TO_SHIP,
+            WholesaleOrder.Status.EXCHANGE_DISPATCHED);
+
+    private static OrderLogisticsDto logistics(String courier, String tracking, String url, java.time.Instant at) {
+        if (!StringUtils.hasText(courier) && !StringUtils.hasText(tracking)
+                && !StringUtils.hasText(url) && at == null) {
+            return null;
+        }
+        return new OrderLogisticsDto(courier, tracking, url, at);
+    }
+
+    /** Supplier bank for offline payment: buyer view only, once the order was accepted; account number masked. */
+    private static BankDetailsDto supplierBank(WholesaleOrder order, WholesaleStore store) {
+        if (store == null || !StringUtils.hasText(store.getBankAccountNumber())) {
+            return null;
+        }
+        WholesaleOrder.Status status = order.getStatus();
+        if (status == WholesaleOrder.Status.PLACED || status == WholesaleOrder.Status.REJECTED) {
+            return null;
+        }
+        if (status == WholesaleOrder.Status.CANCELLED && order.getAcceptedAt() == null) {
+            return null;
+        }
+        return new BankDetailsDto(
+                store.getBankAccountName(),
+                WholesaleOtpService.maskAccount(store.getBankAccountNumber()),
+                store.getBankName(),
+                store.getBankIfsc(),
+                store.getBankBranch(),
+                true);
+    }
+
+    /** Buyer refund bank: full details for the supplier, masked for the buyer, only inside the return flow. */
+    private static BankDetailsDto refundBank(WholesaleOrder order, boolean buyerView) {
+        if (!StringUtils.hasText(order.getReturnType())
+                || !StringUtils.hasText(order.getBuyerRefundBankAccountNumber())
+                || !RETURN_FLOW.contains(order.getStatus())) {
+            return null;
+        }
+        return new BankDetailsDto(
+                order.getBuyerRefundBankAccountName(),
+                buyerView
+                        ? WholesaleOtpService.maskAccount(order.getBuyerRefundBankAccountNumber())
+                        : order.getBuyerRefundBankAccountNumber(),
+                order.getBuyerRefundBankName(),
+                order.getBuyerRefundBankIfsc(),
+                order.getBuyerRefundBankBranch(),
+                buyerView);
     }
 
     private static java.math.BigDecimal nz(java.math.BigDecimal value) {

@@ -19,6 +19,7 @@ public record CatalogStudioProperties(
         @DefaultValue Billing billing,
         @DefaultValue Tingily tingily,
         @DefaultValue Whatsapp whatsapp,
+        @DefaultValue Sms sms,
         @DefaultValue MeeshoPanel meeshoPanel,
         @DefaultValue Oms oms,
         @DefaultValue Wholesale wholesale,
@@ -223,14 +224,32 @@ public record CatalogStudioProperties(
      * Optional outbound WhatsApp API. When disabled, campaign WhatsApp items are skipped
      * (templates still live in DB). Users may have mobile numbers, but send requires a provider.
      *
-     * <p>{@code provider}: {@code bearer} (generic) or {@code zoho} (CPaaS template API).
+     * <p>{@code provider}: {@code meta} (Cloud API), {@code zoho} (CPaaS), or {@code bearer} (generic).
+     * For Meta, {@code fromNumber} is the WhatsApp <em>phone number id</em> (not E.164), and
+     * {@code templateLanguage} is the Meta template language code (e.g. {@code en}).
      */
     public record Whatsapp(
             @DefaultValue("false") boolean sendEnabled,
-            @DefaultValue("bearer") String provider,
-            @DefaultValue("") String apiUrl,
+            @DefaultValue("meta") String provider,
+            @DefaultValue("https://graph.facebook.com/v21.0") String apiUrl,
             @DefaultValue("") String apiToken,
             @DefaultValue("") String fromNumber,
+            @DefaultValue("") String templateAlias,
+            @DefaultValue("") String templateKey,
+            @DefaultValue("body") String mergeBodyField,
+            @DefaultValue("en") String templateLanguage
+    ) {}
+
+    /**
+     * Optional outbound SMS. {@code provider}: {@code msg91} (Flow API) or {@code zoho} (CPaaS).
+     * India DLT requires a registered 6-char sender ({@code senderKey}) + approved template id.
+     */
+    public record Sms(
+            @DefaultValue("false") boolean sendEnabled,
+            @DefaultValue("msg91") String provider,
+            @DefaultValue("https://control.msg91.com/api/v5/flow") String apiUrl,
+            @DefaultValue("") String apiToken,
+            @DefaultValue("") String senderKey,
             @DefaultValue("") String templateAlias,
             @DefaultValue("") String templateKey,
             @DefaultValue("body") String mergeBodyField
@@ -305,7 +324,8 @@ public record CatalogStudioProperties(
     public record Oms(
             @DefaultValue Flipkart flipkart,
             @DefaultValue Amazon amazon,
-            @DefaultValue Meesho meesho
+            @DefaultValue Meesho meesho,
+            @DefaultValue Myntra myntra
     ) {
         public record Flipkart(
                 @DefaultValue("false") boolean enabled,
@@ -326,10 +346,25 @@ public record CatalogStudioProperties(
                 @DefaultValue("A21TJRUUN4KGV") String marketplaceId,
                 /** Selling Partner ID (Seller Central → Account Info). Required for Listings Items path. */
                 @DefaultValue("") String sellerId,
-                @DefaultValue("true") boolean sandbox
+                @DefaultValue("true") boolean sandbox,
+                /** SP-API application id (amzn1.sp.solution....) used for Seller Central consent. */
+                @DefaultValue("") String applicationId,
+                @DefaultValue("https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback") String redirectUri,
+                @DefaultValue("https://sellercentral.amazon.in") String consentBaseUrl,
+                /** When true, consent URI includes version=beta (required while app is Draft). */
+                @DefaultValue("true") boolean draft
         ) {
             public boolean configured() {
                 return notBlank(clientId) && notBlank(clientSecret) && notBlank(refreshToken);
+            }
+
+            /** Platform LWA app ready for multi-seller OAuth (refresh token is per seller). */
+            public boolean oauthReady() {
+                return enabled
+                        && notBlank(clientId)
+                        && notBlank(clientSecret)
+                        && notBlank(applicationId)
+                        && notBlank(redirectUri);
             }
         }
 
@@ -355,6 +390,22 @@ public record CatalogStudioProperties(
         ) {
             public boolean configured() {
                 return notBlank(email) && notBlank(password);
+            }
+        }
+
+        /**
+         * Myntra PPMP partner API (MMIP). Not open self-serve — merchant id + secret issued after
+         * seller/OMS integration ticket. Multi-seller SaaS typically stores per-seller secrets.
+         */
+        public record Myntra(
+                @DefaultValue("false") boolean enabled,
+                @DefaultValue("") String merchantId,
+                @DefaultValue("") String secretKey,
+                @DefaultValue("") String warehouseId,
+                @DefaultValue("https://apis.myntra.com") String baseUrl
+        ) {
+            public boolean configured() {
+                return notBlank(merchantId) && notBlank(secretKey);
             }
         }
 

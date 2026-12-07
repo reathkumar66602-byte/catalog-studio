@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  Megaphone,
   TrendingUp,
   Mail,
   MapPin,
@@ -165,6 +166,24 @@ export function AppLayout() {
           { to: "/tools/labels", label: t("nav.labels"), icon: Scissors, feature: "labels" },
           { to: "/tools/meesho-calculator", label: t("nav.calculator"), icon: Calculator, feature: "meesho_calculator" },
           { to: "/extension", label: t("nav.extension"), icon: Chrome, feature: "extension" },
+        ].filter(allow),
+      },
+      {
+        id: "campaigns",
+        label: t("nav.groupCampaigns"),
+        icon: Megaphone,
+        links: [
+          { to: "/promo-campaigns", label: t("nav.promoCampaigns"), icon: Megaphone },
+          { to: "/promo-campaigns/history", label: t("nav.campaignHistory"), icon: History },
+          { to: "/promo-campaigns/payments", label: t("nav.campaignPayments"), icon: Receipt },
+          { to: "/promo-campaigns/analytics", label: t("nav.campaignAnalytics"), icon: TrendingUp },
+        ].filter(allow),
+      },
+      {
+        id: "oms-inventory",
+        label: t("nav.groupOmsInventory"),
+        icon: ClipboardList,
+        links: [
           { to: "/inventory", label: t("nav.inventory"), icon: Package, feature: "inventory" },
           { to: "/marketplaces", label: t("nav.marketplaces"), icon: Store },
           { to: "/orders", label: t("nav.orderManager"), icon: ClipboardList },
@@ -175,8 +194,8 @@ export function AppLayout() {
         label: t("nav.groupLearn"),
         icon: BookOpen,
         links: [
-          { to: "/app-guide", label: t("nav.appGuide"), icon: BookOpen, feature: "app_guide" },
           { to: "/tutorials", label: t("nav.tutorials"), icon: GraduationCap, feature: "ecommerce_tutorials" },
+          { to: "/app-guide", label: t("nav.appGuide"), icon: BookOpen, feature: "app_guide" },
         ].filter(allow),
       },
       {
@@ -211,6 +230,7 @@ export function AppLayout() {
           { to: "/transactions", label: t("nav.transactions"), icon: Receipt, feature: "transactions" },
           { to: "/billing-address", label: t("nav.billing"), icon: MapPin, feature: "billing_address" },
           { to: "/settings", label: t("nav.settings"), icon: Settings, feature: "settings" },
+          { to: "/settings/shopping-interests", label: "Shopping interests", icon: Sparkles, feature: "settings" },
           { to: "/support", label: t("nav.support"), icon: LifeBuoy },
         ].filter(allow),
       },
@@ -220,6 +240,7 @@ export function AppLayout() {
       { to: "/admin/users", label: t("nav.users"), icon: Users },
       { to: "/admin/access", label: t("nav.access"), icon: KeyRound },
       { to: "/admin/tips", label: t("nav.tipsAdmin"), icon: PlayCircle },
+      { to: "/admin/promo-campaigns", label: t("nav.promoCampaignsAdmin"), icon: Megaphone },
       { to: "/admin/support-tickets", label: t("nav.supportTickets"), icon: Headphones },
       { to: "/admin/support-settings", label: t("nav.supportSettings"), icon: BookMarked, superAdminOnly: true },
       { to: "/admin/staff", label: t("nav.admin"), icon: Shield, superAdminOnly: true },

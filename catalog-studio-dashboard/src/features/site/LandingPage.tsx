@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  BookOpen,
   Calculator,
   Camera,
   Chrome,
+  ClipboardList,
   Copy,
   GraduationCap,
+  Megaphone,
+  Package,
   Scissors,
   Sparkles,
   Store,
   TrendingUp,
+  Warehouse,
   type LucideIcon,
 } from "lucide-react";
 import { FlipkartLogo, MeeshoLogo, MergePdfLogo } from "../labels/logos";
@@ -65,7 +68,11 @@ export function LandingPage() {
             <ServiceChip logo={<ChipMark icon={Camera} tone="rose" />} label={t("land.shootChip")} hint={t("land.shootHint")} />
             <ServiceChip logo={<ChipMark icon={Sparkles} tone="amber" />} label={t("land.analyzeChip")} hint={t("land.analyzeHint")} />
             <ServiceChip logo={<ChipMark icon={Store} tone="emerald" />} label={t("land.stockChip")} hint={t("land.stockHint")} />
-            <ServiceChip logo={<ChipMark icon={BookOpen} tone="indigo" />} label={t("land.guideChip")} hint={t("land.guideHint")} />
+            <ServiceChip logo={<ChipMark icon={GraduationCap} tone="indigo" />} label={t("land.tutorChip")} hint={t("land.tutorHint")} />
+            <ServiceChip logo={<ChipMark icon={ClipboardList} tone="sky" />} label={t("land.omsChip")} hint={t("land.omsHint")} />
+            <ServiceChip logo={<ChipMark icon={Warehouse} tone="teal" />} label={t("land.supplierChip")} hint={t("land.supplierHint")} />
+            <ServiceChip logo={<ChipMark icon={Megaphone} tone="rose" />} label={t("land.promoChip")} hint={t("land.promoHint")} />
+            <ServiceChip logo={<ChipMark icon={Package} tone="amber" />} label={t("land.inventoryChip")} hint={t("land.inventoryHint")} />
           </div>
         </div>
       </section>
@@ -85,30 +92,11 @@ export function LandingPage() {
           <Feature icon={Camera} title={t("land.featShoot")} text={t("land.featShootText")} />
           <Feature icon={Sparkles} title={t("land.featAnalyze")} text={t("land.featAnalyzeText")} />
           <Feature icon={Store} title={t("land.featStock")} text={t("land.featStockText")} />
-          <Feature icon={BookOpen} title={t("land.featGuide")} text={t("land.featGuideText")} />
           <Feature icon={GraduationCap} title={t("land.featTutorials")} text={t("land.featTutorialsText")} />
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-4 py-14">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-teal-700">{t("land.leadership")}</p>
-        <h2 className="mt-2 text-2xl font-semibold">{t("land.leadershipTitle")}</h2>
-        <p className="mt-2 max-w-2xl text-slate-600">{t("land.leadershipSub")}</p>
-        <div className="mt-8 flex flex-wrap justify-center gap-6 sm:justify-start">
-          <article className="flex w-full max-w-xs flex-col items-center rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm sm:items-start sm:text-left">
-            <img
-              src="/team-raju-das.jpg"
-              alt={t("land.rajuDasName")}
-              width={160}
-              height={160}
-              className="h-36 w-36 rounded-full object-cover object-top ring-4 ring-teal-700/10"
-            />
-            <h3 className="mt-5 text-lg font-semibold text-slate-900">{t("land.rajuDasName")}</h3>
-            <p className="mt-1 text-sm font-semibold uppercase tracking-[0.16em] text-teal-700">
-              {t("land.rajuDasRole")}
-            </p>
-            <p className="mt-3 text-sm leading-relaxed text-slate-600">{t("land.rajuDasBio")}</p>
-          </article>
+          <Feature icon={ClipboardList} title={t("land.featOms")} text={t("land.featOmsText")} />
+          <Feature icon={Warehouse} title={t("land.featSupplier")} text={t("land.featSupplierText")} />
+          <Feature icon={Megaphone} title={t("land.featPromo")} text={t("land.featPromoText")} />
+          <Feature icon={Package} title={t("land.featInventory")} text={t("land.featInventoryText")} />
         </div>
       </section>
 

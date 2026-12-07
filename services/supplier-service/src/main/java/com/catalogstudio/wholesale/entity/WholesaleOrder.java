@@ -46,7 +46,7 @@ public class WholesaleOrder {
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 40)
     private Status status = Status.PLACED;
 
     @Builder.Default
@@ -133,6 +133,102 @@ public class WholesaleOrder {
     @Column(name = "rejected_at")
     private Instant rejectedAt;
 
+    @Column(name = "estimated_dispatch_at")
+    private Instant estimatedDispatchAt;
+
+    @Column(name = "payment_confirmation_note", columnDefinition = "text")
+    private String paymentConfirmationNote;
+
+    @Column(name = "payment_receipt_url", length = 500)
+    private String paymentReceiptUrl;
+
+    @Column(name = "payment_receipt_storage_key", length = 255)
+    private String paymentReceiptStorageKey;
+
+    @Column(name = "payment_submitted_at")
+    private Instant paymentSubmittedAt;
+
+    @Column(name = "courier_name", length = 120)
+    private String courierName;
+
+    @Column(name = "courier_tracking_number", length = 120)
+    private String courierTrackingNumber;
+
+    @Column(name = "courier_tracking_url", length = 500)
+    private String courierTrackingUrl;
+
+    @Column(name = "dispatched_at")
+    private Instant dispatchedAt;
+
+    @Column(name = "return_type", length = 20)
+    private String returnType;
+
+    @Column(name = "return_reason", columnDefinition = "text")
+    private String returnReason;
+
+    @Column(name = "return_courier_name", length = 120)
+    private String returnCourierName;
+
+    @Column(name = "return_tracking_number", length = 120)
+    private String returnTrackingNumber;
+
+    @Column(name = "return_tracking_url", length = 500)
+    private String returnTrackingUrl;
+
+    @Column(name = "return_shipped_at")
+    private Instant returnShippedAt;
+
+    @Column(name = "return_received_at")
+    private Instant returnReceivedAt;
+
+    @Column(name = "product_check_result", length = 20)
+    private String productCheckResult;
+
+    @Column(name = "product_check_note", columnDefinition = "text")
+    private String productCheckNote;
+
+    @Column(name = "product_checked_at")
+    private Instant productCheckedAt;
+
+    @Column(name = "refund_initiated_at")
+    private Instant refundInitiatedAt;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
+
+    @Column(name = "refund_note", columnDefinition = "text")
+    private String refundNote;
+
+    @Column(name = "buyer_refund_bank_account_name", length = 160)
+    private String buyerRefundBankAccountName;
+
+    @Column(name = "buyer_refund_bank_account_number", length = 40)
+    private String buyerRefundBankAccountNumber;
+
+    @Column(name = "buyer_refund_bank_name", length = 120)
+    private String buyerRefundBankName;
+
+    @Column(name = "buyer_refund_bank_ifsc", length = 20)
+    private String buyerRefundBankIfsc;
+
+    @Column(name = "buyer_refund_bank_branch", length = 120)
+    private String buyerRefundBankBranch;
+
+    @Column(name = "buyer_refund_bank_verified_at")
+    private Instant buyerRefundBankVerifiedAt;
+
+    @Column(name = "exchange_courier_name", length = 120)
+    private String exchangeCourierName;
+
+    @Column(name = "exchange_tracking_number", length = 120)
+    private String exchangeTrackingNumber;
+
+    @Column(name = "exchange_tracking_url", length = 500)
+    private String exchangeTrackingUrl;
+
+    @Column(name = "exchange_dispatched_at")
+    private Instant exchangeDispatchedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -158,7 +254,27 @@ public class WholesaleOrder {
     }
 
     public enum Status {
-        PLACED, ACCEPTED, REJECTED, CANCELLED, FULFILLED
+        PLACED,
+        ACCEPTED,
+        REJECTED,
+        CANCELLED,
+        PAYMENT_SUBMITTED,
+        READY_FOR_DISPATCH,
+        DISPATCHED,
+        RETURN_REQUESTED,
+        RETURN_IN_TRANSIT,
+        RETURN_RECEIVED,
+        PRODUCT_CHECKING,
+        REFUND_INITIATED,
+        REFUNDED,
+        EXCHANGE_REQUESTED,
+        EXCHANGE_IN_TRANSIT,
+        EXCHANGE_RECEIVED,
+        EXCHANGE_CHECKING,
+        EXCHANGE_ACCEPTED,
+        EXCHANGE_READY_TO_SHIP,
+        EXCHANGE_DISPATCHED,
+        FULFILLED
     }
 
     public enum Source {

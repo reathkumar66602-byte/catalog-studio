@@ -45,6 +45,9 @@ export const supportApi = {
   createChatSession: (locale?: string): Promise<ChatSessionResponse> =>
     data(api.post("/support/chat/sessions", { locale })),
 
+  getChatSession: (sessionUuid: string): Promise<ChatSessionResponse> =>
+    data(api.get(`/support/chat/sessions/${sessionUuid}`)),
+
   listChatMessages: (sessionUuid: string): Promise<ChatMessageResponse[]> =>
     data(api.get(`/support/chat/sessions/${sessionUuid}/messages`)),
 
