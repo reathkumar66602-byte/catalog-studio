@@ -92,7 +92,7 @@ public class WholesaleOrderService {
         accessService.requireLiveStockBuyer(buyerUserId);
         resolveBuyerMobile(buyerUserId, request.mobile(), false);
         PreparedCart cart = prepareCart(buyerUserId, request, false);
-        AppliedCoupon applied = couponService.apply(cart.store().getId(), request.couponCode(), cart.subtotal(), false);
+        AppliedCoupon applied = couponService.apply(cart.store().getId(), buyerUserId, request.couponCode(), cart.subtotal(), false);
         BillTotals bill = computeBill(cart.subtotal(), applied.discountAmount(), cart.store().getGstPercent());
         return new OrderPreviewResponse(
                 bill.subtotal(),
@@ -113,7 +113,7 @@ public class WholesaleOrderService {
         String buyerMobile = resolveBuyerMobile(buyerUserId, request.mobile(), true);
         PreparedCart cart = prepareCart(buyerUserId, request, true);
 
-        AppliedCoupon applied = couponService.apply(cart.store().getId(), request.couponCode(), cart.subtotal(), true);
+        AppliedCoupon applied = couponService.apply(cart.store().getId(), buyerUserId, request.couponCode(), cart.subtotal(), true);
         BillTotals bill = computeBill(cart.subtotal(), applied.discountAmount(), cart.store().getGstPercent());
 
         UserSnapshot buyer = userDirectoryClient.findById(buyerUserId).orElse(null);
@@ -148,7 +148,7 @@ public class WholesaleOrderService {
                 order, null, WholesaleOrder.Status.PLACED, buyerUserId, WholesaleOrderLifecycleService.ROLE_BUYER, null);
 
         if (applied.present()) {
-            couponService.redeem(applied.coupon(), order.getId(), applied.discountAmount());
+            couponService.redeem(applied, buyerUserId, order.getId(), order.getOrderNumber(), cart.subtotal());
         }
 
         cart.bookedByProduct().forEach(productRepository::adjustBookedCount);

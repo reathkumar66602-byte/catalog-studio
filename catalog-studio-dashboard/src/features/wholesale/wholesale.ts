@@ -186,6 +186,10 @@ export type WholesaleCoupon = {
   usageLimit?: number | null;
   usedCount: number;
   active: boolean;
+  oneTimePerBuyer?: boolean;
+  approvalStatus?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
 };
 
 export type OrderBillPreview = {

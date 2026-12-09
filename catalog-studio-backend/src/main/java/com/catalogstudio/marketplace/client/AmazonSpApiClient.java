@@ -120,6 +120,17 @@ public class AmazonSpApiClient {
             List<MeeshoRemoteOrder> out = new ArrayList<>();
             for (JsonNode order : root.path("payload").path("Orders")) {
                 String orderId = text(order, "AmazonOrderId");
+                Double orderTotal = null;
+                JsonNode total = order.path("OrderTotal").path("Amount");
+                if (total.isNumber()) {
+                    orderTotal = total.asDouble();
+                } else if (total.isTextual()) {
+                    try {
+                        orderTotal = Double.parseDouble(total.asText().trim());
+                    } catch (Exception ignored) {
+                        orderTotal = null;
+                    }
+                }
                 out.add(new MeeshoRemoteOrder(
                         orderId,
                         "",
@@ -130,6 +141,7 @@ public class AmazonSpApiClient {
                         text(order.path("ShippingAddress"), "City"),
                         null,
                         Instant.now(),
+                        orderTotal != null && orderTotal > 0 ? orderTotal : null,
                         objectMapper.convertValue(order, Map.class)));
             }
             log.info("Amazon pulled {} orders (source={})", out.size(), creds.source());

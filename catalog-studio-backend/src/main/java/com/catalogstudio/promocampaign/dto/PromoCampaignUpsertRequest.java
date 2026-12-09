@@ -33,6 +33,7 @@ public record PromoCampaignUpsertRequest(
         String registrationSort,
         Instant registeredFrom,
         Instant registeredTo,
+        Instant midJoinDate,
         String interestMatchMode,
         List<String> accountTypes,
         List<String> states,

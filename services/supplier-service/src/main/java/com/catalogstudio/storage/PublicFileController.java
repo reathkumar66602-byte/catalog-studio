@@ -36,7 +36,7 @@ public class PublicFileController {
         String disposition = (forceDownload ? "attachment" : "inline") + "; filename=\"" + fileName + "\"";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400, immutable")
                 .contentType(mediaType)
                 .contentLength(bytes.length)
                 .body(bytes);

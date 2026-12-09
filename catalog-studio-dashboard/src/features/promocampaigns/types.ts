@@ -1,6 +1,13 @@
 export type PromoChannel = "EMAIL" | "WHATSAPP" | "SMS";
 export type AudienceBand = "500" | "100" | "1000" | "10000" | "100000" | "1000000" | "CUSTOM" | "MAX";
 export type InterestMatchMode = "OR" | "AND";
+export type RegistrationSort =
+  | "ALL"
+  | "ASCENDING"
+  | "DESCENDING"
+  | "MID_FROM_DATE"
+  | "NEWEST_FIRST"
+  | "OLDEST_FIRST";
 
 export type ChannelCapability = {
   channel: PromoChannel;
@@ -37,6 +44,23 @@ export type InterestCategory = {
   children: InterestCategory[];
 };
 
+export type GeoState = {
+  id: number;
+  code: string;
+  name: string;
+  countryCode: string;
+  sortOrder: number;
+};
+
+export type GeoCity = {
+  id: number;
+  name: string;
+  stateId: number;
+  stateCode: string;
+  stateName: string;
+  sortOrder: number;
+};
+
 export type MarketingConsent = {
   channel: PromoChannel;
   status: "OPTED_IN" | "OPTED_OUT" | "UNKNOWN";
@@ -53,7 +77,8 @@ export type AudienceTargeting = {
   accountTypes: string[];
   registeredFrom?: string;
   registeredTo?: string;
-  registrationSort: "NEWEST_FIRST" | "OLDEST_FIRST";
+  registrationSort: RegistrationSort;
+  midJoinDate?: string;
   states: string[];
   cities: string[];
   countries: string[];
@@ -65,9 +90,12 @@ export type AudienceTargeting = {
 export type AudiencePreview = {
   requested: number;
   eligible: number;
+  preferredMatched: number;
+  randomFill: number;
   uniqueCount: number;
   exclusionsSummary: Record<string, number>;
   byInterest: Record<string, number>;
+  note?: string;
   filters: AudienceTargeting;
 };
 
@@ -145,9 +173,10 @@ export type PromoCampaign = {
   couponCode?: string | null;
   discountDetails?: string | null;
   recipientLimit?: number | null;
-  registrationSort?: "NEWEST_FIRST" | "OLDEST_FIRST" | null;
+  registrationSort?: RegistrationSort | null;
   registeredFrom?: string | null;
   registeredTo?: string | null;
+  midJoinDate?: string | null;
   interestMatchMode?: InterestMatchMode | null;
   accountTypes?: string[];
   states?: string[];
@@ -201,9 +230,10 @@ export type PromoUpsert = {
   couponCode?: string;
   discountDetails?: string;
   recipientLimit?: number;
-  registrationSort?: "NEWEST_FIRST" | "OLDEST_FIRST";
+  registrationSort?: RegistrationSort;
   registeredFrom?: string;
   registeredTo?: string;
+  midJoinDate?: string;
   interestMatchMode?: InterestMatchMode;
   accountTypes?: string[];
   states?: string[];

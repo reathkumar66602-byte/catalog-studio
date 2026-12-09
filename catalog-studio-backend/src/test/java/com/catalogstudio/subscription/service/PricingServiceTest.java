@@ -2,8 +2,12 @@ package com.catalogstudio.subscription.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import com.catalogstudio.referral.entity.CouponProgramSettings;
+import com.catalogstudio.referral.service.CouponSettingsService;
+import com.catalogstudio.referral.service.RewardCouponService;
 import com.catalogstudio.subscription.dto.PriceBreakdown;
 import com.catalogstudio.subscription.entity.BillingPromoCode;
 import com.catalogstudio.subscription.entity.BillingSettings;
@@ -25,25 +29,32 @@ class PricingServiceTest {
     private BillingPromoCodeRepository promoRepository;
     @Mock
     private BillingSettingsService billingSettingsService;
+    @Mock
+    private CouponSettingsService couponSettingsService;
+    @Mock
+    private RewardCouponService rewardCouponService;
 
     private PricingService pricingService;
 
     @BeforeEach
     void setUp() {
-        pricingService = new PricingService(promoRepository, billingSettingsService);
+        pricingService = new PricingService(
+                promoRepository, billingSettingsService, couponSettingsService, rewardCouponService);
         BillingSettings billing = BillingSettings.builder()
                 .serviceChargePercent(BigDecimal.ZERO)
                 .gstPercent(new BigDecimal("18"))
                 .companyLegalName("Catalog Studio")
-                .companyGstin("")
-                .parentCompanyName("Shritaji")
                 .companyGstin("19CMZPM0096H1ZA")
+                .parentCompanyName("Shritaji")
                 .build();
         when(billingSettingsService.current()).thenReturn(billing);
+        lenient().when(couponSettingsService.current()).thenReturn(CouponProgramSettings.builder()
+                .checkoutCouponsEnabled(true)
+                .build());
     }
 
     @Test
-    void krishna10AppliesTenPercentOffPro() {
+    void promoCodeAppliesTenPercentOffPro() {
         SubscriptionPlan plan = SubscriptionPlan.builder()
                 .uuid(UUID.randomUUID())
                 .name("PRO")
@@ -53,22 +64,22 @@ class PricingServiceTest {
                 .build();
         BillingPromoCode promo = BillingPromoCode.builder()
                 .uuid(UUID.randomUUID())
-                .code("KRISHNA10")
+                .code("SAVE10")
                 .discountType("PERCENT")
                 .discountValue(new BigDecimal("10"))
                 .status("ACTIVE")
                 .build();
-        when(promoRepository.findByCodeIgnoreCase("KRISHNA10")).thenReturn(Optional.of(promo));
+        when(rewardCouponService.findIfRewardCoupon("SAVE10")).thenReturn(Optional.empty());
+        when(promoRepository.findByCodeIgnoreCase("SAVE10")).thenReturn(Optional.of(promo));
 
-        PriceBreakdown quote = pricingService.quote(plan, "KRISHNA10");
+        PriceBreakdown quote = pricingService.quote(plan, "SAVE10");
 
         assertEquals(new BigDecimal("499.00"), quote.baseAmount());
         assertEquals(new BigDecimal("49.90"), quote.discountAmount());
         assertEquals(new BigDecimal("0.00"), quote.serviceCharge());
-        // taxable 449.10 * 18% = 80.838 → 80.84
         assertEquals(new BigDecimal("80.84"), quote.gstAmount());
         assertEquals(new BigDecimal("529.94"), quote.totalAmount());
-        assertEquals("KRISHNA10", quote.promoCode());
+        assertEquals("SAVE10", quote.promoCode());
     }
 
     @Test

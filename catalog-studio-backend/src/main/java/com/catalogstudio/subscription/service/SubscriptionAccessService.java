@@ -121,7 +121,7 @@ public class SubscriptionAccessService {
     public PriceBreakdown quote(Long userId, String planName, String promoCode) {
         userRepository.findById(userId)
                 .orElseThrow(() -> ApiException.unauthorized("Unauthorized"));
-        return pricingService.quote(purchasablePlan(planName), promoCode);
+        return pricingService.quote(purchasablePlan(planName), promoCode, userId);
     }
 
     @Transactional
@@ -132,7 +132,7 @@ public class SubscriptionAccessService {
                 .orElseThrow(() -> ApiException.unauthorized("Unauthorized"));
         SubscriptionPlan plan = purchasablePlan(planName);
         BillingSettings billing = billingSettingsService.current();
-        PriceBreakdown pricing = pricingService.quote(plan, promoCode);
+        PriceBreakdown pricing = pricingService.quote(plan, promoCode, userId);
         Subscription subscription = latest(userId);
         if (subscription != null) {
             subscription.setPendingPlan(plan);
@@ -170,6 +170,9 @@ public class SubscriptionAccessService {
                 pricing);
         pending.setGatewayLinkId(orderId);
         paymentTransactionRepository.save(pending);
+        if (StringUtils.hasText(pricing.promoCode())) {
+            pricingService.reserveIfRewardCoupon(userId, pricing.promoCode(), orderId);
+        }
 
         Map<String, String> notes = new LinkedHashMap<>();
         notes.put("uid", String.valueOf(user.getId()));

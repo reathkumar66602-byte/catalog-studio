@@ -179,6 +179,10 @@ public class AccountController {
     @Transactional
     public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         User user = user();
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw ApiException.badRequest(
+                    "Your account uses Google Sign-In and does not have a password yet. Use Forgot password to set one.");
+        }
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw ApiException.badRequest("Current password is incorrect");
         }

@@ -1,20 +1,31 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { api, apiErrorMessage } from "../../api/client";
 import type { ApiResponse, AuthFlow } from "../../types";
 import { useAuth } from "../../store/auth";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { LanguageSelect } from "../../i18n/LanguageSelect";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { setSession } = useAuth();
+  const { user, ready, setSession } = useAuth();
   const { t } = useI18n();
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  if (ready && user) {
+    const requested = params.get("next");
+    const target = user.requiresRecharge
+      ? "/subscription"
+      : requested && requested.startsWith("/") && !requested.startsWith("//")
+        ? requested
+        : "/dashboard";
+    return <Navigate to={target} replace />;
+  }
 
   function enterSession(flow: AuthFlow) {
     if (!flow.session) {
@@ -61,7 +72,7 @@ export function LoginPage() {
       <h2 className="text-xl font-semibold text-slate-900">{t("login.title")}</h2>
       <form onSubmit={onSubmit} className="mt-6 space-y-5">
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <Field label={t("login.email")} name="login" required autoComplete="username" />
+        <Field label={t("login.email")} name="login" type="email" required autoComplete="email" />
         <label className="block text-sm font-medium text-slate-800">
           {t("login.password")} <span className="text-rose-700">*</span>
           <div className="relative mt-1">
@@ -98,6 +109,9 @@ export function LoginPage() {
           {loading ? t("login.signing") : t("login.submit")}
         </button>
       </form>
+      <div className="mt-5">
+        <GoogleSignInButton mode="signin" onSuccess={enterSession} onError={setError} />
+      </div>
       <div className="mt-8 border-t border-slate-200 bg-slate-50 px-6 py-3 text-sm text-slate-600 -mx-6 -mb-6 rounded-b-lg">
         {t("login.newSeller")}{" "}
         <Link to="/register" className="font-medium text-teal-800">

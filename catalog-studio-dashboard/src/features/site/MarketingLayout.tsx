@@ -96,6 +96,12 @@ export function MarketingLayout() {
               <Link to="/privacy" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
                 {t("marketing.privacy")}
               </Link>
+              <Link to="/terms" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
+                Terms
+              </Link>
+              <Link to="/grievance" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
+                Grievance
+              </Link>
               <Link to="/login" className="rounded-xl px-3 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50">
                 {t("login.submit")}
               </Link>
@@ -121,7 +127,6 @@ export function MarketingLayout() {
               {site.support.email}
             </a>
             {site.support.phone && <p className="mt-1 text-slate-600">{site.support.phone}</p>}
-            {site.client && <p className="mt-3 text-slate-600">{t("land.featuredStore", { name: site.client.storeName })}</p>}
           </div>
           <div className="text-sm">
             <p className="font-semibold">{t("marketing.account")}</p>
@@ -131,6 +136,15 @@ export function MarketingLayout() {
               </Link>
               <Link to="/privacy" className="text-slate-600 hover:text-sky-800">
                 {t("marketing.privacy")}
+              </Link>
+              <Link to="/terms" className="text-slate-600 hover:text-sky-800">
+                Terms
+              </Link>
+              <Link to="/refund-policy" className="text-slate-600 hover:text-sky-800">
+                Refunds
+              </Link>
+              <Link to="/grievance" className="text-slate-600 hover:text-sky-800">
+                Grievance Officer
               </Link>
               <Link to="/login" className="text-slate-600 hover:text-sky-800">
                 {t("login.submit")}

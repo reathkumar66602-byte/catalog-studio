@@ -295,14 +295,21 @@ public class PromoCampaignService {
         request.setCouponCode(trimToNull(body.couponCode()));
         request.setDiscountDetails(trimToNull(body.discountDetails()));
         request.setRecipientLimit(body.recipientLimit());
-        request.setRegistrationSort(targetingValue(
-                body.registrationSort(), "NEWEST_FIRST", Set.of("NEWEST_FIRST", "OLDEST_FIRST"),
-                "registrationSort"));
+        String sortMode = targetingValue(
+                body.registrationSort(),
+                "ASCENDING",
+                Set.of("NEWEST_FIRST", "OLDEST_FIRST", "ALL", "ASCENDING", "DESCENDING", "MID_FROM_DATE"),
+                "registrationSort");
+        request.setRegistrationSort(sortMode);
         request.setRegisteredFrom(body.registeredFrom());
         request.setRegisteredTo(body.registeredTo());
+        request.setMidJoinDate(body.midJoinDate());
         if (body.registeredFrom() != null && body.registeredTo() != null
                 && body.registeredTo().isBefore(body.registeredFrom())) {
             throw ApiException.badRequest("registeredTo must not be before registeredFrom");
+        }
+        if ("MID_FROM_DATE".equals(sortMode) && body.midJoinDate() == null) {
+            throw ApiException.badRequest("midJoinDate is required when registrationSort is MID_FROM_DATE");
         }
         request.setInterestMatchMode(targetingValue(
                 body.interestMatchMode(), "OR", Set.of("OR", "AND"), "interestMatchMode"));

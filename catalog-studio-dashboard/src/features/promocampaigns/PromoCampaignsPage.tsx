@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Megaphone } from "lucide-react";
@@ -12,6 +12,7 @@ import type {
   PromoCampaign,
   PromoChannel,
   PromoUpsert,
+  RegistrationSort,
 } from "./types";
 
 const KINDS = [
@@ -39,10 +40,6 @@ function inr(value?: number | null) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-}
-
-function csv(value: string) {
-  return value.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
 function iso(value: string) {
@@ -98,10 +95,11 @@ export function PromoCampaignsPage() {
   const [accountTypes, setAccountTypes] = useState<string[]>(["ALL"]);
   const [interestIds, setInterestIds] = useState<number[]>([]);
   const [interestMatchMode, setInterestMatchMode] = useState<"OR" | "AND">("OR");
-  const [states, setStates] = useState("");
-  const [cities, setCities] = useState("");
+  const [selectedStates, setSelectedStates] = useState<string[]>([]);
+  const [selectedCities, setSelectedCities] = useState<string[]>([]);
   const [countries] = useState("India");
-  const [registrationSort] = useState<"NEWEST_FIRST" | "OLDEST_FIRST">("NEWEST_FIRST");
+  const [registrationSort, setRegistrationSort] = useState<RegistrationSort>("ALL");
+  const [midJoinDate, setMidJoinDate] = useState("");
   const [registeredFrom, setRegisteredFrom] = useState("");
   const [registeredTo, setRegisteredTo] = useState("");
   const [audienceBand, setAudienceBand] = useState<AudienceBand>("500");
@@ -121,15 +119,35 @@ export function PromoCampaignsPage() {
     queryKey: ["interests"],
     queryFn: promoCampaignApi.interests,
   });
+  const geoStates = useQuery({
+    queryKey: ["geo-states", "IN"],
+    queryFn: () => promoCampaignApi.geoStates("IN"),
+  });
+  const geoCities = useQuery({
+    queryKey: ["geo-cities", selectedStates],
+    queryFn: () =>
+      promoCampaignApi.geoCities(
+        selectedStates.length ? { states: selectedStates } : undefined,
+      ),
+  });
   const list = useQuery({
     queryKey: ["promo-campaigns"],
     queryFn: promoCampaignApi.listMine,
   });
   const interestOptions = useMemo(() => flattenInterests(interests.data || []), [interests.data]);
+  const cityOptions = useMemo(() => geoCities.data || [], [geoCities.data]);
   const readyChannels = useMemo(
     () => new Set(capabilities.data?.channels.filter((item) => item.status === "READY").map((item) => item.channel)),
     [capabilities.data],
   );
+
+  useEffect(() => {
+    const allowed = new Set(cityOptions.map((city) => city.name));
+    setSelectedCities((prev) => {
+      const next = prev.filter((city) => allowed.has(city));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [cityOptions]);
 
   const targeting = useMemo<AudienceTargeting>(() => ({
     audienceBand,
@@ -138,15 +156,16 @@ export function PromoCampaignsPage() {
     registeredFrom: iso(registeredFrom),
     registeredTo: iso(registeredTo),
     registrationSort,
-    states: csv(states),
-    cities: csv(cities),
-    countries: csv(countries),
+    midJoinDate: registrationSort === "MID_FROM_DATE" ? midJoinDate || undefined : undefined,
+    states: selectedStates,
+    cities: selectedCities,
+    countries: countries ? [countries] : [],
     interestIds,
     interestMatchMode,
     channels,
   }), [
-    accountTypes, audienceBand, channels, cities, countries, interestIds, interestMatchMode,
-    recipientLimit, registeredFrom, registeredTo, registrationSort, states,
+    accountTypes, audienceBand, channels, countries, interestIds, interestMatchMode, midJoinDate,
+    recipientLimit, registeredFrom, registeredTo, registrationSort, selectedCities, selectedStates,
   ]);
 
   const quote = useQuery({
@@ -198,6 +217,12 @@ export function PromoCampaignsPage() {
     }
     if (startAt && endAt && new Date(endAt) <= new Date(startAt)) {
       next.endAt = "End date must be after start date.";
+    }
+    if (registrationSort === "MID_FROM_DATE" && !midJoinDate) {
+      next.midJoinDate = "Pick a mid-audience start date on the calendar.";
+    }
+    if (registeredFrom && registeredTo && registeredTo < registeredFrom) {
+      next.registeredTo = "Joined until must be on or after joined from.";
     }
     if (files.length > MAX_IMAGES) next.files = `You can upload up to ${MAX_IMAGES} photos.`;
     return next;
@@ -503,36 +528,174 @@ export function PromoCampaignsPage() {
                       <option value="AND">Match all interests</option>
                     </select>
                   </SimpleField>
-                  <SimpleField label="States" hint="Example: Maharashtra, Karnataka">
-                    <input className={box()} value={states} onChange={(e) => setStates(e.target.value)} placeholder="Maharashtra, Karnataka" />
+                  <SimpleField label="States" hint="Select one or more. Leave none to include all states.">
+                    <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2">
+                      {(geoStates.data || []).length === 0 && (
+                        <p className="px-2 py-2 text-sm text-slate-500">
+                          {geoStates.isLoading ? "Loading states…" : "No states available."}
+                        </p>
+                      )}
+                      {(geoStates.data || []).map((state) => {
+                        const checked = selectedStates.includes(state.name);
+                        return (
+                          <label
+                            key={state.id}
+                            className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50"
+                          >
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-teal-700"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedStates((prev) =>
+                                  checked ? prev.filter((name) => name !== state.name) : [...prev, state.name],
+                                )
+                              }
+                            />
+                            <span className="text-slate-700">{state.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      {selectedStates.length === 0
+                        ? "No states selected — all states included."
+                        : `${selectedStates.length} state${selectedStates.length === 1 ? "" : "s"} selected`}
+                    </p>
                   </SimpleField>
-                  <SimpleField label="Cities" hint="Example: Mumbai, Pune">
-                    <input className={box()} value={cities} onChange={(e) => setCities(e.target.value)} placeholder="Mumbai, Pune" />
+                  <SimpleField
+                    label="Cities"
+                    hint={
+                      selectedStates.length
+                        ? "Cities for the selected states. Multi-select."
+                        : "Pick states first to narrow cities, or select from all cities."
+                    }
+                  >
+                    <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2">
+                      {cityOptions.length === 0 && (
+                        <p className="px-2 py-2 text-sm text-slate-500">
+                          {geoCities.isLoading ? "Loading cities…" : "No cities available."}
+                        </p>
+                      )}
+                      {cityOptions.map((city) => {
+                        const checked = selectedCities.includes(city.name);
+                        return (
+                          <label
+                            key={city.id}
+                            className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50"
+                          >
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-teal-700"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedCities((prev) =>
+                                  checked ? prev.filter((name) => name !== city.name) : [...prev, city.name],
+                                )
+                              }
+                            />
+                            <span className="text-slate-700">
+                              {city.name}
+                              {!selectedStates.length ? (
+                                <span className="ml-1 text-xs text-slate-400">({city.stateName})</span>
+                              ) : null}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      {selectedCities.length === 0
+                        ? "No cities selected — all cities included."
+                        : `${selectedCities.length} cit${selectedCities.length === 1 ? "y" : "ies"} selected`}
+                    </p>
                   </SimpleField>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <SimpleField label="Joined from">
-                      <input className={box()} type="date" value={registeredFrom} onChange={(e) => setRegisteredFrom(e.target.value)} />
-                    </SimpleField>
-                    <SimpleField label="Joined until">
-                      <input className={box()} type="date" value={registeredTo} onChange={(e) => setRegisteredTo(e.target.value)} />
-                    </SimpleField>
-                  </div>
                 </div>
               )}
 
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <SimpleField
+                    label="Customer joined from"
+                    hint="Calendar start: only customers who registered on/after this date."
+                  >
+                    <input className={box()} type="date" value={registeredFrom} onChange={(e) => setRegisteredFrom(e.target.value)} />
+                  </SimpleField>
+                  <SimpleField
+                    label="Customer joined until"
+                    hint="Calendar end: only customers who registered on/before this date."
+                  >
+                    <input className={box()} type="date" value={registeredTo} onChange={(e) => setRegisteredTo(e.target.value)} />
+                  </SimpleField>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Tip: leave both empty to include all join dates. If your date window has fewer people than the audience size
+                  (e.g. 100 of 500), we automatically add random other customers to fill the remaining slots.
+                </p>
+
+                <SimpleField label="Who to pick first" hint="Controls order inside the selected audience size.">
+                  <div className="flex flex-wrap gap-2">
+                    {([
+                      ["ALL", "All (random mix)"],
+                      ["ASCENDING", "Ascending — recent join first"],
+                      ["DESCENDING", "Descending — oldest join first"],
+                      ["MID_FROM_DATE", "Mid audience — start from calendar date"],
+                    ] as const).map(([value, label]) => (
+                      <label
+                        key={value}
+                        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm"
+                      >
+                        <input
+                          type="radio"
+                          name="registrationSort"
+                          checked={registrationSort === value}
+                          onChange={() => setRegistrationSort(value)}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </SimpleField>
+
+                {registrationSort === "MID_FROM_DATE" && (
+                  <SimpleField
+                    label="Mid audience start date"
+                    hint="Start picking from customers who joined on/after this date, then fill older/random if needed."
+                  >
+                    <input
+                      className={box()}
+                      type="date"
+                      value={midJoinDate}
+                      onChange={(e) => setMidJoinDate(e.target.value)}
+                      required
+                    />
+                  </SimpleField>
+                )}
+              </div>
+
               <button
                 type="button"
-                disabled={!channels.length || preview.isPending}
-                onClick={() => { setError(""); preview.mutate(); }}
+                disabled={!channels.length || preview.isPending || (registrationSort === "MID_FROM_DATE" && !midJoinDate)}
+                onClick={() => {
+                  setError("");
+                  preview.mutate();
+                }}
                 className="rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50"
               >
                 {preview.isPending ? "Checking…" : "Check audience size"}
               </button>
+              {!channels.length && (
+                <p className="text-xs text-amber-700">Choose Email / WhatsApp / SMS above before checking audience size.</p>
+              )}
               {preview.data && (
-                <div className="grid gap-3 rounded-2xl bg-teal-50 p-4 text-sm sm:grid-cols-3">
-                  <Metric label="Requested" value={preview.data.requested} />
-                  <Metric label="Eligible" value={preview.data.eligible} />
-                  <Metric label="Unique people" value={preview.data.uniqueCount} />
+                <div className="space-y-3 rounded-2xl bg-teal-50 p-4 text-sm">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Metric label="Audience size (band)" value={preview.data.requested} />
+                    <Metric label="Matched filters" value={preview.data.preferredMatched ?? preview.data.eligible} />
+                    <Metric label="Random fill" value={preview.data.randomFill ?? 0} />
+                    <Metric label="Will send to" value={preview.data.uniqueCount} />
+                  </div>
+                  {preview.data.note && <p className="text-xs text-teal-900">{preview.data.note}</p>}
                 </div>
               )}
             </div>
@@ -546,8 +709,19 @@ export function PromoCampaignsPage() {
                 <p className="text-sm text-slate-600">Estimated total</p>
                 <p className="text-2xl font-semibold text-slate-900">{inr(quote.data.payableInr)}</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Includes delivery, platform fee and GST. You pay after admin approval.
+                  Band {quote.data.audienceBand} · {quote.data.channels.join(", ")} · delivery {inr(quote.data.platformCostInr)}
+                  {" + "}profit {inr(quote.data.profitInr)}
+                  {" + "}fee {inr(quote.data.platformFeeInr)}
+                  {" + "}GST {inr(quote.data.gstInr)}.
                 </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Price is based on audience band + channel rate card (not on filter matches). You pay after admin approval.
+                </p>
+                {quote.data.audienceBand === "CUSTOM" && Number(quote.data.payableInr) < 100 && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    ₹64-range totals usually mean CUSTOM email pricing (~₹49 base), not the 500 band. Confirm audience size above.
+                  </p>
+                )}
               </div>
             )}
             <button

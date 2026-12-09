@@ -95,6 +95,17 @@ public class FlipkartSellerApiClient {
                     Map<String, Object> raw = objectMapper.convertValue(item, Map.class);
                     raw.put("shipmentId", shipmentId);
                     raw.put("locationId", locationId);
+                    Double itemPrice = null;
+                    JsonNode priceNode = item.path("price");
+                    if (!priceNode.isNumber()) {
+                        priceNode = item.path("sellingPrice");
+                    }
+                    if (!priceNode.isNumber()) {
+                        priceNode = item.path("amount");
+                    }
+                    if (priceNode.isNumber() && priceNode.asDouble() > 0) {
+                        itemPrice = priceNode.asDouble();
+                    }
                     out.add(new MeeshoRemoteOrder(
                             orderId,
                             firstNonBlank(text(item, "orderItemId"), ""),
@@ -105,12 +116,13 @@ public class FlipkartSellerApiClient {
                             text(shipment.path("deliveryAddress"), "city"),
                             text(shipment, "trackingId"),
                             Instant.now(),
+                            itemPrice,
                             raw));
                 }
                 if (shipment.path("orderItems").isEmpty() && StringUtils.hasText(shipmentId)) {
                     out.add(new MeeshoRemoteOrder(
                             shipmentId, "", "PENDING", null, 1, null, null,
-                            text(shipment, "trackingId"), Instant.now(),
+                            text(shipment, "trackingId"), Instant.now(), null,
                             objectMapper.convertValue(shipment, Map.class)));
                 }
             }

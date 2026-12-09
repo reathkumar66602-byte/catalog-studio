@@ -196,7 +196,14 @@ public record CatalogStudioProperties(
             @DefaultValue("false") boolean logCode
     ) {}
 
-    public record Google(@DefaultValue("") String mapsApiKey) {}
+    public record Google(
+            @DefaultValue("") String mapsApiKey,
+            @DefaultValue("") String oauthClientId
+    ) {
+        public boolean oauthEnabled() {
+            return oauthClientId != null && !oauthClientId.isBlank();
+        }
+    }
 
     public record Billing(@DefaultValue("919560111849") String whatsappNumber) {
         public String resolvedWhatsappNumber() {
@@ -241,8 +248,10 @@ public record CatalogStudioProperties(
     ) {}
 
     /**
-     * Optional outbound SMS. {@code provider}: {@code msg91} (Flow API) or {@code zoho} (CPaaS).
+     * Optional outbound SMS. {@code provider}: {@code msg91} (Flow or DLT v2) or {@code zoho} (CPaaS).
      * India DLT requires a registered 6-char sender ({@code senderKey}) + approved template id.
+     * When {@code peId} is set and {@code templateKey} is a numeric DLT Template ID, MSG91 uses
+     * the v2 sendsms API with {@code DLT_TE_ID}/{@code PE_ID}. Otherwise Flow API is used.
      */
     public record Sms(
             @DefaultValue("false") boolean sendEnabled,
@@ -252,7 +261,17 @@ public record CatalogStudioProperties(
             @DefaultValue("") String senderKey,
             @DefaultValue("") String templateAlias,
             @DefaultValue("") String templateKey,
-            @DefaultValue("body") String mergeBodyField
+            /** DLT TE id for content-only SMS (falls back to templateKey). */
+            @DefaultValue("") String templateKeyContent,
+            /** DLT TE id for content + URL SMS (falls back to templateKey). */
+            @DefaultValue("") String templateKeyLink,
+            /** DLT TE id for content + Call {number} SMS (falls back to templateKey). */
+            @DefaultValue("") String templateKeyPhone,
+            /** DLT TE id for content + URL + Call {number} SMS (falls back to link/templateKey). */
+            @DefaultValue("") String templateKeyBoth,
+            @DefaultValue("body") String mergeBodyField,
+            @DefaultValue("") String peId,
+            @DefaultValue("") String contentPrefix
     ) {}
 
     /** Wholesale marketplace (Live Stock) settings. */

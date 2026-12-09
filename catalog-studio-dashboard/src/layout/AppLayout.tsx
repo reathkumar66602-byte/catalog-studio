@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  Activity,
   Calculator,
   Camera,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   Boxes,
   ClipboardList,
   Cloud,
+  Gift,
   Globe,
   Headphones,
   History,
@@ -85,7 +87,14 @@ export function AppLayout() {
     queryKey: ["me"],
     queryFn: async () => (await api.get("/me")).data.data as AccountProfile,
     enabled: Boolean(user),
-    staleTime: 0,
+    staleTime: 60_000,
+  });
+  const { data: couponConfig } = useQuery({
+    queryKey: ["referral-config"],
+    queryFn: async () => (await api.get("/referrals/config")).data.data as { referralProgramEnabled: boolean },
+    enabled: Boolean(user),
+    staleTime: 60_000,
+    retry: false,
   });
 
   useEffect(() => {
@@ -145,6 +154,7 @@ export function AppLayout() {
         link.to === "/transactions" ||
         link.to === "/settings" ||
         link.to === "/billing-address" ||
+        link.to === "/referrals" ||
         link.to === "/support"
       );
     };
@@ -185,6 +195,7 @@ export function AppLayout() {
         icon: ClipboardList,
         links: [
           { to: "/inventory", label: t("nav.inventory"), icon: Package, feature: "inventory" },
+          { to: "/analytics/sales", label: "Sales analytics", icon: TrendingUp },
           { to: "/marketplaces", label: t("nav.marketplaces"), icon: Store },
           { to: "/orders", label: t("nav.orderManager"), icon: ClipboardList },
         ].filter(allow),
@@ -227,6 +238,9 @@ export function AppLayout() {
         icon: CreditCard,
         links: [
           { to: "/subscription", label: t("nav.subscription"), icon: CreditCard, feature: "subscription" },
+          ...(couponConfig?.referralProgramEnabled !== false
+            ? [{ to: "/referrals", label: "Refer & Earn", icon: Gift }]
+            : []),
           { to: "/transactions", label: t("nav.transactions"), icon: Receipt, feature: "transactions" },
           { to: "/billing-address", label: t("nav.billing"), icon: MapPin, feature: "billing_address" },
           { to: "/settings", label: t("nav.settings"), icon: Settings, feature: "settings" },
@@ -245,8 +259,11 @@ export function AppLayout() {
       { to: "/admin/support-settings", label: t("nav.supportSettings"), icon: BookMarked, superAdminOnly: true },
       { to: "/admin/staff", label: t("nav.admin"), icon: Shield, superAdminOnly: true },
       { to: "/admin/site", label: t("nav.websiteSettings"), icon: Globe },
+      { to: "/admin/coupons", label: "Coupons & Referrals", icon: TicketPercent },
       { to: "/admin/billing", label: t("nav.trialPayment"), icon: Wallet },
       { to: "/admin/payments", label: t("nav.paymentLedger"), icon: Receipt },
+      { to: "/admin/audit-logs", label: "Audit logs", icon: Shield },
+      { to: "/admin/system-health", label: "System health", icon: Activity },
       { to: "/admin/cloud-cost", label: t("nav.cloudCost"), icon: Cloud, superAdminOnly: true },
       { to: "/settings/email-templates", label: t("nav.emailTemplates"), icon: Mail },
     ];
@@ -255,7 +272,7 @@ export function AppLayout() {
       : [];
 
     return { overview, groups, staff };
-  }, [role, access, t, tutorialOnly]);
+  }, [role, access, t, tutorialOnly, couponConfig?.referralProgramEnabled]);
 
   async function signOut() {
     try {

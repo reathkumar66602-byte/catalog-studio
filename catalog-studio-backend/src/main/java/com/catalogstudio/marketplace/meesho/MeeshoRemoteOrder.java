@@ -13,5 +13,7 @@ public record MeeshoRemoteOrder(
         String shippingCity,
         String awb,
         Instant orderedAt,
+        /** Unit selling price in INR when the channel provides it; null if unknown. */
+        Double price,
         Map<String, Object> raw
 ) {}

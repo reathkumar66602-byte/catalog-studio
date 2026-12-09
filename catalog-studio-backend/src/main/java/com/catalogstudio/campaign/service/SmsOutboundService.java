@@ -68,6 +68,16 @@ public class SmsOutboundService {
      * Sends one SMS. Returns null on success, otherwise a skip/error reason.
      */
     public String sendText(String mobile, String body) {
+        return sendPromo(mobile, body, null, null);
+    }
+
+    /**
+     * Promo SMS for India DLT campaign shapes:
+     * content-only, link-only, phone-only, content+link, content+phone, link+phone, or all three.
+     * Content uses consecutive DLT {@code {#alphanumeric#}} tags (up to 120 chars content-only,
+     * 80 when URL and/or phone tags are also present).
+     */
+    public String sendPromo(String mobile, String content, String link, String supplierPhone) {
         if (!configured()) {
             return capabilityMessage();
         }
@@ -78,9 +88,10 @@ public class SmsOutboundService {
         CatalogStudioProperties.Sms sms = properties.sms();
         String provider = providerKey(sms);
         try {
+            SmsPayload payload = buildPromoPayload(sms, content, link, supplierPhone);
             return switch (provider) {
-                case "msg91" -> sendMsg91(sms, digits, body);
-                case "zoho" -> sendZoho(sms, digits, body);
+                case "msg91" -> sendMsg91(sms, digits, payload.body(), payload.templateId());
+                case "zoho" -> sendZoho(sms, digits, payload.body());
                 default -> "Unsupported SMS provider: " + provider;
             };
         } catch (Exception ex) {
@@ -89,11 +100,117 @@ public class SmsOutboundService {
         }
     }
 
-    private String sendMsg91(CatalogStudioProperties.Sms sms, String digits, String body) throws Exception {
-        String mobiles = digits.length() == 10 ? ("91" + digits) : digits;
-        String templateId = StringUtils.hasText(sms.templateKey())
+    private record SmsPayload(String body, String templateId) {}
+
+    private static SmsPayload buildPromoPayload(
+            CatalogStudioProperties.Sms sms, String content, String link, String supplierPhone) {
+        String text = content == null ? "" : content.replace('\n', ' ').trim();
+        String phone = normalizeIndiaMobile(supplierPhone);
+        if (!StringUtils.hasText(phone)) {
+            phone = extractIndiaMobile(text);
+            if (StringUtils.hasText(phone)) {
+                text = stripPhone(text, phone).trim();
+            }
+        }
+        String url = StringUtils.hasText(link) ? link.trim() : extractHttpUrl(text);
+        if (StringUtils.hasText(url) && !StringUtils.hasText(link)) {
+            text = stripUrl(text, url).trim();
+        }
+        boolean hasUrl = StringUtils.hasText(url);
+        boolean hasPhone = StringUtils.hasText(phone);
+        if (!StringUtils.hasText(text)) {
+            if (hasUrl && hasPhone) {
+                text = "Catalog Studio offer";
+            } else if (hasUrl) {
+                text = "View Catalog Studio offer details here";
+            } else if (hasPhone) {
+                text = "Contact Catalog Studio seller for this offer";
+            } else {
+                text = "Catalog Studio campaign update";
+            }
+        }
+
+        String fallback = StringUtils.hasText(sms.templateKey())
                 ? sms.templateKey().trim()
-                : sms.templateAlias().trim();
+                : (sms.templateAlias() == null ? "" : sms.templateAlias().trim());
+
+        // DLT shapes (TrueConnect header CTLGST) — consecutive {#alphanumeric#} so multi-word
+        // campaign text is valid (spaced tags only allow one word each):
+        // CONTENT: ... {#alphanumeric#}{#alphanumeric#}{#alphanumeric#}   (~120 chars)
+        // LINK:    ... {#alphanumeric#}{#alphanumeric#} {#url#}           (~80 + URL)
+        // PHONE:   ... {#alphanumeric#}{#alphanumeric#} Call {#number#}   (~80 + phone)
+        // BOTH:    ... {#alphanumeric#}{#alphanumeric#} {#url#} Call {#number#}
+        if (hasUrl && hasPhone) {
+            String te = firstNonBlank(sms.templateKeyBoth(), firstNonBlank(sms.templateKeyLink(), fallback));
+            return new SmsPayload(truncateAlphanumeric(text, 80) + " " + url + " Call " + phone, te);
+        }
+        if (hasUrl) {
+            String te = firstNonBlank(sms.templateKeyLink(), fallback);
+            return new SmsPayload(truncateAlphanumeric(text, 80) + " " + url, te);
+        }
+        if (hasPhone) {
+            String te = firstNonBlank(sms.templateKeyPhone(), fallback);
+            return new SmsPayload(truncateAlphanumeric(text, 80) + " Call " + phone, te);
+        }
+        String te = firstNonBlank(sms.templateKeyContent(), fallback);
+        return new SmsPayload(truncateAlphanumeric(text, 120), te);
+    }
+
+    private String sendMsg91(CatalogStudioProperties.Sms sms, String digits, String body, String templateId)
+            throws Exception {
+        String mobiles = digits.length() == 10 ? ("91" + digits) : digits;
+        String te = StringUtils.hasText(templateId) ? templateId.trim() : "";
+        if (!StringUtils.hasText(te)) {
+            te = StringUtils.hasText(sms.templateKey())
+                    ? sms.templateKey().trim()
+                    : sms.templateAlias().trim();
+        }
+        if (useMsg91DltV2(sms, te)) {
+            return sendMsg91DltV2(sms, mobiles, te, body);
+        }
+        return sendMsg91Flow(sms, mobiles, te, body);
+    }
+
+    /** Numeric TRAI/DLT Content Template IDs are sent via MSG91 v2 with PE_ID + DLT_TE_ID. */
+    private static boolean useMsg91DltV2(CatalogStudioProperties.Sms sms, String templateId) {
+        return StringUtils.hasText(sms.peId())
+                && StringUtils.hasText(templateId)
+                && templateId.chars().allMatch(Character::isDigit)
+                && templateId.length() >= 15;
+    }
+
+    private String sendMsg91DltV2(
+            CatalogStudioProperties.Sms sms, String mobiles, String dltTemplateId, String body)
+            throws Exception {
+        String prefix = sms.contentPrefix() == null ? "" : sms.contentPrefix();
+        // docker/.env often strips a trailing space after ":" — keep DLT exact spacing
+        if (!prefix.isEmpty() && prefix.endsWith(":") && !prefix.endsWith(": ")) {
+            prefix = prefix + " ";
+        }
+        String message = prefix + (body == null ? "" : body);
+        StringBuilder url = new StringBuilder(420);
+        url.append("https://api.msg91.com/api/v2/sendsms")
+                .append("?authkey=").append(urlEncode(sms.apiToken().trim()))
+                .append("&mobiles=").append(urlEncode(mobiles))
+                .append("&message=").append(urlEncode(message))
+                .append("&sender=").append(urlEncode(sms.senderKey().trim()))
+                .append("&route=4")
+                .append("&DLT_TE_ID=").append(urlEncode(dltTemplateId))
+                .append("&PE_ID=").append(urlEncode(sms.peId().trim()))
+                .append("&response=json");
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url.toString()))
+                .timeout(Duration.ofSeconds(30))
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        return interpretMsg91Response(httpClient.send(request, HttpResponse.BodyHandlers.ofString()));
+    }
+
+    private String sendMsg91Flow(
+            CatalogStudioProperties.Sms sms, String mobiles, String templateId, String body)
+            throws Exception {
         String mergeField = StringUtils.hasText(sms.mergeBodyField()) ? sms.mergeBodyField().trim() : "body";
 
         StringBuilder json = new StringBuilder(320);
@@ -114,7 +231,10 @@ public class SmsOutboundService {
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(json.toString().getBytes(StandardCharsets.UTF_8)))
                 .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        return interpretMsg91Response(httpClient.send(request, HttpResponse.BodyHandlers.ofString()));
+    }
+
+    private String interpretMsg91Response(HttpResponse<String> response) {
         String responseBody = response.body() == null ? "" : response.body();
         if (response.statusCode() >= 400) {
             String detail = truncate(responseBody);
@@ -129,6 +249,10 @@ public class SmsOutboundService {
             return "SMS provider error: " + detail;
         }
         return null;
+    }
+
+    private static String urlEncode(String value) {
+        return java.net.URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 
     private String sendZoho(CatalogStudioProperties.Sms sms, String digits, String body) throws Exception {
@@ -186,6 +310,70 @@ public class SmsOutboundService {
             return "";
         }
         return mobile.replaceAll("[^0-9]", "");
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        return StringUtils.hasText(primary) ? primary.trim() : fallback;
+    }
+
+    private static String truncateAlphanumeric(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        String t = value.trim();
+        return t.length() <= max ? t : t.substring(0, max).trim();
+    }
+
+    private static String normalizeIndiaMobile(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "";
+        }
+        String d = digitsOnly(raw);
+        if (d.length() == 12 && d.startsWith("91")) {
+            d = d.substring(2);
+        } else if (d.length() == 11 && d.startsWith("0")) {
+            d = d.substring(1);
+        }
+        if (d.length() == 10 && d.charAt(0) >= '6' && d.charAt(0) <= '9') {
+            return d;
+        }
+        return "";
+    }
+
+    private static String extractIndiaMobile(String text) {
+        if (!StringUtils.hasText(text)) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:\\+?91[\\s-]*)?([6-9]\\d{9})")
+                .matcher(text);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private static String extractHttpUrl(String text) {
+        if (!StringUtils.hasText(text)) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(https?://\\S+)", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(text);
+        return m.find() ? m.group(1).replaceAll("[.,;:!?)\\]]+$", "") : "";
+    }
+
+    private static String stripPhone(String text, String phone) {
+        if (!StringUtils.hasText(text) || !StringUtils.hasText(phone)) {
+            return text == null ? "" : text;
+        }
+        return text
+                .replaceAll("(?i)(?:\\+?91[\\s-]*)?" + java.util.regex.Pattern.quote(phone), " ")
+                .replaceAll("\\s{2,}", " ");
+    }
+
+    private static String stripUrl(String text, String url) {
+        if (!StringUtils.hasText(text) || !StringUtils.hasText(url)) {
+            return text == null ? "" : text;
+        }
+        return text.replace(url, " ").replaceAll("\\s{2,}", " ");
     }
 
     private static String toJsonString(String value) {

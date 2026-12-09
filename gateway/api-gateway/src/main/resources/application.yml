@@ -48,10 +48,12 @@ spring:
             - Path=/api/v1/support-files/**
           filters:
             - RewritePath=/api/v1/support-files/(?<segment>.*), /api/v1/support/attachments/${segment}/download
+        # Public API only. /internal/** and /actuator/** stay on the Docker network
+        # (service-to-service), never through the public gateway.
         - id: platform-api
           uri: ${PLATFORM_SERVICE_URI:http://localhost:8082}
           predicates:
-            - Path=/api/**,/swagger-ui/**,/swagger-ui.html,/v3/api-docs/**,/actuator/**,/internal/**
+            - Path=/api/**,/swagger-ui/**,/swagger-ui.html,/v3/api-docs/**
 
 management:
   endpoints:

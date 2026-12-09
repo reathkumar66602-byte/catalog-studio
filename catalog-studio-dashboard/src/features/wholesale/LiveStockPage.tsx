@@ -43,7 +43,7 @@ export function LiveStockPage() {
   const categories = useQuery({
     queryKey: ["ws-categories"],
     queryFn: async () => (await api.get("/wholesale/categories")).data.data as WholesaleCategory[],
-    staleTime: 60_000,
+    staleTime: 120_000,
   });
 
   const products = useQuery({
@@ -54,6 +54,7 @@ export function LiveStockPage() {
           params: { category: category === "all" ? undefined : category, q: query || undefined, sort, page, size: PAGE_SIZE },
         })
       ).data.data as PageResult<ProductCard>,
+    staleTime: 30_000,
     // Do not keep previous category results — Men's Wear must not show Ladies Wear cards.
   });
 
@@ -233,6 +234,7 @@ function ProductCardView({ product }: { product: ProductCard }) {
             src={product.primaryImageUrl}
             alt={product.title}
             loading="lazy"
+            decoding="async"
             className={`h-full w-full object-cover transition group-hover:scale-[1.02] ${soldOut ? "opacity-50" : ""}`}
           />
         ) : (

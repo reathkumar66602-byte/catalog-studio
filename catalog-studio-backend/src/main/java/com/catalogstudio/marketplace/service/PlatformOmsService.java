@@ -6,6 +6,7 @@ import com.catalogstudio.inventory.entity.InventoryLevel;
 import com.catalogstudio.inventory.repository.InventoryLevelRepository;
 import com.catalogstudio.marketplace.client.AmazonSpApiClient;
 import com.catalogstudio.marketplace.client.FlipkartSellerApiClient;
+import com.catalogstudio.marketplace.client.MyntraApiClient;
 import com.catalogstudio.marketplace.dto.MeeshoChannelOrderResponse;
 import com.catalogstudio.marketplace.dto.MeeshoSyncResultResponse;
 import com.catalogstudio.marketplace.dto.OmsChannelStatusResponse;
@@ -53,6 +54,7 @@ public class PlatformOmsService {
     private final MeeshoStatusMapper meeshoStatusMapper;
     private final FlipkartSellerApiClient flipkartSellerApiClient;
     private final AmazonSpApiClient amazonSpApiClient;
+    private final MyntraApiClient myntraApiClient;
     private final AmazonCredentialService amazonCredentialService;
     private final OmsAutoActionService autoActionService;
 
@@ -155,7 +157,7 @@ public class PlatformOmsService {
             case AMAZON -> amazonSpApiClient.fetchOrders(platformUserId());
             case MEESHO -> meeshoPanelClient.fetchPendingOrders(
                     meeshoCredentialService.requireSession(platformUserId()));
-            case MYNTRA -> List.of();
+            case MYNTRA -> myntraApiClient.fetchOrders(platformUserId());
         };
         int ok = 0;
         for (MeeshoRemoteOrder item : remote) {
@@ -184,7 +186,8 @@ public class PlatformOmsService {
         int pushed = switch (channel) {
             case FLIPKART -> flipkartSellerApiClient.pushStock(updates);
             case AMAZON -> amazonSpApiClient.pushStock(platformUserId(), updates);
-            case MEESHO, MYNTRA -> 0;
+            case MYNTRA -> myntraApiClient.pushStock(platformUserId(), updates);
+            case MEESHO -> 0;
         };
         touch(connection, "lastStockSyncAt");
         int failed = Math.max(0, updates.size() - pushed);
@@ -209,7 +212,7 @@ public class PlatformOmsService {
             case AMAZON -> amazonSpApiClient.fetchLabels(platformUserId(), ids);
             case MEESHO -> meeshoPanelClient.fetchLabels(
                     meeshoCredentialService.requireSession(platformUserId()), ids);
-            case MYNTRA -> List.of();
+            case MYNTRA -> myntraApiClient.fetchLabels(platformUserId(), ids);
         };
         Map<String, MeeshoLabelResult> byId = new HashMap<>();
         for (MeeshoLabelResult label : labels) {
@@ -272,6 +275,11 @@ public class PlatformOmsService {
         order.setShippingCity(item.shippingCity());
         if (StringUtils.hasText(item.awb())) {
             order.setAwb(item.awb());
+        }
+        var price = com.catalogstudio.marketplace.oms.ChannelOrderPricing.unitPrice(item);
+        if (price != null) {
+            order.setPrice(price);
+            order.setCurrency("INR");
         }
         order.setOrderedAt(item.orderedAt() == null ? Instant.now() : item.orderedAt());
         order.setLastSyncedAt(Instant.now());

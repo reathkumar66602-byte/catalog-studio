@@ -47,12 +47,15 @@ export function ProductsPage() {
                   {p.productType} · {p.primaryColor}
                 </p>
                 <p className="text-xs uppercase text-slate-400">{p.status}</p>
-                <div className="flex gap-2 pt-2 text-sm">
+                <div className="flex flex-wrap gap-2 pt-2 text-sm">
                   <Link to={`/products/${p.id}/review`} className="text-teal-700">
                     Edit
                   </Link>
+                  <Link to={`/products/${p.id}/review#go-live`} className="text-teal-700">
+                    Inventory &amp; list
+                  </Link>
                   <Link to="/marketplaces" className="text-slate-600">
-                    Create listing
+                    Connect channels
                   </Link>
                 </div>
               </div>

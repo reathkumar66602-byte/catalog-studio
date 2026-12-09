@@ -1,21 +1,26 @@
 package com.catalogstudio.auth.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
-        @NotBlank @Size(min = 3, max = 80)
-        @Pattern(regexp = "^[A-Za-z0-9._-]{3,80}$", message = "Username may contain letters, numbers, dots, underscores, and hyphens")
+        @Size(max = 80, message = "Username must be at most 80 characters")
         String username,
         @Size(max = 120) String fullName,
         @Size(max = 200) String businessName,
-        @NotBlank @Email @Size(max = 255) String email,
+        @NotBlank(message = "Email is required")
+        @Email(message = "Enter a valid email address")
+        @Size(max = 255) String email,
         @Size(max = 255) String confirmEmail,
         @Pattern(regexp = "^$|^[0-9+]{8,20}$", message = "Enter a valid mobile number") String mobile,
         @Size(max = 40) String referralCode,
-        @NotBlank @Size(min = 8, max = 72) String password,
-        @NotBlank String confirmPassword,
+        @NotBlank(message = "Password is required")
+        @Size(min = 8, max = 72, message = "Password must be 8–72 characters")
+        String password,
+        @NotBlank(message = "Confirm password is required") String confirmPassword,
+        @AssertTrue(message = "You must accept the Terms of Service and Privacy Policy")
         boolean termsAccepted
 ) {}

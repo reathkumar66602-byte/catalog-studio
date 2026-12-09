@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Eye, EyeOff, TicketPercent } from "lucide-react";
 import { api, apiErrorMessage } from "../../api/client";
 import type { ApiResponse, AuthFlow } from "../../types";
+import type { CouponProgramConfig } from "../referrals/types";
 import { useAuth } from "../../store/auth";
 import { AccountShell, Field } from "./LoginPage";
 import { OtpChallengeForm } from "./OtpChallengeForm";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 import { useI18n } from "../../i18n/LanguageProvider";
 
 export function RegisterPage() {
@@ -17,7 +20,38 @@ export function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [otp, setOtp] = useState<AuthFlow | null>(null);
-  const referral = params.get("ref") || "";
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [referralCode, setReferralCode] = useState(() => (params.get("ref") || "").trim().toUpperCase());
+  const [referralStatus, setReferralStatus] = useState<{ valid: boolean; message: string } | null>(null);
+
+  const { data: couponConfig } = useQuery({
+    queryKey: ["referral-config"],
+    queryFn: async () => (await api.get("/referrals/config")).data.data as CouponProgramConfig,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const showSignupCoupon = Boolean(
+    couponConfig ? couponConfig.referralProgramEnabled && couponConfig.signupCouponEnabled : true,
+  );
+
+  async function validateReferralCode(code: string) {
+    const trimmed = code.trim().toUpperCase();
+    if (!trimmed) {
+      setReferralStatus(null);
+      return;
+    }
+    try {
+      const res = await api.get(`/referrals/${encodeURIComponent(trimmed)}`);
+      const payload = res.data.data as { valid: boolean; description?: string };
+      setReferralStatus({
+        valid: Boolean(payload?.valid),
+        message: payload?.valid ? "Valid referral code applied!" : payload?.description || "Invalid referral code",
+      });
+    } catch {
+      setReferralStatus({ valid: false, message: "Could not verify referral code" });
+    }
+  }
 
   function finish(flow: AuthFlow) {
     if (flow.otpRequired && flow.challengeId) {
@@ -42,27 +76,35 @@ export function RegisterPage() {
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password") || "");
     const confirmPassword = String(form.get("confirmPassword") || "");
-    const email = String(form.get("email") || "");
-    const confirmEmail = String(form.get("confirmEmail") || "");
+    const email = String(form.get("email") || "").trim();
+    const confirmEmail = String(form.get("confirmEmail") || "").trim();
+    if (password.length < 8) {
+      setError(t("register.passwordTooShort"));
+      return;
+    }
     if (password !== confirmPassword) {
       setError(t("register.passwordMismatch"));
       return;
     }
-    if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+    if (email.toLowerCase() !== confirmEmail.toLowerCase()) {
       setError(t("register.emailMismatch"));
+      return;
+    }
+    if (!termsAccepted) {
+      setError("Please accept the Terms of Service and Privacy Policy.");
       return;
     }
     setLoading(true);
     setError("");
     try {
+      const effectiveRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
       const { data } = await api.post<ApiResponse<AuthFlow>>("/auth/register", {
-        username: form.get("username"),
         email,
         confirmEmail,
         password,
         confirmPassword,
-        referralCode: referral || undefined,
-        termsAccepted: true,
+        referralCode: effectiveRef,
+        termsAccepted,
       });
       finish(data.data);
     } catch (err) {
@@ -71,6 +113,8 @@ export function RegisterPage() {
       setLoading(false);
     }
   }
+
+  const effectiveGoogleRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
 
   return (
     <AccountShell>
@@ -81,7 +125,10 @@ export function RegisterPage() {
           <h2 className="text-xl font-semibold text-slate-900">{t("login.title")}</h2>
           <form onSubmit={onSubmit} className="mt-6 space-y-5">
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-            <Field label={t("register.username")} name="username" required autoComplete="username" minLength={3} />
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label={t("register.email")} name="email" type="email" required autoComplete="email" />
+              <Field label={t("register.confirmEmail")} name="confirmEmail" type="email" required autoComplete="email" />
+            </div>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm font-medium text-slate-800">
                 {t("login.password")} <span className="text-rose-700">*</span>
@@ -91,6 +138,7 @@ export function RegisterPage() {
                     type={show ? "text" : "password"}
                     required
                     minLength={8}
+                    maxLength={72}
                     autoComplete="new-password"
                     className="w-full rounded-md border border-slate-300 px-3 py-2.5 pr-40 outline-none focus:border-teal-700"
                   />
@@ -104,19 +152,98 @@ export function RegisterPage() {
                   </button>
                 </div>
               </label>
-              <Field label={t("register.confirmPassword")} name="confirmPassword" type="password" required autoComplete="new-password" />
+              <Field
+                label={t("register.confirmPassword")}
+                name="confirmPassword"
+                type="password"
+                required
+                minLength={8}
+                maxLength={72}
+                autoComplete="new-password"
+              />
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label={t("register.email")} name="email" type="email" required autoComplete="email" />
-              <Field label={t("register.confirmEmail")} name="confirmEmail" type="email" required autoComplete="email" />
-            </div>
+
+            {showSignupCoupon && (
+              <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4">
+                <label className="block text-sm font-medium text-slate-800">
+                  <span className="inline-flex items-center gap-1.5">
+                    <TicketPercent size={15} className="text-teal-700" />
+                    Referral / Coupon code <span className="font-normal text-slate-500">(optional)</span>
+                  </span>
+                  <div className="mt-1.5 flex gap-2">
+                    <input
+                      value={referralCode}
+                      onChange={(e) => {
+                        setReferralCode(e.target.value.toUpperCase());
+                        setReferralStatus(null);
+                      }}
+                      onBlur={() => void validateReferralCode(referralCode)}
+                      placeholder="e.g. CS-RAHU8X2K"
+                      maxLength={40}
+                      className="flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase outline-none focus:border-teal-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void validateReferralCode(referralCode)}
+                      disabled={!referralCode.trim()}
+                      className="rounded-md border border-teal-700 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50"
+                    >
+                      Verify
+                    </button>
+                  </div>
+                </label>
+                {referralStatus && (
+                  <p
+                    className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium ${
+                      referralStatus.valid ? "text-emerald-700" : "text-rose-600"
+                    }`}
+                  >
+                    {referralStatus.valid && <CheckCircle2 size={13} />}
+                    {referralStatus.message}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                required
+              />
+              <span>
+                I agree to the{" "}
+                <Link to="/terms" className="font-medium text-teal-800" target="_blank" rel="noreferrer">
+                  Terms of Service
+                </Link>
+                ,{" "}
+                <Link to="/privacy" className="font-medium text-teal-800" target="_blank" rel="noreferrer">
+                  Privacy Policy
+                </Link>
+                , and{" "}
+                <Link to="/refund-policy" className="font-medium text-teal-800" target="_blank" rel="noreferrer">
+                  Refund Policy
+                </Link>
+                .
+              </span>
+            </label>
             <button
-              disabled={loading}
+              disabled={loading || !termsAccepted}
               className="rounded-md bg-teal-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-900 disabled:opacity-60"
             >
               {loading ? t("register.creating") : t("register.submit")}
             </button>
           </form>
+          <div className="mt-5">
+            <GoogleSignInButton
+              mode="signup"
+              referralCode={effectiveGoogleRef}
+              onSuccess={finish}
+              onError={setError}
+            />
+          </div>
         </>
       )}
       <div className="mt-8 border-t border-slate-200 bg-slate-50 px-6 py-3 text-sm text-slate-600 -mx-6 -mb-6 rounded-b-lg">

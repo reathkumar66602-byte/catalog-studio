@@ -7,8 +7,10 @@ import com.catalogstudio.wholesale.dto.CategoryResponse;
 import com.catalogstudio.wholesale.dto.PageResponse;
 import com.catalogstudio.wholesale.dto.ProductCardResponse;
 import com.catalogstudio.wholesale.dto.ProductDetailResponse;
+import com.catalogstudio.wholesale.dto.PublicStoreDiscountResponse;
 import com.catalogstudio.wholesale.dto.StoreResponse;
 import com.catalogstudio.wholesale.service.WholesaleCatalogService;
+import com.catalogstudio.wholesale.service.WholesaleCouponService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class WholesaleCatalogController {
 
     private final WholesaleCatalogService catalogService;
+    private final WholesaleCouponService couponService;
+
+    @GetMapping("/public-discounts")
+    public ApiResponse<List<PublicStoreDiscountResponse>> publicDiscounts() {
+        return ApiResponse.ok(couponService.listPublicRunningDiscounts(null));
+    }
 
     @GetMapping("/categories")
     public ApiResponse<List<CategoryResponse>> categories() {

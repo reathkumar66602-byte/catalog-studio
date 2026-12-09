@@ -11,6 +11,7 @@ public record AudiencePreviewRequest(
         Instant registeredFrom,
         Instant registeredTo,
         String registrationSort,
+        Instant midJoinDate,
         List<String> states,
         List<String> cities,
         List<String> countries,

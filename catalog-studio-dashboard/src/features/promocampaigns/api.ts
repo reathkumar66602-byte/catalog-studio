@@ -2,6 +2,8 @@ import { api } from "../../api/client";
 import type {
   AudiencePreview,
   AudienceTargeting,
+  GeoCity,
+  GeoState,
   InterestCategory,
   MarketingConsent,
   PromoCampaign,
@@ -30,6 +32,19 @@ export const promoCampaignApi = {
     data(api.post("/promo-campaigns/audience/preview", payload)) as Promise<AudiencePreview>,
 
   interests: () => data(api.get("/interests")) as Promise<InterestCategory[]>,
+
+  geoStates: (country = "IN") =>
+    data(api.get("/geo/states", { params: { country } })) as Promise<GeoState[]>,
+
+  geoCities: (params?: { stateIds?: number[]; states?: string[] }) =>
+    data(
+      api.get("/geo/cities", {
+        params: {
+          stateIds: params?.stateIds?.length ? params.stateIds.join(",") : undefined,
+          states: params?.states?.length ? params.states.join(",") : undefined,
+        },
+      }),
+    ) as Promise<GeoCity[]>,
 
   myInterests: () => data(api.get("/me/interests")) as Promise<InterestCategory[]>,
 

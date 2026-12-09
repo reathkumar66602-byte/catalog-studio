@@ -1,35 +1,66 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Calculator,
   Camera,
+  Check,
   Chrome,
   ClipboardList,
   Copy,
+  Gift,
   GraduationCap,
   Megaphone,
   Package,
   Scissors,
   Sparkles,
   Store,
+  TicketPercent,
   TrendingUp,
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
+import { api } from "../../api/client";
+import type { CouponProgramConfig, PublicStoreDiscount } from "../referrals/types";
 import { FlipkartLogo, MeeshoLogo, MergePdfLogo } from "../labels/logos";
 import { EnquiryForm } from "./EnquiryForm";
 import { HeroIllustration } from "./HeroIllustration";
 import { formatMoney } from "./format";
 import { useSite } from "./useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { useAuth } from "../../store/auth";
 import { ParentCompanyMark } from "../../components/ParentCompanyMark";
 
 export function LandingPage() {
+  const { user, ready } = useAuth();
   const site = useSite();
   const { t } = useI18n();
   const heroBg = site.branding.heroBackground || "#07111f";
-  const accent = site.client?.branding?.accentColor;
-  const accentColor = typeof accent === "string" ? accent : site.branding.accentColor || "#38bdf8";
+
+  const { data: couponConfig } = useQuery({
+    queryKey: ["referral-config"],
+    queryFn: async () => (await api.get("/referrals/config")).data.data as CouponProgramConfig,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const showRunningDiscounts = Boolean(couponConfig?.landingDiscountsEnabled);
+
+  const { data: storeDiscounts } = useQuery({
+    queryKey: ["public-store-discounts"],
+    queryFn: async () => (await api.get("/wholesale/public-discounts")).data.data as PublicStoreDiscount[],
+    enabled: showRunningDiscounts,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  if (ready && user) {
+    return <Navigate to={user.requiresRecharge ? "/subscription" : "/dashboard"} replace />;
+  }
+  const accentColor = site.branding.accentColor || "#0f766e";
+  const activeStoreOffers = storeDiscounts || [];
+  const showReferralOffer = Boolean(showRunningDiscounts && couponConfig?.referralProgramEnabled);
+  const hasAnyRunningOffer = showRunningDiscounts && (activeStoreOffers.length > 0 || showReferralOffer);
 
   return (
     <div>
@@ -100,33 +131,57 @@ export function LandingPage() {
         </div>
       </section>
 
-      {site.client && (
+      {hasAnyRunningOffer && (
         <section className="bg-slate-50">
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-14 lg:grid-cols-[1.2fr_0.8fr]">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-teal-700">{t("land.featured")}</p>
-              <h2 className="mt-2 text-3xl font-semibold">{site.client.storeName}</h2>
-              <p className="mt-2 text-lg text-slate-600">{t("land.clientTagline")}</p>
-              <p className="mt-4 max-w-2xl text-slate-600">{t("land.clientAbout")}</p>
-              <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
-                {site.client.ownerName && <Item label={t("land.owner")} value={site.client.ownerName} />}
-                {site.client.email && <Item label={t("land.storeEmail")} value={site.client.email} />}
-                {site.client.phone && <Item label={t("land.phone")} value={site.client.phone} />}
-                {site.client.address && <Item label={t("land.address")} value={site.client.address} />}
-              </dl>
+          <div className="mx-auto max-w-6xl space-y-6 px-4 py-14">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-700">Live offers</p>
+                <h2 className="mt-1 text-2xl font-semibold text-slate-900">Current running discounts</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Admin-verified wholesale store coupons and referral rewards currently active on Catalog Studio.
+                </p>
+              </div>
+              <Link
+                to="/register"
+                className="rounded-full bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+              >
+                Create account to redeem
+              </Link>
             </div>
-            <div className="space-y-3">
-              {site.promoCodes.map((promo) => (
-                <PromoCard
-                  key={promo.code}
-                  code={promo.code}
-                  headline={t("land.promoHeadline")}
-                  description={t("land.promoDesc")}
-                  discountType={promo.discountType}
-                  discountValue={promo.discountValue}
-                  trialDays={promo.trialDays}
-                  accent={accentColor}
-                />
+
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {showReferralOffer && couponConfig && (
+                <div
+                  className="flex flex-col justify-between rounded-3xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-6"
+                  style={{ borderTopColor: accentColor, borderTopWidth: 4 }}
+                >
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-800">
+                      <Gift size={13} /> Refer &amp; Earn
+                    </div>
+                    <h3 className="mt-3 text-xl font-bold text-slate-900">
+                      {couponConfig.referralRewardType === "PERCENT"
+                        ? `${Number(couponConfig.referralRewardValue)}% OFF`
+                        : `${formatMoney(couponConfig.referralRewardValue)} OFF`}{" "}
+                      1-time reward coupon
+                    </h3>
+                    <p className="mt-2 text-sm text-slate-600">
+                      Share your personal referral code from your menu. When a friend signs up &amp; verifies, you unlock a
+                      single-use discount coupon valid on any payment.
+                    </p>
+                  </div>
+                  <Link
+                    to="/register"
+                    className="mt-4 inline-flex items-center justify-center rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                  >
+                    Get your referral code
+                  </Link>
+                </div>
+              )}
+
+              {activeStoreOffers.map((offer) => (
+                <StoreDiscountCard key={offer.couponId} offer={offer} accent={accentColor} />
               ))}
             </div>
           </div>
@@ -179,47 +234,40 @@ function Item({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PromoCard({
-  code,
-  headline,
-  description,
-  discountType,
-  discountValue,
-  trialDays = 0,
-  accent,
-}: {
-  code: string;
-  headline?: string;
-  description?: string;
-  discountType: string;
-  discountValue: number;
-  trialDays?: number;
-  accent: string;
-}) {
-  const { t } = useI18n();
+function StoreDiscountCard({ offer, accent }: { offer: PublicStoreDiscount; accent: string }) {
   const [copied, setCopied] = useState(false);
-  const offer =
-    discountType === "TRIAL"
-      ? t("land.promoTrial", { days: trialDays || discountValue })
-      : discountType === "FIXED"
-        ? t("land.promoFixed", { amount: formatMoney(discountValue) })
-        : t("land.promoOff", { value: discountValue });
+  const discountLabel =
+    offer.discountType === "FIXED"
+      ? `${formatMoney(offer.discountValue)} off`
+      : `${Number(offer.discountValue)}% off`;
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6" style={{ borderTopColor: accent, borderTopWidth: 4 }}>
-      <p className="text-sm font-medium text-slate-500">{headline || t("land.storePromo")}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold tracking-wide">{code}</p>
-      <p className="mt-1 text-sm text-teal-800">{offer}</p>
-      {description && <p className="mt-2 text-sm text-slate-600">{description}</p>}
+    <div
+      className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6"
+      style={{ borderTopColor: accent, borderTopWidth: 4 }}
+    >
+      <div>
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+          <TicketPercent size={13} /> {offer.storeName}
+        </div>
+        <p className="mt-3 font-mono text-2xl font-bold tracking-wide text-slate-900">{offer.code}</p>
+        <p className="mt-1 text-sm font-semibold text-teal-800">{discountLabel}</p>
+        <p className="mt-1.5 text-xs text-slate-500">
+          Redeem when ordering wholesale products from {offer.storeName}
+          {offer.minOrder && Number(offer.minOrder) > 0 ? ` · Min order ${formatMoney(offer.minOrder)}` : ""}
+          {offer.oneTimePerBuyer ? " · 1x per buyer" : ""}
+        </p>
+      </div>
       <button
         type="button"
-        className="mt-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+        className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50"
         onClick={async () => {
-          await navigator.clipboard.writeText(code);
+          await navigator.clipboard.writeText(offer.code);
           setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
         }}
       >
-        <Copy size={14} />
-        {copied ? t("land.copied") : t("land.copyCode")}
+        {copied ? <Check size={14} /> : <Copy size={14} />}
+        {copied ? "Copied!" : "Copy code"}
       </button>
     </div>
   );

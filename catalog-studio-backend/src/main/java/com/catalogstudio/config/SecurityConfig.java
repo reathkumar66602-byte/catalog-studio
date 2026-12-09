@@ -46,11 +46,16 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
                                 "/actuator/health",
-                                "/actuator/info"
+                                "/actuator/info",
+                                "/error"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/auth/providers"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/google",
                                 "/api/v1/auth/verify-email",
                                 "/api/v1/auth/refresh-token",
                                 "/api/v1/auth/forgot-password",
@@ -58,6 +63,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/otp/verify",
                                 "/api/v1/auth/otp/resend"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/referrals/me", "/api/v1/referrals/me/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/referrals/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/site", "/api/v1/site/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/site/enquiries").permitAll()

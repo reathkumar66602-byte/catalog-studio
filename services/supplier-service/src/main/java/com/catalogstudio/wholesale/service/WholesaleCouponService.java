@@ -1,9 +1,13 @@
 package com.catalogstudio.wholesale.service;
 
 import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.supplier.client.PlatformCouponClient;
+import com.catalogstudio.supplier.client.PlatformCouponClient.RewardCouponDiscount;
+import com.catalogstudio.wholesale.dto.AdminStoreCouponResponse;
 import com.catalogstudio.wholesale.dto.CouponCreateRequest;
 import com.catalogstudio.wholesale.dto.CouponResponse;
 import com.catalogstudio.wholesale.dto.CouponUpdateRequest;
+import com.catalogstudio.wholesale.dto.PublicStoreDiscountResponse;
 import com.catalogstudio.wholesale.entity.WholesaleCoupon;
 import com.catalogstudio.wholesale.entity.WholesaleCouponRedemption;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
@@ -15,7 +19,10 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -26,12 +33,17 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class WholesaleCouponService {
 
+    public static final String STATUS_PENDING = "PENDING_APPROVAL";
+    public static final String STATUS_APPROVED = "APPROVED";
+    public static final String STATUS_REJECTED = "REJECTED";
+
     private static final RoundingMode MONEY = RoundingMode.HALF_UP;
 
     private final WholesaleAccessService accessService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleCouponRepository couponRepository;
     private final WholesaleCouponRedemptionRepository redemptionRepository;
+    private final PlatformCouponClient platformCouponClient;
 
     // --- supplier CRUD --------------------------------------------------------------------
 
@@ -65,6 +77,8 @@ public class WholesaleCouponService {
                 .endsAt(request.endsAt())
                 .usageLimit(request.usageLimit())
                 .active(request.active() == null || request.active())
+                .oneTimePerBuyer(true)
+                .approvalStatus(STATUS_PENDING)
                 .build();
         try {
             coupon = couponRepository.saveAndFlush(coupon);
@@ -80,6 +94,7 @@ public class WholesaleCouponService {
         WholesaleCoupon coupon = couponRepository.findByStoreIdAndUuid(store.getId(), couponId)
                 .orElseThrow(() -> ApiException.notFound("Coupon not found"));
 
+        boolean coreOfferChanged = false;
         if (StringUtils.hasText(request.code())) {
             String code = normalizeCode(request.code());
             Long couponPk = coupon.getId();
@@ -88,13 +103,24 @@ public class WholesaleCouponService {
                     .ifPresent(existing -> {
                         throw ApiException.conflict("A coupon with this code already exists");
                     });
+            if (!code.equalsIgnoreCase(coupon.getCode())) {
+                coreOfferChanged = true;
+            }
             coupon.setCode(code);
         }
         if (StringUtils.hasText(request.discountType())) {
-            coupon.setDiscountType(normalizeType(request.discountType()));
+            String nextType = normalizeType(request.discountType());
+            if (!nextType.equalsIgnoreCase(coupon.getDiscountType())) {
+                coreOfferChanged = true;
+            }
+            coupon.setDiscountType(nextType);
         }
         if (request.discountValue() != null) {
-            coupon.setDiscountValue(money(request.discountValue()));
+            BigDecimal nextVal = money(request.discountValue());
+            if (coupon.getDiscountValue() == null || nextVal.compareTo(coupon.getDiscountValue()) != 0) {
+                coreOfferChanged = true;
+            }
+            coupon.setDiscountValue(nextVal);
         }
         if (request.minOrder() != null) {
             coupon.setMinOrder(money(request.minOrder()));
@@ -114,6 +140,12 @@ public class WholesaleCouponService {
         if (request.active() != null) {
             coupon.setActive(request.active());
         }
+        if (coreOfferChanged) {
+            coupon.setApprovalStatus(STATUS_PENDING);
+            coupon.setRejectionReason(null);
+            coupon.setReviewedAt(null);
+            coupon.setReviewedByUserId(null);
+        }
         validateDiscount(coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMaxDiscount());
         validateWindow(coupon.getStartsAt(), coupon.getEndsAt());
         try {
@@ -129,42 +161,151 @@ public class WholesaleCouponService {
         WholesaleStore store = requireOwnStore(supplierUserId);
         WholesaleCoupon coupon = couponRepository.findByStoreIdAndUuid(store.getId(), couponId)
                 .orElseThrow(() -> ApiException.notFound("Coupon not found"));
-        coupon.setActive(false);
-        couponRepository.save(coupon);
+        deleteOrDeactivate(coupon);
     }
 
-    // --- apply / redeem -------------------------------------------------------------------
+    // --- admin approval workflow ----------------------------------------------------------
 
-    /**
-     * Validates a coupon against the cart subtotal and returns the discount amount.
-     * When {@code lock} is true, takes a row lock (for place-order redemption).
-     */
+    @Transactional(readOnly = true)
+    public List<AdminStoreCouponResponse> listForAdmin(String status) {
+        List<WholesaleCoupon> coupons = StringUtils.hasText(status)
+                ? couponRepository.findByApprovalStatusOrderByCreatedAtDesc(status.trim().toUpperCase(Locale.ROOT))
+                : couponRepository.findAllByOrderByCreatedAtDesc();
+        Map<Long, WholesaleStore> stores = loadStores(coupons);
+        return coupons.stream().map(c -> toAdminResponse(c, stores.get(c.getStoreId()))).toList();
+    }
+
     @Transactional
-    public AppliedCoupon apply(Long storeId, String rawCode, BigDecimal subtotal, boolean lock) {
+    public AdminStoreCouponResponse approve(UUID couponId, Long adminUserId) {
+        WholesaleCoupon coupon = couponRepository.findByUuid(couponId)
+                .orElseThrow(() -> ApiException.notFound("Coupon not found"));
+        coupon.setApprovalStatus(STATUS_APPROVED);
+        coupon.setActive(true);
+        coupon.setRejectionReason(null);
+        coupon.setReviewedByUserId(adminUserId);
+        coupon.setReviewedAt(Instant.now());
+        coupon = couponRepository.saveAndFlush(coupon);
+        WholesaleStore store = storeRepository.findById(coupon.getStoreId()).orElse(null);
+        return toAdminResponse(coupon, store);
+    }
+
+    @Transactional
+    public AdminStoreCouponResponse reject(UUID couponId, Long adminUserId, String reason) {
+        WholesaleCoupon coupon = couponRepository.findByUuid(couponId)
+                .orElseThrow(() -> ApiException.notFound("Coupon not found"));
+        coupon.setApprovalStatus(STATUS_REJECTED);
+        coupon.setActive(false);
+        coupon.setRejectionReason(StringUtils.hasText(reason) ? reason.trim() : "Rejected by admin");
+        coupon.setReviewedByUserId(adminUserId);
+        coupon.setReviewedAt(Instant.now());
+        coupon = couponRepository.saveAndFlush(coupon);
+        WholesaleStore store = storeRepository.findById(coupon.getStoreId()).orElse(null);
+        return toAdminResponse(coupon, store);
+    }
+
+    @Transactional
+    public void adminDelete(UUID couponId) {
+        WholesaleCoupon coupon = couponRepository.findByUuid(couponId)
+                .orElseThrow(() -> ApiException.notFound("Coupon not found"));
+        deleteOrDeactivate(coupon);
+    }
+
+    // --- public & store active discounts --------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public List<PublicStoreDiscountResponse> listPublicRunningDiscounts(Long storeIdOrNull) {
+        List<WholesaleCoupon> approved = storeIdOrNull != null
+                ? couponRepository.findByStoreIdAndApprovalStatusAndActiveTrueOrderByCreatedAtDesc(
+                        storeIdOrNull, STATUS_APPROVED)
+                : couponRepository.findByApprovalStatusAndActiveTrueOrderByCreatedAtDesc(STATUS_APPROVED);
+        Instant now = Instant.now();
+        List<WholesaleCoupon> live = approved.stream()
+                .filter(c -> isCurrentlyLive(c, now))
+                .toList();
+        Map<Long, WholesaleStore> stores = loadStores(live);
+        return live.stream()
+                .filter(c -> stores.containsKey(c.getStoreId()))
+                .map(c -> {
+                    WholesaleStore store = stores.get(c.getStoreId());
+                    return new PublicStoreDiscountResponse(
+                            c.getUuid(),
+                            store.getUuid(),
+                            store.getStoreName(),
+                            store.getSlug(),
+                            c.getCode(),
+                            c.getDiscountType(),
+                            c.getDiscountValue(),
+                            c.getMinOrder(),
+                            c.getMaxDiscount(),
+                            c.isOneTimePerBuyer(),
+                            c.getEndsAt()
+                    );
+                })
+                .toList();
+    }
+
+    // --- apply / redeem (supports Approved Supplier Store Coupons + Platform 1-time Referral Coupons) ---
+
+    @Transactional
+    public AppliedCoupon apply(Long storeId, Long buyerUserId, String rawCode, BigDecimal subtotal, boolean lock) {
         if (!StringUtils.hasText(rawCode)) {
             return AppliedCoupon.none();
+        }
+        if (!platformCouponClient.fetchConfig().checkoutCouponsEnabled()) {
+            throw ApiException.badRequest("Coupons are currently disabled");
         }
         String code = normalizeCode(rawCode);
         WholesaleCoupon coupon = (lock
                 ? couponRepository.lockByStoreIdAndCode(storeId, code)
                 : couponRepository.findByStoreIdAndCodeIgnoreCase(storeId, code))
-                .orElseThrow(() -> ApiException.badRequest("Invalid coupon code"));
-        assertUsable(coupon, subtotal);
-        BigDecimal discount = calculateDiscount(coupon, subtotal);
+                .orElse(null);
+
+        if (coupon != null) {
+            assertUsable(coupon, buyerUserId, subtotal);
+            BigDecimal discount = calculateDiscount(coupon, subtotal);
+            if (discount.signum() <= 0) {
+                throw ApiException.badRequest("This coupon does not apply to the current order");
+            }
+            return AppliedCoupon.store(coupon, coupon.getCode(), discount);
+        }
+
+        // Fall back to user's 1-time platform referral reward coupon
+        RewardCouponDiscount reward = platformCouponClient.previewRewardCoupon(buyerUserId, code, subtotal, null);
+        BigDecimal discount = money(reward.discountAmount());
         if (discount.signum() <= 0) {
             throw ApiException.badRequest("This coupon does not apply to the current order");
         }
-        return new AppliedCoupon(coupon, coupon.getCode(), discount);
+        return AppliedCoupon.platformReward(reward.code(), discount);
     }
 
     @Transactional
-    public void redeem(WholesaleCoupon coupon, Long orderId, BigDecimal discountAmount) {
+    public void redeem(AppliedCoupon applied, Long buyerUserId, Long orderId, String orderNumber, BigDecimal subtotal) {
+        if (applied == null || !applied.present()) {
+            return;
+        }
+        if (applied.platformReward()) {
+            RewardCouponDiscount redeemed = platformCouponClient.redeemRewardCoupon(
+                    buyerUserId, applied.code(), subtotal, orderNumber);
+            redemptionRepository.saveAndFlush(WholesaleCouponRedemption.builder()
+                    .orderId(orderId)
+                    .couponId(null)
+                    .buyerUserId(buyerUserId)
+                    .couponSource("PLATFORM_REFERRAL")
+                    .couponCode(redeemed.code())
+                    .discountAmount(money(redeemed.discountAmount()))
+                    .build());
+            return;
+        }
+        WholesaleCoupon coupon = applied.coupon();
         coupon.setUsedCount(coupon.getUsedCount() + 1);
         couponRepository.saveAndFlush(coupon);
         redemptionRepository.saveAndFlush(WholesaleCouponRedemption.builder()
                 .orderId(orderId)
                 .couponId(coupon.getId())
-                .discountAmount(money(discountAmount))
+                .buyerUserId(buyerUserId)
+                .couponSource("SUPPLIER_STORE")
+                .couponCode(coupon.getCode())
+                .discountAmount(money(applied.discountAmount()))
                 .build());
     }
 
@@ -183,7 +324,10 @@ public class WholesaleCouponService {
         return discount.min(base).max(BigDecimal.ZERO.setScale(2, MONEY));
     }
 
-    private void assertUsable(WholesaleCoupon coupon, BigDecimal subtotal) {
+    private void assertUsable(WholesaleCoupon coupon, Long buyerUserId, BigDecimal subtotal) {
+        if (!STATUS_APPROVED.equalsIgnoreCase(coupon.getApprovalStatus())) {
+            throw ApiException.badRequest("This coupon is pending admin approval and cannot be used yet");
+        }
         if (!coupon.isActive()) {
             throw ApiException.badRequest("This coupon is no longer active");
         }
@@ -197,10 +341,42 @@ public class WholesaleCouponService {
         if (coupon.getUsageLimit() != null && coupon.getUsedCount() >= coupon.getUsageLimit()) {
             throw ApiException.badRequest("This coupon has reached its usage limit");
         }
+        if (coupon.isOneTimePerBuyer() && buyerUserId != null
+                && redemptionRepository.existsByCouponIdAndBuyerUserId(coupon.getId(), buyerUserId)) {
+            throw ApiException.badRequest("You have already used this coupon once");
+        }
         BigDecimal minOrder = coupon.getMinOrder() == null ? BigDecimal.ZERO : coupon.getMinOrder();
         if (money(subtotal).compareTo(money(minOrder)) < 0) {
             throw ApiException.badRequest("Order must be at least ₹" + money(minOrder) + " to use this coupon");
         }
+    }
+
+    private boolean isCurrentlyLive(WholesaleCoupon c, Instant now) {
+        if (!c.isActive() || !STATUS_APPROVED.equalsIgnoreCase(c.getApprovalStatus())) {
+            return false;
+        }
+        if (c.getStartsAt() != null && now.isBefore(c.getStartsAt())) {
+            return false;
+        }
+        if (c.getEndsAt() != null && now.isAfter(c.getEndsAt())) {
+            return false;
+        }
+        return c.getUsageLimit() == null || c.getUsedCount() < c.getUsageLimit();
+    }
+
+    private void deleteOrDeactivate(WholesaleCoupon coupon) {
+        if (coupon.getUsedCount() == 0 && !redemptionRepository.existsByCouponId(coupon.getId())) {
+            couponRepository.delete(coupon);
+        } else {
+            coupon.setActive(false);
+            couponRepository.save(coupon);
+        }
+    }
+
+    private Map<Long, WholesaleStore> loadStores(List<WholesaleCoupon> coupons) {
+        List<Long> storeIds = coupons.stream().map(WholesaleCoupon::getStoreId).distinct().toList();
+        return storeRepository.findAllById(storeIds).stream()
+                .collect(Collectors.toMap(WholesaleStore::getId, Function.identity()));
     }
 
     private WholesaleStore requireOwnStore(Long userId) {
@@ -222,8 +398,35 @@ public class WholesaleCouponService {
                 coupon.getUsageLimit(),
                 coupon.getUsedCount(),
                 coupon.isActive(),
+                coupon.isOneTimePerBuyer(),
+                coupon.getApprovalStatus(),
+                coupon.getRejectionReason(),
+                coupon.getReviewedAt(),
                 coupon.getCreatedAt(),
                 coupon.getUpdatedAt());
+    }
+
+    private AdminStoreCouponResponse toAdminResponse(WholesaleCoupon coupon, WholesaleStore store) {
+        return new AdminStoreCouponResponse(
+                coupon.getUuid(),
+                store == null ? null : store.getUuid(),
+                store == null ? "Unknown Store" : store.getStoreName(),
+                store == null ? null : store.getSlug(),
+                coupon.getCode(),
+                coupon.getDiscountType(),
+                coupon.getDiscountValue(),
+                coupon.getMinOrder(),
+                coupon.getMaxDiscount(),
+                coupon.getUsageLimit(),
+                coupon.getUsedCount(),
+                coupon.isActive(),
+                coupon.isOneTimePerBuyer(),
+                coupon.getApprovalStatus(),
+                coupon.getRejectionReason(),
+                coupon.getReviewedAt(),
+                coupon.getStartsAt(),
+                coupon.getEndsAt(),
+                coupon.getCreatedAt());
     }
 
     private static String normalizeCode(String code) {
@@ -266,13 +469,26 @@ public class WholesaleCouponService {
         return value.setScale(2, MONEY);
     }
 
-    public record AppliedCoupon(WholesaleCoupon coupon, String code, BigDecimal discountAmount) {
+    public record AppliedCoupon(
+            WholesaleCoupon coupon,
+            String code,
+            BigDecimal discountAmount,
+            boolean platformReward
+    ) {
         public static AppliedCoupon none() {
-            return new AppliedCoupon(null, null, BigDecimal.ZERO.setScale(2, MONEY));
+            return new AppliedCoupon(null, null, BigDecimal.ZERO.setScale(2, MONEY), false);
+        }
+
+        public static AppliedCoupon store(WholesaleCoupon coupon, String code, BigDecimal discountAmount) {
+            return new AppliedCoupon(coupon, code, discountAmount, false);
+        }
+
+        public static AppliedCoupon platformReward(String code, BigDecimal discountAmount) {
+            return new AppliedCoupon(null, code, discountAmount, true);
         }
 
         public boolean present() {
-            return coupon != null;
+            return coupon != null || platformReward;
         }
     }
 }

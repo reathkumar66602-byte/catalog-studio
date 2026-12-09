@@ -3,8 +3,10 @@ package com.catalogstudio.auth.service;
 import com.catalogstudio.access.service.FeatureAccessService;
 import com.catalogstudio.audit.service.AuditService;
 import com.catalogstudio.auth.dto.AuthFlowResponse;
+import com.catalogstudio.auth.dto.AuthProvidersResponse;
 import com.catalogstudio.auth.dto.AuthResponse;
 import com.catalogstudio.auth.dto.ForgotPasswordRequest;
+import com.catalogstudio.auth.dto.GoogleLoginRequest;
 import com.catalogstudio.auth.dto.LoginRequest;
 import com.catalogstudio.auth.dto.OtpResendRequest;
 import com.catalogstudio.auth.dto.OtpVerifyRequest;
@@ -21,10 +23,7 @@ import com.catalogstudio.business.repository.BusinessRepository;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.common.util.TokenHasher;
 import com.catalogstudio.config.CatalogStudioProperties;
-import com.catalogstudio.referral.entity.Referral;
-import com.catalogstudio.referral.entity.ReferralCode;
-import com.catalogstudio.referral.repository.ReferralCodeRepository;
-import com.catalogstudio.referral.repository.ReferralRepository;
+import com.catalogstudio.referral.service.ReferralService;
 import com.catalogstudio.security.AuthUser;
 import com.catalogstudio.security.JwtService;
 import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
@@ -58,8 +57,7 @@ public class AuthService {
     private final UserSessionRepository sessionRepository;
     private final EmailVerificationTokenRepository emailTokenRepository;
     private final PasswordResetTokenRepository passwordTokenRepository;
-    private final ReferralCodeRepository referralCodeRepository;
-    private final ReferralRepository referralRepository;
+    private final ReferralService referralService;
     private final SubscriptionAccessService subscriptionAccessService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
@@ -70,8 +68,19 @@ public class AuthService {
     private final FeatureAccessService featureAccessService;
     private final SessionCacheService sessionCacheService;
     private final PlatformTransactionManager transactionManager;
+    private final GoogleTokenVerifier googleTokenVerifier;
+
+    public AuthProvidersResponse providers() {
+        boolean googleEnabled = properties.google().oauthEnabled();
+        return new AuthProvidersResponse(
+                googleEnabled,
+                googleEnabled ? properties.google().oauthClientId().trim() : "");
+    }
 
     public AuthFlowResponse register(RegisterRequest request, String ip, String userAgent) {
+        if (!request.termsAccepted()) {
+            throw ApiException.badRequest("You must accept the Terms of Service and Privacy Policy");
+        }
         if (!request.password().equals(request.confirmPassword())) {
             throw ApiException.badRequest("Password and confirm password do not match");
         }
@@ -87,29 +96,46 @@ public class AuthService {
         }
         RegisterHold hold = new RegisterHold();
         tx.executeWithoutResult(status -> {
-            String username = request.username().trim();
             String email = request.email().trim().toLowerCase();
+            String username = StringUtils.hasText(request.username()) ? request.username().trim() : null;
             User existing = userRepository.findByEmailIgnoreCase(email).orElse(null);
             if (existing != null && existing.getStatus() != User.UserStatus.PENDING) {
+                if (existing.getStatus() == User.UserStatus.DISABLED) {
+                    throw ApiException.conflict(
+                            "This account was deactivated. You cannot create a new account with this email until it is permanently deleted (about 15 days after deactivation).");
+                }
                 throw ApiException.conflict("An account with this email already exists");
             }
-            boolean usernameTaken = userRepository.findByUsernameIgnoreCase(username)
-                    .filter(found -> existing == null || !found.getId().equals(existing.getId()))
-                    .isPresent();
-            if (usernameTaken) {
-                throw ApiException.conflict("This username is already taken");
+            if (username != null) {
+                boolean usernameTaken = userRepository.findByUsernameIgnoreCase(username)
+                        .filter(found -> existing == null || !found.getId().equals(existing.getId()))
+                        .isPresent();
+                if (usernameTaken) {
+                    throw ApiException.conflict("This username is already taken");
+                }
             }
-            String displayName = StringUtils.hasText(request.fullName()) ? request.fullName().trim() : username;
-            String businessName = StringUtils.hasText(request.businessName()) ? request.businessName().trim() : username;
+            String fallbackName = defaultDisplayNameFromEmail(email);
+            String displayName = StringUtils.hasText(request.fullName())
+                    ? request.fullName().trim()
+                    : (username != null ? username : fallbackName);
+            String businessName = StringUtils.hasText(request.businessName())
+                    ? request.businessName().trim()
+                    : displayName;
             String mobile = StringUtils.hasText(request.mobile()) ? request.mobile().trim() : null;
 
             User user;
+            Instant termsAt = Instant.now();
+            String termsVersion = "2026-12-08";
             if (existing != null) {
                 user = existing;
-                user.setUsername(username);
+                if (username != null) {
+                    user.setUsername(username);
+                }
                 user.setName(displayName);
                 user.setMobile(mobile);
                 user.setPasswordHash(passwordEncoder.encode(request.password()));
+                user.setTermsAcceptedAt(termsAt);
+                user.setTermsVersion(termsVersion);
             } else {
                 user = userRepository.save(User.builder()
                         .name(displayName)
@@ -117,9 +143,12 @@ public class AuthService {
                         .email(email)
                         .mobile(mobile)
                         .passwordHash(passwordEncoder.encode(request.password()))
+                        .authProvider("LOCAL")
                         .role(User.Role.SELLER)
                         .status(properties.otp().enabled() ? User.UserStatus.PENDING : User.UserStatus.ACTIVE)
                         .emailVerified(false)
+                        .termsAcceptedAt(termsAt)
+                        .termsVersion(termsVersion)
                         .build());
                 businessRepository.save(Business.builder()
                         .user(user)
@@ -135,12 +164,17 @@ public class AuthService {
                     .expiresAt(Instant.now().plus(24, ChronoUnit.HOURS))
                     .build());
             log.info("Email verification token created for {}", user.getEmail());
-            auditService.log(user, "USER_REGISTERED", "USER", user.getUuid().toString(), ip, Map.of("email", user.getEmail()));
+            auditService.log(user, "USER_REGISTERED", "USER", user.getUuid().toString(), ip, Map.of(
+                    "email", user.getEmail(),
+                    "termsAccepted", true,
+                    "termsVersion", termsVersion));
             if (properties.otp().enabled()) {
                 hold.issued = otpService.createChallenge(
                         user, OtpChallenge.Purpose.REGISTER, false, "Registration", ip, userAgent);
             } else {
                 user.setStatus(User.UserStatus.ACTIVE);
+                user.setEmailVerified(true);
+                referralService.unlockRewardIfVerified(user);
                 hold.session = issueTokens(user, false, "Registration", ip, userAgent);
             }
         });
@@ -157,11 +191,18 @@ public class AuthService {
     public AuthFlowResponse login(LoginRequest request, String ip, String userAgent) {
         String identifier = request.identifier();
         if (!StringUtils.hasText(identifier)) {
-            throw ApiException.badRequest("Enter your email or username");
+            throw ApiException.badRequest("Enter your email address");
         }
         User user = findByLogin(identifier);
         if (user.getStatus() == User.UserStatus.DISABLED) {
-            throw ApiException.forbidden("This account has been disabled");
+            throw ApiException.forbidden(
+                    "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
+        }
+        if (!StringUtils.hasText(user.getPasswordHash())) {
+            auditService.log(user, "LOGIN_FAILED", "USER", user.getUuid().toString(), ip,
+                    Map.of("reason", "GOOGLE_ONLY_ACCOUNT"));
+            throw ApiException.unauthorized(
+                    "This account uses Google Sign-In. Continue with Google or use Forgot password to set a password.");
         }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             auditService.log(user, "LOGIN_FAILED", "USER", user.getUuid().toString(), ip, Map.of());
@@ -176,14 +217,87 @@ public class AuthService {
     }
 
     @Transactional
+    public AuthFlowResponse loginWithGoogle(GoogleLoginRequest request, String ip, String userAgent) {
+        if (!properties.google().oauthEnabled()) {
+            throw ApiException.badRequest("Google Sign-In is not configured on the server");
+        }
+        GoogleTokenVerifier.VerifiedGoogleUser googleUser =
+                googleTokenVerifier.verify(request.idToken(), properties.google().oauthClientId());
+        String email = googleUser.email().trim().toLowerCase();
+
+        User user = userRepository.findByGoogleSub(googleUser.sub())
+                .or(() -> userRepository.findByEmailIgnoreCase(email))
+                .orElse(null);
+
+        if (user != null) {
+            if (user.getStatus() == User.UserStatus.DISABLED) {
+                throw ApiException.forbidden(
+                        "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
+            }
+            if (!StringUtils.hasText(user.getGoogleSub())) {
+                user.setGoogleSub(googleUser.sub());
+            }
+            user.setEmailVerified(true);
+            if (user.getStatus() == User.UserStatus.PENDING) {
+                user.setStatus(User.UserStatus.ACTIVE);
+            }
+            auditService.log(user, "GOOGLE_LOGIN_SUCCESS", "USER", user.getUuid().toString(), ip,
+                    Map.of("rememberDevice", request.rememberDevice()));
+        } else {
+            String displayName = StringUtils.hasText(googleUser.name())
+                    ? googleUser.name().trim()
+                    : defaultDisplayNameFromEmail(email);
+            if (displayName.length() > 120) {
+                displayName = displayName.substring(0, 120);
+            }
+            Instant termsAt = Instant.now();
+            String termsVersion = "2026-12-08";
+            user = userRepository.save(User.builder()
+                    .name(displayName)
+                    .username(null)
+                    .email(email)
+                    .passwordHash(null)
+                    .googleSub(googleUser.sub())
+                    .authProvider("GOOGLE")
+                    .role(User.Role.SELLER)
+                    .status(User.UserStatus.ACTIVE)
+                    .emailVerified(true)
+                    .termsAcceptedAt(termsAt)
+                    .termsVersion(termsVersion)
+                    .build());
+            businessRepository.save(Business.builder()
+                    .user(user)
+                    .businessName(displayName)
+                    .build());
+            assignPlan(user, request.referralCode());
+            auditService.log(user, "USER_REGISTERED_GOOGLE", "USER", user.getUuid().toString(), ip, Map.of(
+                    "email", user.getEmail(),
+                    "authProvider", "GOOGLE",
+                    "termsAccepted", true,
+                    "termsVersion", termsVersion));
+        }
+
+        return AuthFlowResponse.session(issueTokens(user, request.rememberDevice(), request.deviceName(), ip, userAgent));
+    }
+
+    private static String defaultDisplayNameFromEmail(String email) {
+        int at = email.indexOf('@');
+        String local = at > 0 ? email.substring(0, at) : email;
+        local = local.replaceAll("[._-]+", " ").trim();
+        return local.isEmpty() ? "Seller" : local;
+    }
+
+    @Transactional
     public AuthFlowResponse verifyOtp(OtpVerifyRequest request, String ip, String userAgent) {
         OtpChallenge challenge = otpService.consume(request.challengeId(), request.otp());
         User user = challenge.getUser();
         if (user.getStatus() == User.UserStatus.DISABLED) {
-            throw ApiException.forbidden("This account has been disabled");
+            throw ApiException.forbidden(
+                    "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
         }
         user.setStatus(User.UserStatus.ACTIVE);
         user.setEmailVerified(true);
+        referralService.unlockRewardIfVerified(user);
         auditService.log(user, "OTP_VERIFIED", "USER", user.getUuid().toString(), ip,
                 Map.of("purpose", challenge.getPurpose().name()));
         String device = StringUtils.hasText(challenge.getDeviceName()) ? challenge.getDeviceName() : userAgent;
@@ -323,30 +437,13 @@ public class AuthService {
     }
 
     private void assignPlan(User user, String referralCode) {
-        Integer referralTrialDays = null;
-        if (StringUtils.hasText(referralCode)) {
-            ReferralCode code = referralCodeRepository.findByCodeIgnoreCase(referralCode.trim())
-                    .filter(ReferralCode::isActive)
-                    .orElseThrow(() -> ApiException.badRequest("Referral code is invalid or expired"));
-            if (code.getTrialDays() > 0) {
-                referralTrialDays = code.getTrialDays();
-            }
-            referralRepository.save(Referral.builder()
-                    .referrer(code.getUser())
-                    .referred(user)
-                    .referralCode(code.getCode())
-                    .build());
-        }
+        Integer referralTrialDays = referralService.recordSignupReferral(
+                user, referralCode, user.isEmailVerified());
         subscriptionAccessService.assignSignupPlan(user, referralTrialDays);
     }
 
     private User findByLogin(String identifier) {
-        if (identifier.contains("@")) {
-            return userRepository.findByEmailIgnoreCase(identifier)
-                    .orElseThrow(() -> ApiException.unauthorized("Invalid email or password"));
-        }
-        return userRepository.findByUsernameIgnoreCase(identifier)
-                .or(() -> userRepository.findByEmailIgnoreCase(identifier))
+        return userRepository.findByEmailIgnoreCase(identifier.trim())
                 .orElseThrow(() -> ApiException.unauthorized("Invalid email or password"));
     }
 

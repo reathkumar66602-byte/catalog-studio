@@ -190,16 +190,10 @@ export function SettingsPage() {
             required
           />
         </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-medium text-slate-700">
-            {t("register.username")}
-            <input value={data.username || ""} readOnly className="mt-1 w-full rounded-xl border bg-slate-50 px-3 py-2 text-slate-500" />
-          </label>
-          <label className="block text-sm font-medium text-slate-700">
-            {t("enq.email")}
-            <input value={data.email || ""} readOnly className="mt-1 w-full rounded-xl border bg-slate-50 px-3 py-2 text-slate-500" />
-          </label>
-        </div>
+        <label className="block text-sm font-medium text-slate-700">
+          {t("enq.email")}
+          <input value={data.email || ""} readOnly className="mt-1 w-full rounded-xl border bg-slate-50 px-3 py-2 text-slate-500" />
+        </label>
         <label className="block text-sm font-medium text-slate-700">
           {t("settings.mobile")}
           <input

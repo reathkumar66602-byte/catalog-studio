@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { calculateMeeshoProfit, inrExact, MEESHO_CATEGORIES } from "./meeshoMath";
-import { promoLabel } from "../site/format";
-import { useSite } from "../site/useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
 
 export function MeeshoCalculatorPage() {
@@ -68,9 +66,7 @@ export function MeeshoCalculatorPage() {
 
   const profitPositive = result.profit >= 0;
   const publicPage = useLocation().pathname === "/calculator";
-  const site = useSite();
   const { t } = useI18n();
-  const promo = site.promoCodes[0];
 
   return (
     <div
@@ -84,14 +80,6 @@ export function MeeshoCalculatorPage() {
         <div className="max-w-2xl">
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">{t("calc.title")}</h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-600 md:text-base">{t("calc.sub")}</p>
-          {promo && (
-            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-              {t("calc.storePromo")} <span className="font-mono font-semibold">{promo.code}</span>
-              {" — "}
-              {promoLabel(promo.discountType, promo.discountValue, promo.trialDays)}
-              {promo.description ? `. ${promo.description}` : ""}
-            </p>
-          )}
         </div>
 
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

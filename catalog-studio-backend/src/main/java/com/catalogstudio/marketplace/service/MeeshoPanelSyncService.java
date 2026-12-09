@@ -279,6 +279,11 @@ public class MeeshoPanelSyncService {
         if (StringUtils.hasText(item.awb())) {
             order.setAwb(item.awb());
         }
+        var price = com.catalogstudio.marketplace.oms.ChannelOrderPricing.unitPrice(item);
+        if (price != null) {
+            order.setPrice(price);
+            order.setCurrency("INR");
+        }
         order.setOrderedAt(item.orderedAt() == null ? Instant.now() : item.orderedAt());
         order.setLastSyncedAt(Instant.now());
         order.setRawJson(item.raw() == null ? Map.of() : item.raw());

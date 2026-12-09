@@ -12,24 +12,16 @@ import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.email.dto.MailIdentity;
 import com.catalogstudio.email.service.MailIdentityService;
 import com.catalogstudio.email.service.TemplatedEmailService;
-import com.catalogstudio.site.dto.ClientPromoRequest;
 import com.catalogstudio.site.dto.EnquiryRequest;
 import com.catalogstudio.site.dto.SitePublicResponse;
 import com.catalogstudio.site.dto.SiteSettingsRequest;
-import com.catalogstudio.site.entity.ClientPromoCode;
-import com.catalogstudio.site.entity.ClientStore;
 import com.catalogstudio.site.entity.Enquiry;
 import com.catalogstudio.site.entity.SiteSettings;
-import com.catalogstudio.site.repository.ClientPromoCodeRepository;
-import com.catalogstudio.site.repository.ClientStoreRepository;
 import com.catalogstudio.site.repository.EnquiryRepository;
 import com.catalogstudio.site.repository.SiteSettingsRepository;
 import com.catalogstudio.site.service.SiteService;
 import com.catalogstudio.subscription.service.BillingSettingsService;
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +38,6 @@ import org.springframework.data.domain.Pageable;
 class SiteServiceTest {
 
     @Mock SiteSettingsRepository settingsRepository;
-    @Mock ClientStoreRepository clientRepository;
-    @Mock ClientPromoCodeRepository promoRepository;
     @Mock EnquiryRepository enquiryRepository;
     @Mock TemplatedEmailService templatedEmailService;
     @Mock MailIdentityService mailIdentityService;
@@ -55,7 +45,6 @@ class SiteServiceTest {
     @InjectMocks SiteService siteService;
 
     private SiteSettings settings;
-    private ClientStore krishna;
 
     @BeforeEach
     void setUp() {
@@ -65,44 +54,21 @@ class SiteServiceTest {
                 .heroTitle("Elevate Your Online Business With Intelligent Image Editing Tools!")
                 .supportEmail("support@catalogstudio.local")
                 .enquiryEnabled(true)
-                .enquirySuccessMessage("Thanks from Krishna Store")
-                .build();
-        krishna = ClientStore.builder()
-                .id(1L)
-                .uuid(UUID.randomUUID())
-                .storeName("Krishna Store")
-                .slug("krishna-store")
-                .featured(true)
-                .status("ACTIVE")
-                .brandingJson(Map.of("primaryColor", "#0f766e"))
+                .enquirySuccessMessage("Thanks from Catalog Studio")
                 .build();
     }
 
     @Test
-    void publicSiteIncludesKrishnaStoreAndPromo() {
-        ClientPromoCode promo = ClientPromoCode.builder()
-                .code("KRISHNA10")
-                .headline("Krishna Store seller offer")
-                .description("10% off")
-                .discountType("PERCENT")
-                .discountValue(BigDecimal.TEN)
-                .status("ACTIVE")
-                .validUntil(LocalDate.now().plusYears(1))
-                .client(krishna)
-                .build();
+    void publicSiteReturnsBrandingSupportAndEnquiry() {
         when(settingsRepository.findBySiteKey("default")).thenReturn(Optional.of(settings));
-        when(clientRepository.findFirstByFeaturedTrueAndStatusIgnoreCase("ACTIVE")).thenReturn(Optional.of(krishna));
-        when(promoRepository.findByClientAndStatusIgnoreCaseOrderByCreatedAtDesc(krishna, "ACTIVE"))
-                .thenReturn(List.of(promo));
         when(billingSettingsService.resolvedWhatsappNumber()).thenReturn("919560111849");
 
         SitePublicResponse site = siteService.getPublicSite();
 
         assertThat(site.branding().siteName()).isEqualTo("Catalog Studio");
-        assertThat(site.client().storeName()).isEqualTo("Krishna Store");
         assertThat(site.support().email()).isEqualTo("support@catalogstudio.local");
         assertThat(site.support().whatsapp()).isEqualTo("919560111849");
-        assertThat(site.promoCodes()).extracting(SitePublicResponse.PromoPublic::code).containsExactly("KRISHNA10");
+        assertThat(site.enquiry().enabled()).isTrue();
     }
 
     @Test
@@ -119,12 +85,12 @@ class SiteServiceTest {
         when(templatedEmailService.send(anyString(), anyString(), anyString(), any())).thenReturn(true);
 
         var ack = siteService.submitEnquiry(new EnquiryRequest(
-                "Asha", "asha@example.com", "9999999999", "Krishna Store", "Label crop", "Need help cropping Meesho labels"));
+                "Asha", "asha@example.com", "9999999999", "Asha Store", "Label crop", "Need help cropping Meesho labels"));
 
-        assertThat(ack.message()).isEqualTo("Thanks from Krishna Store");
+        assertThat(ack.message()).isEqualTo("Thanks from Catalog Studio");
         ArgumentCaptor<Enquiry> captor = ArgumentCaptor.forClass(Enquiry.class);
         verify(enquiryRepository).save(captor.capture());
-        assertThat(captor.getValue().getStoreName()).isEqualTo("Krishna Store");
+        assertThat(captor.getValue().getStoreName()).isEqualTo("Asha Store");
         verify(templatedEmailService).send(eq("enquiry-received"), eq("support@catalogstudio.local"), eq("asha@example.com"), any());
         verify(templatedEmailService).send(eq("enquiry-ack"), eq("asha@example.com"), eq("support@catalogstudio.local"), any());
     }
@@ -152,14 +118,14 @@ class SiteServiceTest {
                 "#22d3ee",
                 "#020617",
                 "Footer",
-                "help@krishnastore.local",
+                "help@catalogstudio.local",
                 "support@catalogstudio.in",
                 "Catalog Studio",
                 "9000000000",
                 true,
                 "Ask us",
                 "Got it"));
-        assertThat(updated.supportEmail()).isEqualTo("help@krishnastore.local");
+        assertThat(updated.supportEmail()).isEqualTo("help@catalogstudio.local");
         assertThat(updated.mailFromEmail()).isEqualTo("support@catalogstudio.in");
         assertThat(updated.mailFromName()).isEqualTo("Catalog Studio");
         assertThat(updated.primaryColor()).isEqualTo("#111111");
@@ -167,33 +133,12 @@ class SiteServiceTest {
     }
 
     @Test
-    void promoCodeMustBeUnique() {
-        when(clientRepository.findByUuid(krishna.getUuid())).thenReturn(Optional.of(krishna));
-        when(promoRepository.existsByCodeIgnoreCaseAndIdNot("KRISHNA10", -1L)).thenReturn(true);
-        assertThatThrownBy(() -> siteService.upsertPromo(null, new ClientPromoRequest(
-                        krishna.getUuid(),
-                        "krishna10",
-                        "Offer",
-                        "10% off",
-                        "PERCENT",
-                        BigDecimal.TEN,
-                        0,
-                        null,
-                        null,
-                        "ACTIVE")))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already exists");
-    }
-
-    @Test
-    void adminBundleLoadsSettingsClientsPromosAndEnquiries() {
+    void adminBundleLoadsSettingsAndEnquiries() {
         when(settingsRepository.findBySiteKey("default")).thenReturn(Optional.of(settings));
-        when(clientRepository.findAll()).thenReturn(List.of(krishna));
-        when(promoRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
         when(enquiryRepository.findAllByOrderByCreatedAtDesc(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
         var bundle = siteService.adminBundle();
         assertThat(bundle.settings().siteName()).isEqualTo("Catalog Studio");
-        assertThat(bundle.clients()).hasSize(1);
+        assertThat(bundle.enquiries()).isEmpty();
     }
 }

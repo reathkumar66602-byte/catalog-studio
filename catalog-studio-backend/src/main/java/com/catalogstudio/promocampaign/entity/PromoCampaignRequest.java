@@ -100,6 +100,9 @@ public class PromoCampaignRequest {
     @Column(name = "registered_to")
     private Instant registeredTo;
 
+    @Column(name = "mid_join_date")
+    private Instant midJoinDate;
+
     @Column(name = "interest_match_mode", length = 8)
     private String interestMatchMode;
 

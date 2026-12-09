@@ -2,6 +2,7 @@ package com.catalogstudio.promocampaign.repository;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,13 +36,33 @@ public class PromoCampaignAudienceRepository {
 
     public List<Long> findUserIds(Query query, long offset, int limit) {
         Sql sql = build(query);
-        String direction = "OLDEST_FIRST".equalsIgnoreCase(query.registrationSort()) ? "asc" : "desc";
+        String orderBy = orderByClause(query);
         MapSqlParameterSource parameters = sql.parameters()
                 .addValue("limit", limit)
                 .addValue("offset", offset);
         return jdbc.queryForList(
-                sql.statement() + " order by u.created_at " + direction + ", u.id " + direction
-                        + " limit :limit offset :offset",
+                sql.statement() + " " + orderBy + " limit :limit offset :offset",
+                parameters,
+                Long.class);
+    }
+
+    public List<Long> findUserIdsExcluding(
+            Query query,
+            Collection<Long> excludeIds,
+            long offset,
+            int limit
+    ) {
+        Sql sql = build(query);
+        MapSqlParameterSource parameters = sql.parameters()
+                .addValue("limit", limit)
+                .addValue("offset", offset);
+        String statement = sql.statement();
+        if (excludeIds != null && !excludeIds.isEmpty()) {
+            statement += " and u.id not in (:excludeIds)";
+            parameters.addValue("excludeIds", excludeIds);
+        }
+        return jdbc.queryForList(
+                statement + " order by random(), u.id asc limit :limit offset :offset",
                 parameters,
                 Long.class);
     }
@@ -65,6 +86,28 @@ public class PromoCampaignAudienceRepository {
         return result;
     }
 
+    private static String orderByClause(Query query) {
+        String mode = query.registrationSort() == null ? "ASCENDING" : query.registrationSort().trim().toUpperCase();
+        return switch (mode) {
+            case "OLDEST_FIRST", "DESCENDING" -> "order by u.created_at asc, u.id asc";
+            case "ALL" -> "order by random(), u.id asc";
+            case "MID_FROM_DATE" -> {
+                // Prefer users from mid date forward, then older users before mid.
+                if (query.midJoinDate() != null) {
+                    yield """
+                            order by
+                              case when u.created_at >= :midJoinDate then 0 else 1 end asc,
+                              case when u.created_at >= :midJoinDate then u.created_at end asc,
+                              case when u.created_at < :midJoinDate then u.created_at end desc,
+                              u.id asc
+                            """;
+                }
+                yield "order by u.created_at desc, u.id desc";
+            }
+            default -> "order by u.created_at desc, u.id desc"; // ASCENDING / NEWEST_FIRST
+        };
+    }
+
     private Sql build(Query query) {
         StringBuilder statement = new StringBuilder("select u.id from users u where u.status = 'ACTIVE'");
         MapSqlParameterSource parameters = new MapSqlParameterSource();
@@ -83,6 +126,11 @@ public class PromoCampaignAudienceRepository {
         if (query.registeredTo() != null) {
             statement.append(" and u.created_at <= :registeredTo");
             parameters.addValue("registeredTo", query.registeredTo());
+        }
+        if (query.midJoinDate() != null
+                && "MID_FROM_DATE".equalsIgnoreCase(query.registrationSort())) {
+            // Mid date is used for ordering; keep it bound for ORDER BY.
+            parameters.addValue("midJoinDate", query.midJoinDate());
         }
         if (!query.states().isEmpty() || !query.cities().isEmpty() || !query.countries().isEmpty()) {
             statement.append(" and exists (select 1 from businesses b where b.user_id = u.id");
@@ -144,6 +192,7 @@ public class PromoCampaignAudienceRepository {
             Instant registeredFrom,
             Instant registeredTo,
             String registrationSort,
+            Instant midJoinDate,
             List<String> states,
             List<String> cities,
             List<String> countries,
@@ -161,6 +210,23 @@ public class PromoCampaignAudienceRepository {
                     ? List.of()
                     : interestIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
             channels = channels == null ? List.of() : List.copyOf(channels);
+        }
+
+        /** Same filters without join-date window — used for random top-up. */
+        public Query withoutDateWindow() {
+            return new Query(
+                    roles,
+                    null,
+                    null,
+                    "ALL",
+                    null,
+                    states,
+                    cities,
+                    countries,
+                    interestIds,
+                    interestMatchMode,
+                    channels,
+                    excludeUserId);
         }
 
         private static List<String> normalized(List<String> values) {

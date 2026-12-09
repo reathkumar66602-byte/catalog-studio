@@ -48,6 +48,10 @@ import { PromoCampaignHistoryPage } from "./features/promocampaigns/PromoCampaig
 import { PromoCampaignPaymentsPage } from "./features/promocampaigns/PromoCampaignPaymentsPage";
 import { PromoCampaignAnalyticsPage } from "./features/promocampaigns/PromoCampaignAnalyticsPage";
 import { InventoryPage } from "./features/inventory/InventoryPage";
+import { SalesAnalyticsPage } from "./features/analytics/SalesAnalyticsPage";
+import { TermsOfServicePage, RefundPolicyPage, GrievanceOfficerPage } from "./features/site/LegalPages";
+import { AuditLogsAdminPage } from "./features/admin/AuditLogsAdminPage";
+import { SystemHealthAdminPage } from "./features/admin/SystemHealthAdminPage";
 import { LiveStockPage } from "./features/wholesale/LiveStockPage";
 import { WholesaleProductDetailPage } from "./features/wholesale/WholesaleProductDetailPage";
 import { BuyerOrdersPage } from "./features/wholesale/BuyerOrdersPage";
@@ -62,7 +66,9 @@ import { MarketingLayout } from "./features/site/MarketingLayout";
 import { LandingPage } from "./features/site/LandingPage";
 import { ContactPage, ExtensionMarketingPage, PrivacyPolicyPage } from "./features/site/ExtensionMarketingPage";
 import { SiteAdminPage } from "./features/admin/SiteAdminPage";
+import { CouponsAdminPage } from "./features/admin/CouponsAdminPage";
 import { BillingAdminPage } from "./features/admin/BillingAdminPage";
+import { ReferralsPage } from "./features/referrals/ReferralsPage";
 import { AdminPaymentsPage } from "./features/admin/AdminPaymentsPage";
 import { CloudCostAdminPage } from "./features/admin/CloudCostAdminPage";
 import { UsersAdminPage } from "./features/admin/UsersAdminPage";
@@ -100,6 +106,9 @@ export default function App() {
                 <Route path="/calculator" element={<GuestToolRedirect to="/tools/meesho-calculator" />} />
                 <Route path="/chrome-extension" element={<ExtensionMarketingPage />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                <Route path="/terms" element={<TermsOfServicePage />} />
+                <Route path="/refund-policy" element={<RefundPolicyPage />} />
+                <Route path="/grievance" element={<GrievanceOfficerPage />} />
                 <Route path="/contact" element={<ContactPage />} />
               </Route>
               <Route path="/login" element={<LoginPage />} />
@@ -151,6 +160,9 @@ export default function App() {
                   <Route element={<FeatureRoute feature="inventory" />}>
                     <Route path="/inventory" element={<InventoryPage />} />
                   </Route>
+                  <Route element={<FeatureRoute feature="sales_analytics" />}>
+                    <Route path="/analytics/sales" element={<SalesAnalyticsPage />} />
+                  </Route>
                   <Route element={<FeatureRoute feature="live_stock" />}>
                     <Route path="/live-stock" element={<LiveStockPage />} />
                     <Route path="/live-stock/orders" element={<BuyerOrdersPage />} />
@@ -170,6 +182,7 @@ export default function App() {
                     <Route path="/subscription/pay" element={<SubscriptionPaymentPage />} />
                     <Route path="/subscription/payment-result" element={<SubscriptionPaymentResultPage />} />
                   </Route>
+                  <Route path="/referrals" element={<ReferralsPage />} />
                   <Route element={<FeatureRoute feature="transactions" />}>
                     <Route path="/transactions" element={<TransactionHistoryPage />} />
                   </Route>
@@ -189,8 +202,11 @@ export default function App() {
                     <Route path="/admin/users" element={<UsersAdminPage />} />
                     <Route path="/admin/access" element={<AccessAdminPage />} />
                     <Route path="/admin/site" element={<SiteAdminPage />} />
+                    <Route path="/admin/coupons" element={<CouponsAdminPage />} />
                     <Route path="/admin/billing" element={<BillingAdminPage />} />
                     <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+                    <Route path="/admin/audit-logs" element={<AuditLogsAdminPage />} />
+                    <Route path="/admin/system-health" element={<SystemHealthAdminPage />} />
                     <Route path="/admin/tips" element={<TipsAdminPage />} />
                     <Route path="/admin/promo-campaigns" element={<PromoCampaignsAdminPage />} />
                     <Route path="/admin/support-tickets" element={<SupportTicketsAdminPage />} />

@@ -22,6 +22,17 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private final ServiceErrorReporter errorReporter;
+    private final String serviceName;
+
+    public GlobalExceptionHandler(
+            @org.springframework.beans.factory.annotation.Autowired(required = false) ServiceErrorReporter errorReporter,
+            @org.springframework.beans.factory.annotation.Value("${spring.application.name:unknown-service}") String serviceName
+    ) {
+        this.errorReporter = errorReporter;
+        this.serviceName = serviceName;
+    }
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiResponse<Void>> handleApi(ApiException ex) {
         return ResponseEntity.status(ex.getStatus())
@@ -83,7 +94,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnknown(Exception ex, HttpServletRequest request) {
         String traceId = UUID.randomUUID().toString();
-        log.error("Unhandled error traceId={} path={}", traceId, request.getRequestURI(), ex);
+        String path = request == null ? "" : request.getRequestURI();
+        String method = request == null ? "" : request.getMethod();
+        log.error("Unhandled error traceId={} path={}", traceId, path, ex);
+        if (errorReporter != null) {
+            try {
+                errorReporter.reportUnhandledException(serviceName, traceId, method, path, ex);
+            } catch (Exception reportEx) {
+                log.debug("Error reporter failed for traceId={}: {}", traceId, reportEx.getMessage());
+            }
+        }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("Something went wrong", traceId));
     }

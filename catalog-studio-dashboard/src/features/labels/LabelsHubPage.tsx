@@ -41,7 +41,6 @@ export function LabelsHubPage() {
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">{t("labels.hubTitle")}</h1>
         <p className="mt-2 max-w-2xl text-sm text-teal-50/90 md:text-base">
           {t("labels.hubSub")}
-          {site.client ? ` — ${site.client.storeName}` : ""}
         </p>
       </section>
 

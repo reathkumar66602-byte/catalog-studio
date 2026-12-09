@@ -24,6 +24,11 @@ public record PageResponse<T>(
                 page.getTotalElements(), page.getTotalPages(), page.hasNext());
     }
 
+    /** Slice-style page without a COUNT query (total unknown). */
+    public static <T> PageResponse<T> slice(List<T> items, int page, int size, boolean hasNext) {
+        return new PageResponse<>(items, page, size, -1L, -1, hasNext);
+    }
+
     public static <S, T> PageResponse<T> map(Page<S> page, Function<S, T> mapper) {
         return of(page, page.getContent().stream().map(mapper).toList());
     }

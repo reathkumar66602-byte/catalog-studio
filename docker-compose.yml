@@ -46,6 +46,7 @@ services:
       retries: 10
 
   platform-api:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: catalog-studio-backend/Dockerfile
@@ -100,6 +101,7 @@ services:
         condition: service_healthy
 
   supplier-service:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: services/supplier-service/Dockerfile
@@ -140,6 +142,7 @@ services:
         condition: service_started
 
   support-service:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: services/support-service/Dockerfile
@@ -183,6 +186,7 @@ services:
         condition: service_started
 
   api-gateway:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: gateway/api-gateway/Dockerfile
@@ -199,6 +203,7 @@ services:
       - support-service
 
   dashboard:
+    restart: unless-stopped
     build:
       context: ./catalog-studio-dashboard
     ports:

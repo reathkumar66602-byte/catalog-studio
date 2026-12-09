@@ -46,6 +46,16 @@ public class Referral {
     @Column(name = "referral_code", nullable = false, length = 40)
     private String referralCode;
 
+    @Builder.Default
+    @Column(nullable = false, length = 24)
+    private String status = "PENDING_VERIFICATION";
+
+    @Column(name = "rewarded_at")
+    private Instant rewardedAt;
+
+    @Column(name = "reward_coupon_id")
+    private Long rewardCouponId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -53,6 +63,9 @@ public class Referral {
     void prePersist() {
         if (uuid == null) {
             uuid = UUID.randomUUID();
+        }
+        if (status == null) {
+            status = "PENDING_VERIFICATION";
         }
         createdAt = Instant.now();
     }

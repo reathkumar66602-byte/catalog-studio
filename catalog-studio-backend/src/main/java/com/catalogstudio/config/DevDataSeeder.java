@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Component
-@Profile("!test")
+@Profile("dev")
 @RequiredArgsConstructor
 public class DevDataSeeder implements ApplicationRunner {
 

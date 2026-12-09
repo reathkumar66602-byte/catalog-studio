@@ -1,10 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { Calculator, Camera, Chrome, History, MapPin, Scissors, ShieldAlert, Sparkles, TrendingUp } from "lucide-react";
+import { Calculator, Camera, Chrome, History, MapPin, Package, Scissors, ShieldAlert, Sparkles, TrendingUp } from "lucide-react";
 import { useI18n } from "../i18n/LanguageProvider";
 import { useAuth } from "../store/auth";
 import type { SubscriptionStatus } from "../types";
+import { ChannelBars, RevenueLineChart, formatInr } from "../features/analytics/chartPrimitives";
+
+type SalesAnalytics = {
+  revenue: number | string;
+  unitsSold: number;
+  orderCount: number;
+  averageOrderValue?: number | string;
+  returnCancelRate?: number;
+  lowStockSkus?: number;
+  dailyRevenue: { date: string; revenue: number | string; orders: number }[];
+  byChannel: { name: string; revenue: number | string; orders: number }[];
+};
 
 export function DashboardPage() {
   const { t } = useI18n();
@@ -18,23 +30,51 @@ export function DashboardPage() {
     queryFn: async () => (await api.get("/subscriptions/current")).data.data as SubscriptionStatus,
     enabled: user != null && user.role !== "ADMIN" && user.role !== "SUPERADMIN",
   });
+  const sales = useQuery({
+    queryKey: ["sales-analytics", 30],
+    queryFn: async () => (await api.get("/analytics/sales", { params: { days: 30 } })).data.data as SalesAnalytics,
+    enabled: user != null && user.role !== "ADMIN" && user.role !== "SUPERADMIN",
+  });
 
   const needsRecharge = Boolean(data?.requiresRecharge || sub?.requiresRecharge || user?.requiresRecharge);
 
   const cards = [
     { label: t("dash.aiThisMonth"), value: data?.aiAnalysesThisMonth ?? 0 },
     { label: t("dash.currentPlan"), value: data?.currentPlan ?? "FREE" },
+    { label: "Products", value: data?.totalProducts ?? 0 },
+    { label: "30d revenue", value: sales.isLoading ? "—" : formatInr(sales.data?.revenue) },
+    {
+      label: "Avg order value",
+      value: sales.isLoading ? "—" : formatInr(sales.data?.averageOrderValue),
+    },
+    {
+      label: "Low-stock SKUs",
+      value: sales.isLoading ? "—" : String(sales.data?.lowStockSkus ?? 0),
+    },
   ];
   const actions = [
     { to: "/trending", icon: TrendingUp, label: t("nav.trending") },
     { to: "/shoot", icon: Camera, label: t("nav.shoot") },
     { to: "/products/analyze", icon: Sparkles, label: t("nav.productAnalysis") },
+    { to: "/inventory", icon: Package, label: t("nav.inventory") },
+    { to: "/analytics/sales", icon: TrendingUp, label: "Sales analytics" },
     { to: "/tools/labels", icon: Scissors, label: t("nav.labels") },
     { to: "/tools/meesho-calculator", icon: Calculator, label: t("nav.calculator") },
     { to: "/extension", icon: Chrome, label: t("dash.extension") },
     { to: "/analysis", icon: History, label: t("nav.analysis") },
     { to: "/billing-address", icon: MapPin, label: t("nav.billing") },
   ];
+
+  const daily = (sales.data?.dailyRevenue || []).map((p) => ({
+    date: p.date,
+    revenue: Number(p.revenue || 0),
+    orders: p.orders,
+  }));
+  const channels = (sales.data?.byChannel || []).map((r) => ({
+    name: r.name,
+    revenue: Number(r.revenue || 0),
+    orders: r.orders,
+  }));
 
   return (
     <div className="space-y-8">
@@ -69,6 +109,35 @@ export function DashboardPage() {
           </div>
         ))}
       </div>
+
+      {user?.role !== "ADMIN" && user?.role !== "SUPERADMIN" && (sales.data?.lowStockSkus || 0) > 0 && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          {sales.data?.lowStockSkus} SKUs need restock.{" "}
+          <Link to="/inventory" className="font-semibold text-teal-800">
+            Open inventory
+          </Link>{" "}
+          · cancel/return rate {Number(sales.data?.returnCancelRate || 0).toFixed(1)}%
+        </div>
+      )}
+
+      {user?.role !== "ADMIN" && user?.role !== "SUPERADMIN" && (
+        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="font-medium">Sales last 30 days</h2>
+              <Link to="/analytics/sales" className="text-sm text-teal-700">
+                Full analytics
+              </Link>
+            </div>
+            <RevenueLineChart points={daily} />
+          </section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="mb-4 font-medium">Channel mix</h2>
+            <ChannelBars rows={channels.slice(0, 4)} />
+          </section>
+        </div>
+      )}
+
       <div>
         <h2 className="mb-3 font-medium">{t("dash.quickActions")}</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

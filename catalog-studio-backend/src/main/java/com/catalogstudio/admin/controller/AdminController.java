@@ -101,11 +101,31 @@ public class AdminController {
     }
 
     @GetMapping("/audit-logs")
-    public ApiResponse<Page<AuditLog>> auditLogs(
+    @Transactional(readOnly = true)
+    public ApiResponse<Page<Map<String, Object>>> auditLogs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size
     ) {
-        return ApiResponse.ok(auditLogRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size)));
+        Page<AuditLog> logs = auditLogRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size));
+        return ApiResponse.ok(logs.map(log -> {
+            java.util.LinkedHashMap<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("id", log.getId());
+            row.put("uuid", log.getUuid());
+            row.put("action", log.getAction());
+            row.put("entityType", log.getEntityType());
+            row.put("entityId", log.getEntityId());
+            row.put("ipAddress", log.getIpAddress());
+            row.put("metadataJson", log.getMetadata());
+            row.put("createdAt", log.getCreatedAt() == null ? null : log.getCreatedAt().toString());
+            if (log.getUser() != null) {
+                row.put("user", Map.of(
+                        "email", log.getUser().getEmail() == null ? "" : log.getUser().getEmail(),
+                        "name", log.getUser().getName() == null ? "" : log.getUser().getName()));
+            } else {
+                row.put("user", null);
+            }
+            return row;
+        }));
     }
 
     @GetMapping("/plans")

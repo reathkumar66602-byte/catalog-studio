@@ -69,6 +69,23 @@ public class WholesaleCoupon {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Builder.Default
+    @Column(name = "approval_status", nullable = false, length = 24)
+    private String approvalStatus = "PENDING_APPROVAL";
+
+    @Column(name = "reviewed_by_user_id")
+    private Long reviewedByUserId;
+
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
+    @Builder.Default
+    @Column(name = "one_time_per_buyer", nullable = false)
+    private boolean oneTimePerBuyer = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

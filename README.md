@@ -110,6 +110,16 @@ Swagger (via gateway/platform): `/swagger-ui`
 - Admin: `admin@catalogstudio.local` / `Admin@CatalogStudio1`
 - Seller: `seller@catalogstudio.local` / `Seller@CatalogStudio1`
 
+### Prod-like local data (inventory + sales analytics)
+
+After Postgres is up and the demo seller exists:
+
+```powershell
+powershell -File scripts/seed-prod-like-local.ps1
+```
+
+This diversifies demo products, creates SKU variants + stock, and inserts sample Meesho/Amazon/Flipkart orders for `/analytics/sales`.
+
 ### AI
 
 Default provider is `mock`. For OpenAI:

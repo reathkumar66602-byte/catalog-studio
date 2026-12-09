@@ -133,6 +133,7 @@ catalogstudio:
     log-code: ${OTP_LOG_CODE:false}
   google:
     maps-api-key: ${GOOGLE_MAPS_API_KEY:}
+    oauth-client-id: ${GOOGLE_OAUTH_CLIENT_ID:}
   billing:
     whatsapp-number: ${BILLING_WHATSAPP_NUMBER:919560111849}
   # Outbound campaign WhatsApp. Prefer Meta Cloud API (WABA 1768199410953003); Zoho CPaaS optional.
@@ -147,7 +148,7 @@ catalogstudio:
     template-key: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_KEY:}
     merge-body-field: ${CATALOGSTUDIO_WHATSAPP_MERGE_BODY_FIELD:body}
     template-language: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_LANGUAGE:en}
-  # Outbound SMS. Prefer MSG91 Flow; Zoho CPaaS optional. India needs 6-char DLT sender + template.
+  # Outbound SMS. MSG91 Flow or DLT v2 (PE_ID + DLT_TE_ID); Zoho CPaaS optional.
   sms:
     send-enabled: ${CATALOGSTUDIO_SMS_SEND_ENABLED:false}
     provider: ${CATALOGSTUDIO_SMS_PROVIDER:msg91}
@@ -156,7 +157,13 @@ catalogstudio:
     sender-key: ${CATALOGSTUDIO_SMS_SENDER_KEY:}
     template-alias: ${CATALOGSTUDIO_SMS_TEMPLATE_ALIAS:}
     template-key: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY:}
+    template-key-content: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY_CONTENT:}
+    template-key-link: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY_LINK:}
+    template-key-phone: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY_PHONE:}
+    template-key-both: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY_BOTH:}
     merge-body-field: ${CATALOGSTUDIO_SMS_MERGE_BODY_FIELD:body}
+    pe-id: ${CATALOGSTUDIO_SMS_PE_ID:}
+    content-prefix: ${CATALOGSTUDIO_SMS_CONTENT_PREFIX:}
   cashfree:
     enabled: ${CASHFREE_ENABLED:true}
     env: ${CASHFREE_ENV:PROD}

@@ -35,7 +35,6 @@ export function EnquiryForm({ id = "enquiry" }: { id?: string }) {
   const [message, setMessage] = useState("");
   const [values, setValues] = useState<EnquiryFields>({
     ...EMPTY,
-    storeName: site.client?.storeName || "",
   });
   const [errors, setErrors] = useState<EnquiryErrors>({});
 
@@ -83,7 +82,7 @@ export function EnquiryForm({ id = "enquiry" }: { id?: string }) {
       });
       setStatus("ok");
       setMessage(data.data?.message || site.enquiry.successMessage || t("enq.thanks"));
-      setValues({ ...EMPTY, storeName: site.client?.storeName || "" });
+      setValues({ ...EMPTY });
       setErrors({});
     } catch (err) {
       const fieldErrors = apiFieldErrors(err);

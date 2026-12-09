@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../store/auth";
 import type { SubscriptionStatus } from "../types";
-import { useI18n } from "../i18n/LanguageProvider";
 import { isStaff } from "./roles";
 
 const ALLOWED_WHEN_LOCKED = [
@@ -18,7 +17,6 @@ const ALLOWED_WHEN_LOCKED = [
 
 export function EntitlementGate() {
   const { user } = useAuth();
-  const { t } = useI18n();
   const location = useLocation();
   const staff = isStaff(user?.role);
   const { data, isLoading } = useQuery({
@@ -31,12 +29,10 @@ export function EntitlementGate() {
   if (!user || staff) {
     return <Outlet />;
   }
+  // Do not block the whole app on subscription — Live Stock / products can load in parallel.
+  // Only redirect once we know recharge is required.
   if (isLoading && !data) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-        {t("gate.checking")}
-      </div>
-    );
+    return <Outlet />;
   }
   if (!data?.requiresRecharge) {
     return <Outlet />;

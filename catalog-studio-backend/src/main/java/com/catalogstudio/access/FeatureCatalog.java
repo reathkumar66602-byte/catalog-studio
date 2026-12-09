@@ -19,6 +19,7 @@ public final class FeatureCatalog {
             new FeatureDefinition("ecommerce_tutorials", "Ecommerce tutorials", "Paid seller tutorial videos", "/tutorials", false),
             new FeatureDefinition("ecommerce_tips", "E-commerce Tips", "Legacy alias for ecommerce tutorials", "/tutorials", false),
             new FeatureDefinition("inventory", "Inventory", "SKU variants and stock you own in Catalog Studio", "/inventory", false),
+            new FeatureDefinition("sales_analytics", "Sales analytics", "Revenue, channel mix, returns, and low-stock alerts", "/analytics/sales", false),
             new FeatureDefinition("live_stock", "Live Stock", "Browse wholesale suppliers and book live stock", "/live-stock", false),
             new FeatureDefinition("wholesale_supplier", "Wholesale supplier store", "Run a wholesale supplier store (SUPPLIER plan)", "/supplier/store", false),
             new FeatureDefinition("subscription", "Subscription", "Plan, trial, and recharge", "/subscription", true),

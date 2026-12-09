@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 
@@ -22,9 +23,13 @@ type ChannelOrder = {
 export function OrderManagerPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const [params] = useSearchParams();
   const [channel, setChannel] = useState("ALL");
   const [message, setMessage] = useState("");
   const [courierProvider, setCourierProvider] = useState("MANUAL");
+  const [listVariantId, setListVariantId] = useState(params.get("listVariant") || "");
+  const [listChannel, setListChannel] = useState("MEESHO");
+  const [listPrice, setListPrice] = useState("");
 
   const orders = useQuery({
     queryKey: ["oms-orders", channel],
@@ -61,6 +66,22 @@ export function OrderManagerPage() {
       await qc.invalidateQueries({ queryKey: ["oms-orders"] });
       await qc.invalidateQueries({ queryKey: ["oms-couriers"] });
     },
+  });
+
+  const syncListing = useMutation({
+    mutationFn: async () => {
+      const body: Record<string, unknown> = {
+        variantId: listVariantId,
+        channel: listChannel,
+      };
+      if (listPrice.trim()) body.price = Number(listPrice);
+      return (await api.post("/oms/listings/sync", body)).data;
+    },
+    onSuccess: async (res: any) => {
+      setMessage(res?.message || "Listing sync finished");
+      await qc.invalidateQueries({ queryKey: ["oms-listings"] });
+    },
+    onError: (err) => setMessage(apiErrorMessage(err, "Listing sync failed")),
   });
 
   const rows = useMemo(() => orders.data || [], [orders.data]);
@@ -181,6 +202,49 @@ export function OrderManagerPage() {
           </tbody>
         </table>
       </div>
+
+      <section className="rounded-2xl border border-teal-200 bg-teal-50/50 p-4">
+        <h2 className="font-semibold">List inventory SKU on a channel</h2>
+        <p className="mt-1 text-xs text-slate-600">
+          Use a Catalog Studio variant UUID from Inventory / product review, then push stock and price to a connected
+          marketplace.
+        </p>
+        <div className="mt-3 grid gap-2 md:grid-cols-[1fr_140px_120px_auto]">
+          <input
+            value={listVariantId}
+            onChange={(e) => setListVariantId(e.target.value)}
+            placeholder="Variant UUID"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+          />
+          <select
+            value={listChannel}
+            onChange={(e) => setListChannel(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+          >
+            {["MEESHO", "AMAZON", "FLIPKART"].map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            min={0}
+            value={listPrice}
+            onChange={(e) => setListPrice(e.target.value)}
+            placeholder="Price ₹"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            disabled={!listVariantId.trim() || syncListing.isPending}
+            onClick={() => syncListing.mutate()}
+            className="rounded-xl bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {syncListing.isPending ? "Listing…" : "List now"}
+          </button>
+        </div>
+      </section>
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">

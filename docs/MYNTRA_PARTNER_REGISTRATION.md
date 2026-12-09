@@ -105,9 +105,8 @@ Catalog Studio
 - [x] Onboarding / OMS emails sent to `partners@myntra.com`, `vendor.onboarding@myntra.com`, `MyntraRisingStars@myntra.com`  
 - [x] Partner Portal account **created** + logged in (`support@catalogstudio.in`)  
 - [x] Myntra confirmation email received: login and fill **brand + warehouse** details  
-- [x] Seller Information draft: GSTIN `19CMZPM0096H1ZA` verified, signature + Axis cheque uploaded, bank penny-drop **requested**  
-- [ ] **Blocked:** Axis bank penny-drop amount not received — portal will not unlock Warehouse/Brand until Seller Information → Next succeeds  
-- [ ] After bank verify: Warehouse → Brand → submit onboarding  
+- [x] Seller Information draft: GSTIN `19CMZPM0096H1ZA` verified, signature + Axis cheque uploaded, bank penny-drop **verified** ✅
+- [ ] In progress: Warehouse Details → Brand Details → submit onboarding  
 - [ ] Raise OMS migration / Integration ticket → paste ticket text → record ticket number  
 - [ ] Merchant ID + Secret + Warehouse received  
 - [ ] Auth scheme documented from MMIP  

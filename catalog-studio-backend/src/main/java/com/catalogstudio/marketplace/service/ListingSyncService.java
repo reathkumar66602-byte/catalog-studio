@@ -9,6 +9,7 @@ import com.catalogstudio.marketplace.client.AmazonSpApiClient;
 import com.catalogstudio.marketplace.client.AmazonSpApiClient.ListingWriteRequest;
 import com.catalogstudio.marketplace.client.AmazonSpApiClient.ListingWriteResult;
 import com.catalogstudio.marketplace.client.FlipkartSellerApiClient;
+import com.catalogstudio.marketplace.client.MyntraApiClient;
 import com.catalogstudio.marketplace.entity.MarketplaceConnection;
 import com.catalogstudio.marketplace.entity.MarketplaceListing;
 import com.catalogstudio.marketplace.meesho.MeeshoPanelClient;
@@ -42,6 +43,7 @@ public class ListingSyncService {
     private final InventoryLevelRepository levelRepository;
     private final FlipkartSellerApiClient flipkartSellerApiClient;
     private final AmazonSpApiClient amazonSpApiClient;
+    private final MyntraApiClient myntraApiClient;
     private final AmazonCredentialService amazonCredentialService;
     private final MeeshoPanelClient meeshoPanelClient;
     private final MeeshoCredentialService meeshoCredentialService;
@@ -65,9 +67,9 @@ public class ListingSyncService {
             UUID variantUuid, String channel, BigDecimal price, String amazonProductType) {
         Long userId = SecurityUtils.currentUserId();
         OmsChannel ch = OmsChannel.valueOf(channel.trim().toUpperCase());
-        if (ch == OmsChannel.MYNTRA) {
+        if (ch == OmsChannel.MYNTRA && !myntraApiClient.isLiveForUser(userId)) {
             throw ApiException.badRequest(
-                    "Myntra OMS is not live yet. Complete partner registration (merchant id + secret), then enable MYNTRA_OMS_ENABLED.");
+                    "Myntra OMS is not live yet. Save Merchant ID + Secret Key under Marketplaces → Myntra and enable MYNTRA_OMS_ENABLED=true.");
         }
         ProductVariant variant = variantRepository.findByUuidAndUserId(variantUuid, userId)
                 .orElseThrow(() -> ApiException.notFound("Variant not found"));
@@ -157,7 +159,8 @@ public class ListingSyncService {
                         MeeshoPanelSession session = meeshoCredentialService.requireSession(userId);
                         yield meeshoPanelClient.pushStock(session, updates);
                     }
-                    case AMAZON, MYNTRA -> 0;
+                    case MYNTRA -> myntraApiClient.pushStock(userId, updates);
+                    case AMAZON -> 0;
                 };
                 if (listingPrice != null) {
                     Map<String, Double> prices = Map.of(variant.getSku(), listingPrice.doubleValue());

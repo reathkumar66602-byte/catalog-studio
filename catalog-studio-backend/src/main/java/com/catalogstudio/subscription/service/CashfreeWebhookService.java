@@ -1,6 +1,7 @@
 package com.catalogstudio.subscription.service;
 
 import com.catalogstudio.promocampaign.service.PromoCampaignPaymentService;
+import com.catalogstudio.referral.service.RewardCouponService;
 import com.catalogstudio.subscription.dto.PriceBreakdown;
 import com.catalogstudio.subscription.entity.PaymentTransaction;
 import com.catalogstudio.subscription.entity.PaymentTransaction.TransactionStatus;
@@ -37,6 +38,7 @@ public class CashfreeWebhookService {
     private final CashfreeClient cashfreeClient;
     private final ObjectMapper objectMapper;
     private final PromoCampaignPaymentService promoCampaignPaymentService;
+    private final RewardCouponService rewardCouponService;
 
     @Transactional
     public void handle(String timestamp, String signature, String rawBody) {
@@ -89,6 +91,9 @@ public class CashfreeWebhookService {
 
         boolean paid = isPaid(type, orderStatus, paymentStatus);
         if (!paid) {
+            if (isFailedOrCancelled(type, orderStatus, paymentStatus) && StringUtils.hasText(orderId)) {
+                rewardCouponService.releaseByOrder(orderId);
+            }
             log.info("Cashfree webhook ignored type={} orderStatus={} paymentStatus={} orderId={}",
                     type, orderStatus, paymentStatus, orderId);
             return;
@@ -195,6 +200,16 @@ public class CashfreeWebhookService {
             }
         }
         return null;
+    }
+
+    private static boolean isFailedOrCancelled(String type, String orderStatus, String paymentStatus) {
+        String combined = ((type == null ? "" : type) + " "
+                + (orderStatus == null ? "" : orderStatus) + " "
+                + (paymentStatus == null ? "" : paymentStatus)).toUpperCase();
+        return combined.contains("FAILED")
+                || combined.contains("USER_DROPPED")
+                || combined.contains("CANCELLED")
+                || combined.contains("EXPIRED");
     }
 
     private static String sha256(String raw) {

@@ -21,6 +21,7 @@ import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.RequestStatus;
 import com.catalogstudio.promocampaign.entity.PromoCampaignPayment;
 import com.catalogstudio.promocampaign.entity.PromoCampaignRequest;
 import com.catalogstudio.promocampaign.repository.PromoCampaignPaymentRepository;
+import com.catalogstudio.referral.service.RewardCouponService;
 import com.catalogstudio.subscription.payment.CashfreeClient;
 import com.catalogstudio.subscription.payment.CashfreeProperties;
 import com.catalogstudio.subscription.payment.PaymentGatewayService;
@@ -49,6 +50,7 @@ class PromoCampaignRefundDryRunTest {
     @Mock CashfreeProperties cashfreeProperties;
     @Mock CatalogStudioProperties properties;
     @Mock MailDispatchService mailDispatchService;
+    @Mock RewardCouponService rewardCouponService;
 
     PromoCampaignPaymentService paymentService;
 
@@ -62,7 +64,8 @@ class PromoCampaignRefundDryRunTest {
                 cashfreeClient,
                 cashfreeProperties,
                 properties,
-                mailDispatchService);
+                mailDispatchService,
+                rewardCouponService);
     }
 
     @Test

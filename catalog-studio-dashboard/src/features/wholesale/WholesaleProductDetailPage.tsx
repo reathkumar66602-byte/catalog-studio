@@ -26,6 +26,41 @@ export function WholesaleProductDetailPage() {
     queryFn: async () => (await api.get(`/wholesale/products/${encodeURIComponent(idOrSlug)}`)).data.data as ProductDetail,
   });
 
+  const { data: couponConfig } = useQuery({
+    queryKey: ["referral-config"],
+    queryFn: async () => (await api.get("/referrals/config")).data.data as { checkoutCouponsEnabled: boolean },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const showCoupons = couponConfig?.checkoutCouponsEnabled !== false;
+
+  const { data: storeDiscounts } = useQuery({
+    queryKey: ["public-store-discounts"],
+    queryFn: async () =>
+      (await api.get("/wholesale/public-discounts")).data.data as {
+        couponId: string;
+        storeSlug: string;
+        code: string;
+        discountType: string;
+        discountValue: number;
+      }[],
+    enabled: showCoupons,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const { data: myRewardCoupons } = useQuery({
+    queryKey: ["my-active-reward-coupons"],
+    queryFn: async () =>
+      (await api.get("/referrals/me/coupons")).data.data as {
+        code: string;
+        discountType: string;
+        discountValue: number;
+      }[],
+    enabled: showCoupons,
+    retry: false,
+  });
+
   const data = product.data;
   const activeColor = color || data?.colors[0]?.label || "";
   const isOwner = Boolean(data?.variants.some((v) => v.onHand !== null && v.onHand !== undefined));
@@ -336,25 +371,56 @@ export function WholesaleProductDetailPage() {
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-900"
                 />
               </label>
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                <label className="block space-y-1 text-sm sm:col-span-1">
-                  <span className="font-medium">Coupon code (optional)</span>
-                  <input
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                    placeholder="Ask supplier for a code"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm uppercase outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={totalPcs === 0 || previewBill.isPending}
-                  onClick={() => previewBill.mutate()}
-                  className="self-end rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
-                >
-                  {previewBill.isPending ? "Checking…" : "Apply / preview bill"}
-                </button>
-              </div>
+              {showCoupons && (
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                    <label className="block space-y-1 text-sm sm:col-span-1">
+                      <span className="font-medium">Store or referral reward coupon (optional)</span>
+                      <input
+                        value={couponCode}
+                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                        placeholder="Store coupon or your RW- referral coupon"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm uppercase outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={totalPcs === 0 || previewBill.isPending}
+                      onClick={() => previewBill.mutate()}
+                      className="self-end rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+                    >
+                      {previewBill.isPending ? "Checking…" : "Apply / preview bill"}
+                    </button>
+                  </div>
+                  {((storeDiscounts || []).filter((d) => d.storeSlug === data.store.slug).length > 0 ||
+                    (myRewardCoupons || []).length > 0) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(storeDiscounts || [])
+                        .filter((d) => d.storeSlug === data.store.slug)
+                        .map((d) => (
+                          <button
+                            key={d.couponId}
+                            type="button"
+                            onClick={() => setCouponCode(d.code)}
+                            className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                          >
+                            Store: {d.code} ({d.discountType === "PERCENT" ? `${Number(d.discountValue)}%` : `₹${Number(d.discountValue)}`})
+                          </button>
+                        ))}
+                      {(myRewardCoupons || []).map((rc) => (
+                        <button
+                          key={rc.code}
+                          type="button"
+                          onClick={() => setCouponCode(rc.code)}
+                          className="rounded-full border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-900 hover:bg-teal-100"
+                        >
+                          ★ Reward: {rc.code} ({rc.discountType === "PERCENT" ? `${Number(rc.discountValue)}%` : `₹${Number(rc.discountValue)}`})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}

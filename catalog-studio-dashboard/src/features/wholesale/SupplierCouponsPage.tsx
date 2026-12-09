@@ -61,7 +61,8 @@ export function SupplierCouponsPage() {
       <div>
         <h1 className="text-2xl font-semibold">Store coupons</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Create discount codes for your wholesale store only. Share the code with buyers; they apply it at checkout and see GST on the bill.
+          Raise discount coupons for your wholesale store. New coupons go to <strong>Admin for approval</strong>; once approved,
+          they appear as running discounts and buyers can apply them during purchase.
         </p>
       </div>
 
@@ -109,13 +110,33 @@ export function SupplierCouponsPage() {
             <div className="flex items-start gap-3">
               <TicketPercent className="mt-0.5 text-teal-700" size={18} />
               <div>
-                <p className="font-semibold tracking-wide">{coupon.code}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold tracking-wide">{coupon.code}</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      coupon.approvalStatus === "APPROVED"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : coupon.approvalStatus === "REJECTED"
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {coupon.approvalStatus === "APPROVED"
+                      ? "Approved"
+                      : coupon.approvalStatus === "REJECTED"
+                        ? "Rejected"
+                        : "Pending admin approval"}
+                  </span>
+                </div>
                 <p className="text-sm text-slate-500">
                   {coupon.discountType === "PERCENT" ? `${coupon.discountValue}%` : formatInr(coupon.discountValue)}
                   {coupon.minOrder ? ` · min ${formatInr(coupon.minOrder)}` : ""}
                   {` · used ${coupon.usedCount}${coupon.usageLimit != null ? `/${coupon.usageLimit}` : ""}`}
                   {coupon.active ? "" : " · inactive"}
                 </p>
+                {coupon.rejectionReason && (
+                  <p className="mt-0.5 text-xs text-rose-600">Admin note: {coupon.rejectionReason}</p>
+                )}
               </div>
             </div>
             <button

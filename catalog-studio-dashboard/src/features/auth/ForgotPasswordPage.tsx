@@ -1,20 +1,42 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
-import type { ApiResponse } from "../../types";
+import type { ApiResponse, AuthFlow } from "../../types";
+import { useAuth } from "../../store/auth";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { AccountShell, Field } from "./LoginPage";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 export function ForgotPasswordPage() {
+  const navigate = useNavigate();
+  const { setSession } = useAuth();
   const { t } = useI18n();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
 
+  function enterSession(flow: AuthFlow) {
+    if (!flow.session) {
+      setError("Google sign-in did not return a session");
+      return;
+    }
+    setSession(
+      flow.session.user,
+      flow.session.accessToken,
+      flow.session.refreshToken,
+      flow.session.expiresInSeconds,
+    );
+    navigate(flow.session.user.requiresRecharge ? "/subscription" : "/dashboard");
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError(t("forgot.invalidEmail"));
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -45,6 +67,9 @@ export function ForgotPasswordPage() {
           </button>
         </form>
       )}
+      <div className="mt-5">
+        <GoogleSignInButton mode="signin" onSuccess={enterSession} onError={setError} />
+      </div>
       <div className="mt-8 border-t border-slate-200 bg-slate-50 px-6 py-3 text-sm text-slate-600 -mx-6 -mb-6 rounded-b-lg">
         <Link to="/login" className="font-medium text-teal-800">
           {t("forgot.back")}

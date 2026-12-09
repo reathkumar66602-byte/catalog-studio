@@ -8,6 +8,8 @@ import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.RequestStatus;
 import com.catalogstudio.promocampaign.entity.PromoCampaignPayment;
 import com.catalogstudio.promocampaign.entity.PromoCampaignRequest;
 import com.catalogstudio.promocampaign.repository.PromoCampaignPaymentRepository;
+import com.catalogstudio.referral.service.RewardCouponService;
+import com.catalogstudio.referral.service.RewardCouponService.RewardDiscountQuote;
 import com.catalogstudio.subscription.payment.CashfreeClient;
 import com.catalogstudio.subscription.payment.CashfreeProperties;
 import com.catalogstudio.subscription.payment.PaymentCheckoutCommand;
@@ -42,9 +44,15 @@ public class PromoCampaignPaymentService {
     private final CashfreeProperties cashfreeProperties;
     private final CatalogStudioProperties properties;
     private final MailDispatchService mailDispatchService;
+    private final RewardCouponService rewardCouponService;
 
     @Transactional
     public PromoCampaignPayment createCheckout(PromoCampaignRequest request, User actor) {
+        return createCheckout(request, actor, null);
+    }
+
+    @Transactional
+    public PromoCampaignPayment createCheckout(PromoCampaignRequest request, User actor, String couponCode) {
         if (request.getPayableInr() == null || request.getPayableInr().signum() <= 0) {
             throw ApiException.badRequest("Quoted payable amount is missing");
         }
@@ -58,20 +66,36 @@ public class PromoCampaignPaymentService {
                 + "-"
                 + Long.toString(System.currentTimeMillis(), 36);
 
-        // Cancel previous open payments
+        // Cancel previous open payments and release any reserved reward coupons
         for (PromoCampaignPayment existing : paymentRepository.findByRequest_IdOrderByCreatedAtDesc(request.getId())) {
             if (existing.getStatus() == PaymentStatus.CREATED || existing.getStatus() == PaymentStatus.SENT) {
                 existing.setStatus(PaymentStatus.CANCELLED);
                 paymentRepository.save(existing);
+                if (StringUtils.hasText(existing.getCouponCode())) {
+                    rewardCouponService.release(existing.getCouponCode(), existing.getOrderId());
+                }
             }
         }
+
+        BigDecimal basePayable = request.getPayableInr();
+        BigDecimal discount = BigDecimal.ZERO;
+        String appliedCode = null;
+        if (StringUtils.hasText(couponCode)) {
+            RewardDiscountQuote quote = rewardCouponService.quoteForUser(payer.getId(), couponCode, basePayable, orderId);
+            discount = quote.discountAmount();
+            appliedCode = quote.code();
+            rewardCouponService.reserve(payer.getId(), appliedCode, orderId);
+        }
+        BigDecimal finalPayable = basePayable.subtract(discount).max(BigDecimal.ONE);
 
         Instant expiresAt = Instant.now().plus(EXPIRE_HOURS, ChronoUnit.HOURS);
         PromoCampaignPayment payment = paymentRepository.save(PromoCampaignPayment.builder()
                 .request(request)
                 .provider("CASHFREE")
                 .orderId(orderId)
-                .amountInr(request.getPayableInr())
+                .amountInr(finalPayable)
+                .couponCode(appliedCode)
+                .discountAmount(discount)
                 .status(PaymentStatus.CREATED)
                 .expiresAt(expiresAt)
                 .build());
@@ -84,11 +108,14 @@ public class PromoCampaignPaymentService {
         notes.put("kind", "promo");
         notes.put("rid", request.getUuid().toString().replace("-", "").substring(0, 16));
         notes.put("uid", String.valueOf(payer.getId()));
+        if (appliedCode != null) {
+            notes.put("coupon", appliedCode);
+        }
 
         PaymentProvider.CheckoutSession session = paymentGatewayService.checkout(new PaymentCheckoutCommand(
                 payer.getId(),
                 "PROMO",
-                request.getPayableInr(),
+                finalPayable,
                 "INR",
                 StringUtils.hasText(payer.getName()) ? payer.getName().trim() : "Catalog Studio seller",
                 payer.getEmail(),
@@ -136,6 +163,15 @@ public class PromoCampaignPaymentService {
         payment.setPaidAt(now);
         payment.setGatewayPaymentId(gatewayPaymentId);
         paymentRepository.save(payment);
+
+        if (StringUtils.hasText(payment.getCouponCode()) && request.getRequester() != null) {
+            rewardCouponService.redeemAtomically(
+                    request.getRequester().getId(),
+                    payment.getCouponCode(),
+                    request.getPayableInr(),
+                    "PROMO_CAMPAIGN",
+                    orderId);
+        }
 
         request.setPaidAt(now);
         promoCampaignService.transition(request, RequestStatus.PAID, null, "Cashfree payment confirmed · " + orderId);

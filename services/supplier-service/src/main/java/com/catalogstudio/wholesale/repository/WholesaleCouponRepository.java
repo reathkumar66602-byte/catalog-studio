@@ -14,6 +14,15 @@ public interface WholesaleCouponRepository extends JpaRepository<WholesaleCoupon
 
     List<WholesaleCoupon> findByStoreIdOrderByCreatedAtDesc(Long storeId);
 
+    List<WholesaleCoupon> findAllByOrderByCreatedAtDesc();
+
+    List<WholesaleCoupon> findByApprovalStatusOrderByCreatedAtDesc(String approvalStatus);
+
+    List<WholesaleCoupon> findByApprovalStatusAndActiveTrueOrderByCreatedAtDesc(String approvalStatus);
+
+    List<WholesaleCoupon> findByStoreIdAndApprovalStatusAndActiveTrueOrderByCreatedAtDesc(
+            Long storeId, String approvalStatus);
+
     Optional<WholesaleCoupon> findByUuid(UUID uuid);
 
     Optional<WholesaleCoupon> findByStoreIdAndUuid(Long storeId, UUID uuid);

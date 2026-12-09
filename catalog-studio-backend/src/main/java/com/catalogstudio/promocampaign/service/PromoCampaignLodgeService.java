@@ -424,7 +424,12 @@ public class PromoCampaignLodgeService {
                 if (!StringUtils.hasText(recipient.getMobile())) {
                     yield "User has no mobile number";
                 }
-                yield smsOutboundService.sendText(recipient.getMobile(), text);
+                // SMS: seller message body (landing URL already embedded in text when present).
+                String smsContent = text == null ? "" : text.replace('\n', ' ').trim();
+                if (smsContent.length() > 900) {
+                    smsContent = smsContent.substring(0, 900);
+                }
+                yield smsOutboundService.sendPromo(recipient.getMobile(), smsContent, null, null);
             }
         };
     }

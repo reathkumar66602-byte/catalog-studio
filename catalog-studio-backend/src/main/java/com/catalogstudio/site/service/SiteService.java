@@ -5,37 +5,25 @@ import com.catalogstudio.email.dto.MailIdentity;
 import com.catalogstudio.email.service.MailIdentityService;
 import com.catalogstudio.email.service.TemplatedEmailService;
 import com.catalogstudio.security.SecurityUtils;
-import com.catalogstudio.site.dto.ClientPromoRequest;
-import com.catalogstudio.site.dto.ClientStoreRequest;
 import com.catalogstudio.site.dto.EnquiryReplyRequest;
 import com.catalogstudio.site.dto.EnquiryRequest;
 import com.catalogstudio.site.dto.EnquiryStatusRequest;
 import com.catalogstudio.site.dto.SitePublicResponse;
 import com.catalogstudio.site.dto.SitePublicResponse.AdminSiteBundle;
 import com.catalogstudio.site.dto.SitePublicResponse.Branding;
-import com.catalogstudio.site.dto.SitePublicResponse.ClientAdminResponse;
-import com.catalogstudio.site.dto.SitePublicResponse.ClientPublic;
 import com.catalogstudio.site.dto.SitePublicResponse.EnquiryAck;
 import com.catalogstudio.site.dto.SitePublicResponse.EnquiryAdminResponse;
 import com.catalogstudio.site.dto.SitePublicResponse.EnquiryForm;
-import com.catalogstudio.site.dto.SitePublicResponse.PromoAdminResponse;
-import com.catalogstudio.site.dto.SitePublicResponse.PromoPublic;
 import com.catalogstudio.site.dto.SitePublicResponse.SiteSettingsResponse;
 import com.catalogstudio.site.dto.SitePublicResponse.Support;
 import com.catalogstudio.site.dto.SiteSettingsRequest;
-import com.catalogstudio.site.entity.ClientPromoCode;
-import com.catalogstudio.site.entity.ClientStore;
 import com.catalogstudio.site.entity.Enquiry;
 import com.catalogstudio.site.entity.SiteSettings;
-import com.catalogstudio.site.repository.ClientPromoCodeRepository;
-import com.catalogstudio.site.repository.ClientStoreRepository;
 import com.catalogstudio.site.repository.EnquiryRepository;
 import com.catalogstudio.site.repository.SiteSettingsRepository;
 import com.catalogstudio.subscription.service.BillingSettingsService;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -55,14 +43,9 @@ import org.springframework.util.StringUtils;
 public class SiteService {
 
     private static final String DEFAULT_KEY = "default";
-    private static final Set<String> DISCOUNT_TYPES = Set.of("PERCENT", "FIXED", "TRIAL");
-    private static final Set<String> CLIENT_STATUSES = Set.of("ACTIVE", "HIDDEN");
-    private static final Set<String> PROMO_STATUSES = Set.of("ACTIVE", "DISABLED");
     private static final Set<String> ENQUIRY_STATUSES = Set.of("NEW", "READ", "REPLIED", "ARCHIVED");
 
     private final SiteSettingsRepository settingsRepository;
-    private final ClientStoreRepository clientRepository;
-    private final ClientPromoCodeRepository promoRepository;
     private final EnquiryRepository enquiryRepository;
     private final TemplatedEmailService templatedEmailService;
     private final MailIdentityService mailIdentityService;
@@ -71,20 +54,10 @@ public class SiteService {
     @Transactional(readOnly = true)
     public SitePublicResponse getPublicSite() {
         SiteSettings settings = currentSettings();
-        ClientStore client = clientRepository.findFirstByFeaturedTrueAndStatusIgnoreCase("ACTIVE").orElse(null);
-        List<PromoPublic> promos = List.of();
-        if (client != null) {
-            promos = promoRepository.findByClientAndStatusIgnoreCaseOrderByCreatedAtDesc(client, "ACTIVE").stream()
-                    .filter(ClientPromoCode::isPubliclyActive)
-                    .map(this::toPromoPublic)
-                    .toList();
-        }
         return new SitePublicResponse(
                 toBranding(settings),
                 new Support(settings.getSupportEmail(), settings.getSupportPhone(), billingSettingsService.resolvedWhatsappNumber()),
-                new EnquiryForm(settings.isEnquiryEnabled(), settings.getEnquiryIntro(), settings.getEnquirySuccessMessage()),
-                client == null ? null : toClientPublic(client),
-                promos
+                new EnquiryForm(settings.isEnquiryEnabled(), settings.getEnquiryIntro(), settings.getEnquirySuccessMessage())
         );
     }
 
@@ -116,8 +89,6 @@ public class SiteService {
     public AdminSiteBundle adminBundle() {
         return new AdminSiteBundle(
                 toSettingsResponse(currentSettings()),
-                clientRepository.findAll().stream().map(this::toClientAdmin).toList(),
-                promoRepository.findAllByOrderByCreatedAtDesc().stream().map(this::toPromoAdmin).toList(),
                 enquiryRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 50)).getContent().stream()
                         .map(this::toEnquiryAdmin)
                         .toList()
@@ -148,74 +119,6 @@ public class SiteService {
         settings.setEnquiryIntro(trimToNull(request.enquiryIntro()));
         settings.setEnquirySuccessMessage(trimToNull(request.enquirySuccessMessage()));
         return toSettingsResponse(settings);
-    }
-
-    @Transactional
-    public ClientAdminResponse upsertClient(UUID id, ClientStoreRequest request) {
-        String slug = normalizeSlug(request.slug());
-        ClientStore client = id == null
-                ? new ClientStore()
-                : clientRepository.findByUuid(id).orElseThrow(() -> ApiException.notFound("Client not found"));
-        if (clientRepository.existsBySlugIgnoreCaseAndIdNot(slug, client.getId() == null ? -1L : client.getId())) {
-            throw ApiException.conflict("A client with this slug already exists");
-        }
-        client.setStoreName(request.storeName().trim());
-        client.setSlug(slug);
-        client.setOwnerName(trimToNull(request.ownerName()));
-        client.setEmail(trimToNull(request.email()));
-        client.setPhone(trimToNull(request.phone()));
-        client.setAddress(trimToNull(request.address()));
-        client.setWebsiteUrl(trimToNull(request.websiteUrl()));
-        client.setLogoUrl(trimToNull(request.logoUrl()));
-        client.setTagline(trimToNull(request.tagline()));
-        client.setAbout(trimToNull(request.about()));
-        client.setBrandingJson(request.branding() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(request.branding()));
-        client.setFeatured(request.featured());
-        client.setStatus(normalizeEnum(request.status(), CLIENT_STATUSES, "ACTIVE"));
-        ClientStore saved = clientRepository.save(client);
-        if (saved.isFeatured()) {
-            clientRepository.findAll().stream()
-                    .filter(other -> !other.getId().equals(saved.getId()) && other.isFeatured())
-                    .forEach(other -> other.setFeatured(false));
-        }
-        return toClientAdmin(saved);
-    }
-
-    @Transactional
-    public PromoAdminResponse upsertPromo(UUID id, ClientPromoRequest request) {
-        if (request.clientId() == null) {
-            throw ApiException.badRequest("Client is required");
-        }
-        ClientStore client = clientRepository.findByUuid(request.clientId())
-                .orElseThrow(() -> ApiException.notFound("Client not found"));
-        String code = request.code().trim().toUpperCase(Locale.ROOT);
-        String discountType = normalizeEnum(request.discountType(), DISCOUNT_TYPES, null);
-        if (discountType == null) {
-            throw ApiException.badRequest("Discount type must be PERCENT, FIXED, or TRIAL");
-        }
-        ClientPromoCode promo = id == null
-                ? new ClientPromoCode()
-                : promoRepository.findByUuid(id).orElseThrow(() -> ApiException.notFound("Promo code not found"));
-        if (promoRepository.existsByCodeIgnoreCaseAndIdNot(code, promo.getId() == null ? -1L : promo.getId())) {
-            throw ApiException.conflict("This promo code already exists");
-        }
-        promo.setClient(client);
-        promo.setCode(code);
-        promo.setHeadline(trimToNull(request.headline()));
-        promo.setDescription(trimToNull(request.description()));
-        promo.setDiscountType(discountType);
-        promo.setDiscountValue(request.discountValue() == null ? BigDecimal.ZERO : request.discountValue());
-        promo.setTrialDays(Math.max(request.trialDays(), 0));
-        promo.setValidFrom(request.validFrom());
-        promo.setValidUntil(request.validUntil());
-        promo.setStatus(normalizeEnum(request.status(), PROMO_STATUSES, "ACTIVE"));
-        return toPromoAdmin(promoRepository.save(promo));
-    }
-
-    @Transactional
-    public void deletePromo(UUID id) {
-        ClientPromoCode promo = promoRepository.findByUuid(id).orElseThrow(() -> ApiException.notFound("Promo code not found"));
-        promoRepository.delete(promo);
     }
 
     @Transactional
@@ -373,72 +276,6 @@ public class SiteService {
         );
     }
 
-    private ClientPublic toClientPublic(ClientStore client) {
-        return new ClientPublic(
-                client.getUuid(),
-                client.getStoreName(),
-                client.getSlug(),
-                client.getOwnerName(),
-                client.getEmail(),
-                client.getPhone(),
-                client.getAddress(),
-                client.getWebsiteUrl(),
-                client.getLogoUrl(),
-                client.getTagline(),
-                client.getAbout(),
-                brandingOrEmpty(client)
-        );
-    }
-
-    private ClientAdminResponse toClientAdmin(ClientStore client) {
-        return new ClientAdminResponse(
-                client.getUuid(),
-                client.getStoreName(),
-                client.getSlug(),
-                client.getOwnerName(),
-                client.getEmail(),
-                client.getPhone(),
-                client.getAddress(),
-                client.getWebsiteUrl(),
-                client.getLogoUrl(),
-                client.getTagline(),
-                client.getAbout(),
-                brandingOrEmpty(client),
-                client.isFeatured(),
-                client.getStatus()
-        );
-    }
-
-    private PromoPublic toPromoPublic(ClientPromoCode promo) {
-        return new PromoPublic(
-                promo.getCode(),
-                promo.getHeadline(),
-                promo.getDescription(),
-                promo.getDiscountType(),
-                promo.getDiscountValue(),
-                promo.getTrialDays(),
-                promo.getValidUntil()
-        );
-    }
-
-    private PromoAdminResponse toPromoAdmin(ClientPromoCode promo) {
-        ClientStore client = promo.getClient();
-        return new PromoAdminResponse(
-                promo.getUuid(),
-                client == null ? null : client.getUuid(),
-                client == null ? null : client.getStoreName(),
-                promo.getCode(),
-                promo.getHeadline(),
-                promo.getDescription(),
-                promo.getDiscountType(),
-                promo.getDiscountValue(),
-                promo.getTrialDays(),
-                promo.getValidFrom(),
-                promo.getValidUntil(),
-                promo.getStatus()
-        );
-    }
-
     private EnquiryAdminResponse toEnquiryAdmin(Enquiry enquiry) {
         return new EnquiryAdminResponse(
                 enquiry.getUuid(),
@@ -453,19 +290,6 @@ public class SiteService {
                 enquiry.getRepliedAt(),
                 enquiry.getCreatedAt()
         );
-    }
-
-    private static Map<String, Object> brandingOrEmpty(ClientStore client) {
-        return client.getBrandingJson() == null ? Map.of() : client.getBrandingJson();
-    }
-
-    private static String normalizeSlug(String slug) {
-        String value = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]+", "-");
-        value = value.replaceAll("^-+|-+$", "");
-        if (!StringUtils.hasText(value)) {
-            throw ApiException.badRequest("Enter a valid store slug");
-        }
-        return value;
     }
 
     private static String normalizeEnum(String value, Set<String> allowed, String fallback) {

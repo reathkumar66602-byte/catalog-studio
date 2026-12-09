@@ -1,8 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
-import type { AnalysisResult, Product } from "../../types";
+import type { AnalysisResult, Product, SubscriptionStatus } from "../../types";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { ProductGoLivePanel } from "../products/ProductGoLivePanel";
+import { canSupply } from "../wholesale/wholesale";
 
 const fields = [
   ["productType", "Product type"],
@@ -31,6 +34,11 @@ export function ReviewPage() {
   const [titles, setTitles] = useState<string[]>([]);
   const [selectedTitle, setSelectedTitle] = useState(0);
   const [error, setError] = useState("");
+  const { data: sub } = useQuery({
+    queryKey: ["sub"],
+    queryFn: async () => (await api.get("/subscriptions/current")).data.data as SubscriptionStatus,
+  });
+  const supplier = canSupply(sub);
 
   useEffect(() => {
     const cached = sessionStorage.getItem("cs_analysis");
@@ -213,10 +221,31 @@ export function ReviewPage() {
           <button onClick={() => save("ACTIVE")} className="rounded-xl bg-slate-900 px-4 py-2 text-white">
             {t("review.saveProduct")}
           </button>
-          <button onClick={() => save("ACTIVE", "/extension")} className="rounded-xl bg-teal-700 px-4 py-2 text-white">
+          <button onClick={() => save("ACTIVE", "/inventory")} className="rounded-xl bg-teal-700 px-4 py-2 text-white">
+            Save &amp; open inventory
+          </button>
+          {supplier && (
+            <button
+              onClick={() => save("ACTIVE", "/supplier/inventory")}
+              className="rounded-xl border border-teal-700 px-4 py-2 text-teal-800"
+            >
+              Save &amp; open supplier inventory
+            </button>
+          )}
+          <button onClick={() => save("ACTIVE", "/extension")} className="rounded-xl border border-slate-300 px-4 py-2">
             {t("review.continueMp")}
           </button>
         </div>
+        {id && (
+          <ProductGoLivePanel
+            productId={id}
+            productName={titles[selectedTitle] || form.productType}
+            primaryColor={form.primaryColor}
+            description={descriptions.find((item) => item.trim()) || descriptions[0] || ""}
+            productType={form.productType}
+            category={form.category}
+          />
+        )}
       </section>
     </div>
   );

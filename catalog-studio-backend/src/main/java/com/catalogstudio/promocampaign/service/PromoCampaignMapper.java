@@ -43,6 +43,7 @@ public final class PromoCampaignMapper {
                 request.getRegistrationSort(),
                 request.getRegisteredFrom(),
                 request.getRegisteredTo(),
+                request.getMidJoinDate(),
                 request.getInterestMatchMode(),
                 csv(request.getAccountTypesCsv()),
                 csv(request.getStatesCsv()),

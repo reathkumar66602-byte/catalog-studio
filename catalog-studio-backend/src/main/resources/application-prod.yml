@@ -14,9 +14,17 @@ logging:
     com.catalogstudio: INFO
     org.springframework.security: WARN
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 catalogstudio:
   jwt:
     secret: ${JWT_SECRET}
+  modules:
+    internal-api-key: ${INTERNAL_API_KEY}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   ai:

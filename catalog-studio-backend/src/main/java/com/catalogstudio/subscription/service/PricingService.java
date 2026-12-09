@@ -1,6 +1,9 @@
 package com.catalogstudio.subscription.service;
 
 import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.referral.service.CouponSettingsService;
+import com.catalogstudio.referral.service.RewardCouponService;
+import com.catalogstudio.referral.service.RewardCouponService.RewardDiscountQuote;
 import com.catalogstudio.subscription.dto.PriceBreakdown;
 import com.catalogstudio.subscription.entity.BillingPromoCode;
 import com.catalogstudio.subscription.entity.BillingSettings;
@@ -21,13 +24,41 @@ public class PricingService {
 
     private final BillingPromoCodeRepository promoRepository;
     private final BillingSettingsService billingSettingsService;
+    private final CouponSettingsService couponSettingsService;
+    private final RewardCouponService rewardCouponService;
 
     @Transactional(readOnly = true)
     public PriceBreakdown quote(SubscriptionPlan plan, String promoCode) {
+        return quote(plan, promoCode, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PriceBreakdown quote(SubscriptionPlan plan, String promoCode, Long userId) {
         BillingSettings billing = billingSettingsService.current();
         BigDecimal base = money(plan.getPrice());
-        BillingPromoCode promo = resolvePromo(promoCode);
-        BigDecimal discount = discountFor(base, promo);
+        BigDecimal discount = BigDecimal.ZERO.setScale(2, MONEY);
+        String code = null;
+        String label = null;
+
+        if (StringUtils.hasText(promoCode)) {
+            if (!couponSettingsService.current().isCheckoutCouponsEnabled()) {
+                throw ApiException.badRequest("Coupons are currently disabled");
+            }
+            if (rewardCouponService.findIfRewardCoupon(promoCode).isPresent()) {
+                RewardDiscountQuote rewardQuote = rewardCouponService.quoteForUser(userId, promoCode, base, null);
+                discount = rewardQuote.discountAmount();
+                code = rewardQuote.code();
+                label = rewardQuote.label();
+            } else {
+                BillingPromoCode promo = resolvePromo(promoCode);
+                discount = discountFor(base, promo);
+                code = promo.getCode();
+                label = "PERCENT".equalsIgnoreCase(promo.getDiscountType())
+                        ? promo.getDiscountValue().stripTrailingZeros().toPlainString() + "% off"
+                        : "₹" + promo.getDiscountValue().stripTrailingZeros().toPlainString() + " off";
+            }
+        }
+
         if (discount.compareTo(base) > 0) {
             discount = base;
         }
@@ -42,14 +73,6 @@ public class PricingService {
                 .multiply(gstPct)
                 .divide(BigDecimal.valueOf(100), 2, MONEY);
         BigDecimal total = taxable.add(gst);
-        String label = null;
-        String code = null;
-        if (promo != null) {
-            code = promo.getCode();
-            label = "PERCENT".equalsIgnoreCase(promo.getDiscountType())
-                    ? promo.getDiscountValue().stripTrailingZeros().toPlainString() + "% off"
-                    : "₹" + promo.getDiscountValue().stripTrailingZeros().toPlainString() + " off";
-        }
         return new PriceBreakdown(
                 base,
                 discount,
@@ -67,8 +90,27 @@ public class PricingService {
     }
 
     @Transactional
-    public void consumePromo(String promoCode) {
+    public void reserveIfRewardCoupon(Long userId, String promoCode, String orderId) {
         if (!StringUtils.hasText(promoCode)) {
+            return;
+        }
+        if (rewardCouponService.findIfRewardCoupon(promoCode).isPresent()) {
+            rewardCouponService.reserve(userId, promoCode, orderId);
+        }
+    }
+
+    @Transactional
+    public void consumePromo(String promoCode) {
+        consumePromo(null, promoCode, BigDecimal.ZERO, "SUBSCRIPTION", null);
+    }
+
+    @Transactional
+    public void consumePromo(Long userId, String promoCode, BigDecimal baseAmount, String paymentType, String reference) {
+        if (!StringUtils.hasText(promoCode)) {
+            return;
+        }
+        if (rewardCouponService.findIfRewardCoupon(promoCode).isPresent()) {
+            rewardCouponService.redeemAtomically(userId, promoCode, baseAmount, paymentType, reference);
             return;
         }
         BillingPromoCode promo = resolvePromo(promoCode);

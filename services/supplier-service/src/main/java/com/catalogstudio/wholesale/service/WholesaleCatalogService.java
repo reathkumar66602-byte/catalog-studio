@@ -12,6 +12,10 @@ import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesaleCategoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleProductRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -23,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -37,6 +40,7 @@ public class WholesaleCatalogService {
     private final WholesaleProductRepository productRepository;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleMapper mapper;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> categories() {
@@ -50,16 +54,19 @@ public class WholesaleCatalogService {
             String category, String store, String query, String sort, int page, int size) {
         Long categoryId = resolveCategoryId(category);
         Long storeId = resolveStoreId(store);
+        int safePage = Math.max(page, 0);
+        int safeSize = WholesaleProductService.clampSize(size);
         Sort order = switch (sort == null ? "newest" : sort.trim().toLowerCase(Locale.ROOT)) {
             case "price_asc" -> Sort.by(Sort.Order.asc("minPrice"), Sort.Order.desc("id"));
             case "price_desc" -> Sort.by(Sort.Order.desc("maxPrice"), Sort.Order.desc("id"));
             case "popular" -> Sort.by(Sort.Order.desc("bookedCount"), Sort.Order.desc("id"));
             default -> Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
         };
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), WholesaleProductService.clampSize(size), order);
-        Page<WholesaleProduct> result = productRepository.findAll(
-                browseSpec(categoryId, storeId, query), pageable);
-        return PageResponse.of(result, mapper.productCards(result.getContent()));
+        // Fetch size+1 and skip COUNT — UI only needs hasNext for pagination.
+        List<WholesaleProduct> fetched = browseSlice(categoryId, storeId, query, order, safePage, safeSize + 1);
+        boolean hasNext = fetched.size() > safeSize;
+        List<WholesaleProduct> pageItems = hasNext ? fetched.subList(0, safeSize) : fetched;
+        return PageResponse.slice(mapper.productCards(pageItems), safePage, safeSize, hasNext);
     }
 
     /** Public detail by UUID or slug. DRAFT / ARCHIVED products are visible only to their owner. */
@@ -125,30 +132,60 @@ public class WholesaleCatalogService {
                 .orElseThrow(() -> ApiException.notFound("Store not found"));
     }
 
-    private static Specification<WholesaleProduct> browseSpec(Long categoryId, Long storeId, String query) {
-        return (root, cq, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("status"), WholesaleProduct.Status.ACTIVE));
-            if (categoryId != null) {
-                predicates.add(cb.equal(root.get("categoryId"), categoryId));
-            }
-            if (storeId != null) {
-                predicates.add(cb.equal(root.get("storeId"), storeId));
-            }
-            Subquery<Long> activeStore = cq.subquery(Long.class);
-            Root<WholesaleStore> store = activeStore.from(WholesaleStore.class);
-            activeStore.select(store.get("id")).where(
-                    cb.equal(store.get("id"), root.get("storeId")),
-                    cb.equal(store.get("status"), WholesaleStore.Status.ACTIVE));
-            predicates.add(cb.exists(activeStore));
-            if (StringUtils.hasText(query)) {
-                String like = "%" + escapeLike(query.trim().toLowerCase(Locale.ROOT)) + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("title")), like, '\\'),
-                        cb.like(cb.lower(root.get("productCode")), like, '\\')));
-            }
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
+    /** @param limit usually pageSize + 1 so caller can detect hasNext without COUNT */
+    private List<WholesaleProduct> browseSlice(
+            Long categoryId, Long storeId, String query, Sort order, int page, int limit) {
+        int pageSize = Math.max(limit - 1, 1);
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<WholesaleProduct> cq = cb.createQuery(WholesaleProduct.class);
+        Root<WholesaleProduct> root = cq.from(WholesaleProduct.class);
+        cq.select(root).where(browsePredicates(root, cq, cb, categoryId, storeId, query).toArray(new Predicate[0]));
+        applySort(cq, cb, root, order);
+        TypedQuery<WholesaleProduct> typed = entityManager.createQuery(cq);
+        typed.setFirstResult(page * pageSize);
+        typed.setMaxResults(limit);
+        return typed.getResultList();
+    }
+
+    private static void applySort(
+            CriteriaQuery<WholesaleProduct> cq, CriteriaBuilder cb, Root<WholesaleProduct> root, Sort order) {
+        List<jakarta.persistence.criteria.Order> orders = new ArrayList<>();
+        for (Sort.Order o : order) {
+            orders.add(o.isAscending() ? cb.asc(root.get(o.getProperty())) : cb.desc(root.get(o.getProperty())));
+        }
+        if (!orders.isEmpty()) {
+            cq.orderBy(orders);
+        }
+    }
+
+    private static List<Predicate> browsePredicates(
+            Root<WholesaleProduct> root,
+            CriteriaQuery<?> cq,
+            CriteriaBuilder cb,
+            Long categoryId,
+            Long storeId,
+            String query) {
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(root.get("status"), WholesaleProduct.Status.ACTIVE));
+        if (categoryId != null) {
+            predicates.add(cb.equal(root.get("categoryId"), categoryId));
+        }
+        if (storeId != null) {
+            predicates.add(cb.equal(root.get("storeId"), storeId));
+        }
+        Subquery<Long> activeStore = cq.subquery(Long.class);
+        Root<WholesaleStore> store = activeStore.from(WholesaleStore.class);
+        activeStore.select(store.get("id")).where(
+                cb.equal(store.get("id"), root.get("storeId")),
+                cb.equal(store.get("status"), WholesaleStore.Status.ACTIVE));
+        predicates.add(cb.exists(activeStore));
+        if (StringUtils.hasText(query)) {
+            String like = "%" + escapeLike(query.trim().toLowerCase(Locale.ROOT)) + "%";
+            predicates.add(cb.or(
+                    cb.like(cb.lower(root.get("title")), like, '\\'),
+                    cb.like(cb.lower(root.get("productCode")), like, '\\')));
+        }
+        return predicates;
     }
 
     private static String escapeLike(String value) {

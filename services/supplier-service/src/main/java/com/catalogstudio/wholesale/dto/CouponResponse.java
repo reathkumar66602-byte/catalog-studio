@@ -16,6 +16,10 @@ public record CouponResponse(
         Integer usageLimit,
         int usedCount,
         boolean active,
+        boolean oneTimePerBuyer,
+        String approvalStatus,
+        String rejectionReason,
+        Instant reviewedAt,
         Instant createdAt,
         Instant updatedAt
 ) {}

@@ -16,7 +16,10 @@ api.interceptors.request.use(async (config) => {
     url.startsWith("/auth/reset-password") ||
     url.startsWith("/auth/refresh-token") ||
     url.startsWith("/auth/login") ||
-    url.startsWith("/auth/register");
+    url.startsWith("/auth/register") ||
+    url.startsWith("/auth/google") ||
+    url.startsWith("/auth/providers") ||
+    url.startsWith("/auth/otp/");
   if (!publicSite && !publicAuth && accessNeedsRefresh() && localStorage.getItem("cs_refresh")) {
     await refreshAccessToken();
   }
@@ -33,7 +36,17 @@ api.interceptors.response.use(
     const original = error.config;
     if (error.response?.status === 401 && !original._retry && localStorage.getItem("cs_refresh")) {
       const url = String(original.url || "");
-      if (url === "/site" || url.startsWith("/site/") || url.startsWith("/auth/forgot-password") || url.startsWith("/auth/reset-password")) {
+      if (
+        url === "/site" ||
+        url.startsWith("/site/") ||
+        url.startsWith("/auth/forgot-password") ||
+        url.startsWith("/auth/reset-password") ||
+        url.startsWith("/auth/register") ||
+        url.startsWith("/auth/login") ||
+        url.startsWith("/auth/google") ||
+        url.startsWith("/auth/providers") ||
+        url.startsWith("/auth/otp/")
+      ) {
         return Promise.reject(error);
       }
       original._retry = true;

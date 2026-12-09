@@ -74,7 +74,7 @@ public class SubscriptionActivationService {
         }
         if (resolved == null) {
             try {
-                resolved = pricingService.quote(plan, subscription.getPendingPromoCode());
+                resolved = pricingService.quote(plan, subscription.getPendingPromoCode(), user.getId());
             } catch (Exception ex) {
                 BigDecimal price = plan.getPrice() == null ? BigDecimal.ZERO : plan.getPrice();
                 resolved = new PriceBreakdown(
@@ -104,7 +104,12 @@ public class SubscriptionActivationService {
                 provider, finalReference, finalNotes, resolved);
 
         if (StringUtils.hasText(resolved.promoCode())) {
-            pricingService.consumePromo(resolved.promoCode());
+            pricingService.consumePromo(
+                    user.getId(),
+                    resolved.promoCode(),
+                    resolved.baseAmount(),
+                    "SUBSCRIPTION",
+                    finalReference);
         }
         subscriptionAccessService.clearPendingAfterActivation(subscription);
 

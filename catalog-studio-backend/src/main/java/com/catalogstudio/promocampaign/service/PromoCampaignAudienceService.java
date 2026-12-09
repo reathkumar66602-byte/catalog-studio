@@ -9,6 +9,7 @@ import com.catalogstudio.promocampaign.entity.PromoCampaignRequest;
 import com.catalogstudio.promocampaign.repository.PromoCampaignAudienceRepository;
 import com.catalogstudio.promocampaign.repository.PromoCampaignAudienceRepository.Query;
 import com.catalogstudio.security.SecurityUtils;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -30,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PromoCampaignAudienceService {
 
     private static final int MAX_PAGE_SIZE = 5_000;
+    private static final Set<String> SORT_MODES = Set.of(
+            "NEWEST_FIRST", "OLDEST_FIRST", "ALL", "ASCENDING", "DESCENDING", "MID_FROM_DATE");
 
     private final PromoCampaignAudienceRepository audienceRepository;
 
@@ -37,11 +40,12 @@ public class PromoCampaignAudienceService {
     public AudiencePreviewResponse preview(AudiencePreviewRequest request) {
         List<Channel> channels = PromoCampaignQuoteService.parseChannels(request.channels());
         AudienceBand band = AudienceBand.fromCode(request.audienceBand());
-        Query query = query(
+        Query preferredQuery = query(
                 request.accountTypes(),
                 request.registeredFrom(),
                 request.registeredTo(),
                 request.registrationSort(),
+                request.midJoinDate(),
                 request.states(),
                 request.cities(),
                 request.countries(),
@@ -50,28 +54,57 @@ public class PromoCampaignAudienceService {
                 channels,
                 SecurityUtils.currentUserId());
 
-        long eligible = audienceRepository.count(query);
-        long cap = resolveCap(band, request.recipientLimit(), eligible);
-        long uniqueCount = Math.min(eligible, cap);
-        long requested = cap == Long.MAX_VALUE ? eligible : cap;
+        long preferredEligible = audienceRepository.count(preferredQuery);
+        long cap = resolveCap(band, request.recipientLimit(), preferredEligible);
+        long preferredMatched = Math.min(preferredEligible, cap);
+        long shortfall = Math.max(0, (cap == Long.MAX_VALUE ? preferredEligible : cap) - preferredMatched);
+
+        long randomFill = 0;
+        if (shortfall > 0 && hasDatePreference(preferredQuery)) {
+            Query fillQuery = preferredQuery.withoutDateWindow();
+            long fillPool = audienceRepository.count(fillQuery);
+            // Approximate: pool includes preferred users; usable top-up <= max(0, fillPool - preferredEligible)
+            long usable = Math.max(0, fillPool - preferredEligible);
+            randomFill = Math.min(shortfall, usable);
+        } else if (shortfall > 0 && !hasDatePreference(preferredQuery)) {
+            // No date window: preferred already covers the broader pool; nothing left to top up.
+            randomFill = 0;
+        }
+
+        long uniqueCount = preferredMatched + randomFill;
+        long requested = cap == Long.MAX_VALUE ? preferredEligible : cap;
         long workspaceUsers = audienceRepository.countActiveWorkspaceUsers();
         Map<String, Long> exclusions = new LinkedHashMap<>();
-        exclusions.put("filteredOut", Math.max(0, workspaceUsers - eligible));
-        exclusions.put("recipientCap", Math.max(0, eligible - uniqueCount));
+        exclusions.put("filteredOut", Math.max(0, workspaceUsers - preferredEligible));
+        exclusions.put("recipientCap", Math.max(0, preferredEligible - preferredMatched));
+        exclusions.put("randomFill", randomFill);
+
+        String note;
+        if (randomFill > 0) {
+            note = "Matched " + preferredMatched + " from your date/order filters; "
+                    + randomFill + " more will be filled randomly to reach " + uniqueCount + ".";
+        } else if (preferredMatched < requested && requested != Long.MAX_VALUE) {
+            note = "Only " + preferredMatched + " people match your filters (requested "
+                    + requested + "). Campaign will send to everyone matched.";
+        } else {
+            note = "Audience ready: " + uniqueCount + " people will be targeted.";
+        }
 
         return new AudiencePreviewResponse(
                 requested,
-                eligible,
+                preferredEligible,
+                preferredMatched,
+                randomFill,
                 uniqueCount,
                 exclusions,
-                audienceRepository.countByInterest(query),
+                audienceRepository.countByInterest(preferredQuery),
+                note,
                 request);
     }
 
     /**
-     * Lazily resolves bounded pages. Missing consent rows are intentionally
-     * treated as allowed for the current rollout; explicit OPTED_OUT rows are
-     * always excluded for every selected channel.
+     * Lazily resolves bounded pages. Preferred filter first, then random top-up
+     * when the date/order window cannot fill the selected audience band.
      */
     public Stream<Long> resolveUserIds(
             PromoCampaignRequest request,
@@ -79,11 +112,12 @@ public class PromoCampaignAudienceService {
             List<Channel> channels,
             int pageSize
     ) {
-        Query query = query(
+        Query preferredQuery = query(
                 csv(request.getAccountTypesCsv()),
                 request.getRegisteredFrom(),
                 request.getRegisteredTo(),
                 request.getRegistrationSort(),
+                request.getMidJoinDate(),
                 csv(request.getStatesCsv()),
                 csv(request.getCitiesCsv()),
                 csv(request.getCountriesCsv()),
@@ -94,16 +128,17 @@ public class PromoCampaignAudienceService {
         AudienceBand band = AudienceBand.fromCode(request.getAudienceBand());
         long cap = resolveCap(band, request.getRecipientLimit(), Long.MAX_VALUE);
         int boundedPageSize = Math.max(1, Math.min(pageSize, MAX_PAGE_SIZE));
-        Iterator<Long> iterator = new PagedUserIdIterator(query, cap, boundedPageSize);
+        Iterator<Long> iterator = new FilledUserIdIterator(preferredQuery, cap, boundedPageSize);
         return StreamSupport.stream(
                 Spliterators.spliteratorUnknownSize(iterator, 0), false);
     }
 
     private Query query(
             List<String> accountTypes,
-            java.time.Instant registeredFrom,
-            java.time.Instant registeredTo,
+            Instant registeredFrom,
+            Instant registeredTo,
             String registrationSort,
+            Instant midJoinDate,
             List<String> states,
             List<String> cities,
             List<String> countries,
@@ -115,8 +150,10 @@ public class PromoCampaignAudienceService {
         if (registeredFrom != null && registeredTo != null && registeredTo.isBefore(registeredFrom)) {
             throw ApiException.badRequest("registeredTo must not be before registeredFrom");
         }
-        String sort = normalizedEnum(
-                registrationSort, "NEWEST_FIRST", Set.of("NEWEST_FIRST", "OLDEST_FIRST"), "registrationSort");
+        String sort = normalizedEnum(registrationSort, "ASCENDING", SORT_MODES, "registrationSort");
+        if ("MID_FROM_DATE".equals(sort) && midJoinDate == null) {
+            throw ApiException.badRequest("midJoinDate is required when registrationSort is MID_FROM_DATE");
+        }
         String matchMode = normalizedEnum(
                 interestMatchMode, "OR", Set.of("OR", "AND"), "interestMatchMode");
         return new Query(
@@ -124,6 +161,7 @@ public class PromoCampaignAudienceService {
                 registeredFrom,
                 registeredTo,
                 sort,
+                midJoinDate,
                 states == null ? List.of() : states,
                 cities == null ? List.of() : cities,
                 countries == null ? List.of() : countries,
@@ -131,6 +169,13 @@ public class PromoCampaignAudienceService {
                 matchMode,
                 channels.stream().map(Enum::name).toList(),
                 excludeUserId);
+    }
+
+    private static boolean hasDatePreference(Query query) {
+        return query.registeredFrom() != null
+                || query.registeredTo() != null
+                || query.midJoinDate() != null
+                || "MID_FROM_DATE".equalsIgnoreCase(query.registrationSort());
     }
 
     private static List<String> roles(List<String> accountTypes) {
@@ -207,26 +252,34 @@ public class PromoCampaignAudienceService {
         return values;
     }
 
-    private final class PagedUserIdIterator implements Iterator<Long> {
-        private final Query query;
+    private final class FilledUserIdIterator implements Iterator<Long> {
+        private final Query preferredQuery;
+        private final Query fillQuery;
         private final long cap;
         private final int pageSize;
+        private final LinkedHashSet<Long> seen = new LinkedHashSet<>();
         private List<Long> page = List.of();
         private int index;
-        private long offset;
-        private long emitted;
-        private boolean exhausted;
+        private long preferredOffset;
+        private long fillOffset;
+        private boolean preferredExhausted;
+        private boolean fillExhausted;
+        private boolean filling;
 
-        private PagedUserIdIterator(Query query, long cap, int pageSize) {
-            this.query = query;
+        private FilledUserIdIterator(Query preferredQuery, long cap, int pageSize) {
+            this.preferredQuery = preferredQuery;
+            this.fillQuery = preferredQuery.withoutDateWindow();
             this.cap = cap;
             this.pageSize = pageSize;
+            this.filling = false;
+            this.preferredExhausted = false;
+            this.fillExhausted = !hasDatePreference(preferredQuery);
         }
 
         @Override
         public boolean hasNext() {
             loadPage();
-            return !exhausted && emitted < cap;
+            return index < page.size() && seen.size() < cap;
         }
 
         @Override
@@ -234,19 +287,35 @@ public class PromoCampaignAudienceService {
             if (!hasNext()) {
                 throw new NoSuchElementException();
             }
-            emitted++;
-            return page.get(index++);
+            Long id = page.get(index++);
+            seen.add(id);
+            return id;
         }
 
         private void loadPage() {
-            if (exhausted || emitted >= cap || index < page.size()) {
+            if (seen.size() >= cap || index < page.size()) {
                 return;
             }
-            int limit = (int) Math.min(pageSize, cap - emitted);
-            page = audienceRepository.findUserIds(query, offset, limit);
+            int need = (int) Math.min(pageSize, cap - seen.size());
+            if (!filling && !preferredExhausted) {
+                page = audienceRepository.findUserIds(preferredQuery, preferredOffset, need);
+                preferredOffset += page.size();
+                preferredExhausted = page.isEmpty();
+                index = 0;
+                if (!page.isEmpty()) {
+                    return;
+                }
+            }
+            filling = true;
+            if (fillExhausted) {
+                page = List.of();
+                index = 0;
+                return;
+            }
+            page = audienceRepository.findUserIdsExcluding(fillQuery, seen, fillOffset, need);
+            fillOffset += page.size();
+            fillExhausted = page.isEmpty();
             index = 0;
-            offset += page.size();
-            exhausted = page.isEmpty();
         }
     }
 }

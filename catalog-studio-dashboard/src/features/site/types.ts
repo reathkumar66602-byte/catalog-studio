@@ -10,44 +10,10 @@ export type SiteBranding = {
   footerText?: string;
 };
 
-export type SiteClient = {
-  id: string;
-  storeName: string;
-  slug: string;
-  ownerName?: string;
-  email?: string;
-  phone?: string;
-  address?: string;
-  websiteUrl?: string;
-  logoUrl?: string;
-  tagline?: string;
-  about?: string;
-  branding?: Record<string, unknown>;
-  featured?: boolean;
-  status?: string;
-};
-
-export type SitePromo = {
-  id?: string;
-  clientId?: string;
-  storeName?: string;
-  code: string;
-  headline?: string;
-  description?: string;
-  discountType: string;
-  discountValue: number;
-  trialDays: number;
-  validFrom?: string;
-  validUntil?: string;
-  status?: string;
-};
-
 export type SitePublic = {
   branding: SiteBranding;
   support: { email: string; phone?: string; whatsapp?: string };
   enquiry: { enabled: boolean; intro?: string; successMessage?: string };
-  client: SiteClient | null;
-  promoCodes: SitePromo[];
 };
 
 export type AdminSiteBundle = {
@@ -60,8 +26,6 @@ export type AdminSiteBundle = {
     enquiryIntro?: string;
     enquirySuccessMessage?: string;
   };
-  clients: SiteClient[];
-  promoCodes: SitePromo[];
   enquiries: {
     id: string;
     name: string;
@@ -94,33 +58,7 @@ export const FALLBACK_SITE: SitePublic = {
   support: { email: "support@catalogstudio.in", phone: "+91 72909 42427", whatsapp: "917290942427" },
   enquiry: {
     enabled: true,
-    intro:
-      "Ask Catalog Studio or Krishna Store about label crop, the profit calculator, or the Chrome extension.",
+    intro: "Ask Catalog Studio about label crop, the profit calculator, wholesale live stock, or the Chrome extension.",
     successMessage: "Thanks. We received your enquiry and will reply from the support email on file.",
   },
-  client: {
-    id: "krishna-store",
-    storeName: "Krishna Store",
-    slug: "krishna-store",
-    ownerName: "Krishna",
-    email: "krishna.store@catalogstudio.local",
-    phone: "+917003070165",
-    address: "India",
-    logoUrl: "/logo.svg",
-    tagline: "Marketplace-ready seller workspace",
-    about:
-      "Krishna Store uses Catalog Studio to crop Flipkart and Meesho shipping labels, check margins in the calculator, and autofill listings with the Chrome extension.",
-    branding: { primaryColor: "#0f766e", accentColor: "#f59e0b" },
-  },
-  promoCodes: [
-    {
-      code: "KRISHNA10",
-      headline: "Krishna Store seller offer",
-      description: "10% off Catalog Studio Pro for Krishna Store sellers",
-      discountType: "PERCENT",
-      discountValue: 10,
-      trialDays: 0,
-      validUntil: "2027-12-31",
-    },
-  ],
 };

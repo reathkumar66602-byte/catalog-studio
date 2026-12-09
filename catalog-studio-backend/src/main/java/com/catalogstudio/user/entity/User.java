@@ -48,8 +48,15 @@ public class User {
     @Column(length = 20)
     private String mobile;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash")
     private String passwordHash;
+
+    @Column(name = "google_sub", unique = true)
+    private String googleSub;
+
+    @Builder.Default
+    @Column(name = "auth_provider", nullable = false, length = 32)
+    private String authProvider = "LOCAL";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -82,6 +89,13 @@ public class User {
     @Column(name = "deactivated_at")
     private Instant deactivatedAt;
 
+    /** When Terms of Service / Privacy Policy were accepted (audit evidence). */
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
+    @Column(name = "terms_version", length = 40)
+    private String termsVersion;
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
@@ -96,6 +110,9 @@ public class User {
         }
         if (preferredLocale == null || preferredLocale.isBlank()) {
             preferredLocale = "en";
+        }
+        if (authProvider == null || authProvider.isBlank()) {
+            authProvider = "LOCAL";
         }
         createdAt = now;
         updatedAt = now;

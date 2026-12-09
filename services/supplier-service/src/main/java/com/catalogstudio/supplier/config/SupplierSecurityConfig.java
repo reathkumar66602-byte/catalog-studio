@@ -73,6 +73,7 @@ public class SupplierSecurityConfig {
                                 "/api/v1/wholesale/products",
                                 "/api/v1/wholesale/products/**",
                                 "/api/v1/wholesale/stores",
+                                "/api/v1/wholesale/public-discounts",
                                 "/api/v1/files/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/wholesale/**").authenticated()

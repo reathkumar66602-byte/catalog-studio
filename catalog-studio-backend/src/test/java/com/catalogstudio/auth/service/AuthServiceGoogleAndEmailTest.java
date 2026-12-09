@@ -1,0 +1,195 @@
+package com.catalogstudio.auth.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.catalogstudio.access.service.FeatureAccessService;
+import com.catalogstudio.audit.service.AuditService;
+import com.catalogstudio.auth.dto.AuthFlowResponse;
+import com.catalogstudio.auth.dto.GoogleLoginRequest;
+import com.catalogstudio.auth.dto.LoginRequest;
+import com.catalogstudio.auth.dto.RegisterRequest;
+import com.catalogstudio.auth.entity.UserSession;
+import com.catalogstudio.auth.repository.EmailVerificationTokenRepository;
+import com.catalogstudio.auth.repository.PasswordResetTokenRepository;
+import com.catalogstudio.auth.repository.UserSessionRepository;
+import com.catalogstudio.business.entity.Business;
+import com.catalogstudio.business.repository.BusinessRepository;
+import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.config.CatalogStudioProperties;
+import com.catalogstudio.email.service.TemplatedEmailService;
+import com.catalogstudio.otp.service.OtpService;
+import com.catalogstudio.referral.service.ReferralService;
+import com.catalogstudio.security.JwtService;
+import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
+import com.catalogstudio.subscription.service.SubscriptionAccessService;
+import com.catalogstudio.user.entity.User;
+import com.catalogstudio.user.repository.UserRepository;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+class AuthServiceGoogleAndEmailTest {
+
+    private UserRepository userRepository;
+    private BusinessRepository businessRepository;
+    private UserSessionRepository sessionRepository;
+    private EmailVerificationTokenRepository emailTokenRepository;
+    private PasswordResetTokenRepository passwordTokenRepository;
+    private ReferralService referralService;
+    private SubscriptionAccessService subscriptionAccessService;
+    private JwtService jwtService;
+    private AuditService auditService;
+    private OtpService otpService;
+    private TemplatedEmailService templatedEmailService;
+    private FeatureAccessService featureAccessService;
+    private SessionCacheService sessionCacheService;
+    private PlatformTransactionManager transactionManager;
+    private GoogleTokenVerifier googleTokenVerifier;
+    private AuthService authService;
+
+    @BeforeEach
+    void setUp() {
+        userRepository = mock(UserRepository.class);
+        businessRepository = mock(BusinessRepository.class);
+        sessionRepository = mock(UserSessionRepository.class);
+        emailTokenRepository = mock(EmailVerificationTokenRepository.class);
+        passwordTokenRepository = mock(PasswordResetTokenRepository.class);
+        referralService = mock(ReferralService.class);
+        subscriptionAccessService = mock(SubscriptionAccessService.class);
+        auditService = mock(AuditService.class);
+        otpService = mock(OtpService.class);
+        templatedEmailService = mock(TemplatedEmailService.class);
+        featureAccessService = mock(FeatureAccessService.class);
+        sessionCacheService = mock(SessionCacheService.class);
+        transactionManager = mock(PlatformTransactionManager.class);
+        googleTokenVerifier = mock(GoogleTokenVerifier.class);
+
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(businessRepository.save(any(Business.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(businessRepository.findByUserId(any())).thenReturn(Optional.empty());
+        when(sessionRepository.save(any(UserSession.class))).thenAnswer(inv -> {
+            UserSession s = inv.getArgument(0);
+            s.setId(1L);
+            s.setUuid(UUID.randomUUID());
+            return s;
+        });
+        when(featureAccessService.enabledKeys(any())).thenReturn(List.of("dashboard"));
+        when(subscriptionAccessService.statusOf(any(User.class))).thenReturn(
+                new SubscriptionStatusResponse(
+                        "TRIAL", "ACTIVE", "ACTIVE", true, false,
+                        LocalDate.now(), LocalDate.now().plusDays(14), 14, null, null));
+
+        CatalogStudioProperties props = new CatalogStudioProperties(
+                new CatalogStudioProperties.Jwt("test-jwt-secret-key-at-least-32-chars-long-1234", 60, 30),
+                null, null, null,
+                new CatalogStudioProperties.Cors(List.of("http://localhost:5173")),
+                null, null, null,
+                new CatalogStudioProperties.Otp(false, 6, 10, 5, 60, false),
+                new CatalogStudioProperties.Google("", "google-client-id-123.apps.googleusercontent.com"),
+                null, null, null, null, null, null, null, null, null, null);
+        jwtService = new JwtService(props);
+
+        authService = new AuthService(
+                userRepository,
+                businessRepository,
+                sessionRepository,
+                emailTokenRepository,
+                passwordTokenRepository,
+                referralService,
+                subscriptionAccessService,
+                new BCryptPasswordEncoder(4),
+                jwtService,
+                props,
+                auditService,
+                otpService,
+                templatedEmailService,
+                featureAccessService,
+                sessionCacheService,
+                transactionManager,
+                googleTokenVerifier);
+    }
+
+    @Test
+    void registerWithoutUsernameSucceedsAndDerivesDisplayName() {
+        when(userRepository.findByEmailIgnoreCase("new.seller@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(42L);
+            u.setUuid(UUID.randomUUID());
+            return u;
+        });
+
+        RegisterRequest req = new RegisterRequest(
+                null, null, null,
+                "new.seller@gmail.com", "new.seller@gmail.com",
+                null, null,
+                "password123", "password123",
+                true);
+
+        AuthFlowResponse flow = authService.register(req, "127.0.0.1", "JUnit");
+
+        assertThat(flow.otpRequired()).isFalse();
+        assertThat(flow.session()).isNotNull();
+        assertThat(flow.session().user().email()).isEqualTo("new.seller@gmail.com");
+        assertThat(flow.session().user().name()).isEqualTo("new seller");
+    }
+
+    @Test
+    void googleLoginCreatesPasswordlessVerifiedUser() {
+        when(googleTokenVerifier.verify("valid-id-token", "google-client-id-123.apps.googleusercontent.com"))
+                .thenReturn(new GoogleTokenVerifier.VerifiedGoogleUser(
+                        "sub-999", "shikha@gmail.com", true, "Shikha Mishra"));
+        when(userRepository.findByGoogleSub("sub-999")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("shikha@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(99L);
+            u.setUuid(UUID.randomUUID());
+            return u;
+        });
+
+        AuthFlowResponse flow = authService.loginWithGoogle(
+                new GoogleLoginRequest("valid-id-token", true, "Chrome", null),
+                "127.0.0.1", "Chrome");
+
+        assertThat(flow.otpRequired()).isFalse();
+        assertThat(flow.session()).isNotNull();
+        assertThat(flow.session().user().email()).isEqualTo("shikha@gmail.com");
+        assertThat(flow.session().user().name()).isEqualTo("Shikha Mishra");
+        assertThat(flow.session().user().emailVerified()).isTrue();
+    }
+
+    @Test
+    void emailPasswordLoginRejectsGoogleOnlyAccountCleanly() {
+        User googleOnly = User.builder()
+                .id(101L)
+                .uuid(UUID.randomUUID())
+                .name("Shikha")
+                .email("shikha@gmail.com")
+                .passwordHash(null)
+                .googleSub("sub-999")
+                .authProvider("GOOGLE")
+                .role(User.Role.SELLER)
+                .status(User.UserStatus.ACTIVE)
+                .emailVerified(true)
+                .build();
+        when(userRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.of(googleOnly));
+
+        assertThatThrownBy(() -> authService.login(
+                new LoginRequest(null, null, "shikha@gmail.com", "anypass123", false, "Chrome", null),
+                "127.0.0.1", "Chrome"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Google Sign-In");
+    }
+}

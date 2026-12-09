@@ -34,6 +34,24 @@ export function SubscriptionPaymentPage() {
     queryKey: ["billing-promos-active"],
     queryFn: async () => (await api.get("/subscriptions/promos")).data.data as BillingPromoOption[],
   });
+  const { data: couponConfig } = useQuery({
+    queryKey: ["referral-config"],
+    queryFn: async () => (await api.get("/referrals/config")).data.data as { checkoutCouponsEnabled: boolean },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const { data: myRewardCoupons } = useQuery({
+    queryKey: ["my-active-reward-coupons"],
+    queryFn: async () =>
+      (await api.get("/referrals/me/coupons")).data.data as {
+        code: string;
+        discountType: string;
+        discountValue: number;
+      }[],
+    enabled: couponConfig?.checkoutCouponsEnabled !== false,
+    retry: false,
+  });
+  const showCoupons = couponConfig?.checkoutCouponsEnabled !== false;
 
   const plan = useMemo(
     () => (plans || []).find((row) => row.name.toUpperCase() === planName),
@@ -118,28 +136,50 @@ export function SubscriptionPaymentPage() {
             </p>
           </div>
 
-          <label className="block text-sm font-medium">
-            Promo code
-            <select
-              value={promoCode}
-              onChange={(event) => {
-                setPromoCode(event.target.value);
-                checkout.reset();
-              }}
-              className="mt-1 w-full rounded-xl border px-3 py-2.5"
-            >
-              <option value="">No promo code</option>
-              {(promos || []).map((promo) => (
-                <option key={promo.code} value={promo.code}>
-                  {promo.code}
-                  {promo.description ? ` — ${promo.description}` : ""}
-                  {promo.discountType === "PERCENT"
-                    ? ` (${Number(promo.discountValue)}% off)`
-                    : ` (₹${Number(promo.discountValue)} off)`}
-                </option>
-              ))}
-            </select>
-          </label>
+          {showCoupons && (
+            <div className="space-y-2">
+              <label className="block text-sm font-medium">
+                Coupon / Referral reward code
+                <select
+                  value={promoCode}
+                  onChange={(event) => {
+                    setPromoCode(event.target.value);
+                    checkout.reset();
+                  }}
+                  className="mt-1 w-full rounded-xl border px-3 py-2.5"
+                >
+                  <option value="">No coupon</option>
+                  {(myRewardCoupons || []).map((rc) => (
+                    <option key={rc.code} value={rc.code}>
+                      ★ {rc.code} — Your 1-time referral reward (
+                      {rc.discountType === "PERCENT"
+                        ? `${Number(rc.discountValue)}% off`
+                        : `₹${Number(rc.discountValue)} off`}
+                      )
+                    </option>
+                  ))}
+                  {(promos || []).map((promo) => (
+                    <option key={promo.code} value={promo.code}>
+                      {promo.code}
+                      {promo.description ? ` — ${promo.description}` : ""}
+                      {promo.discountType === "PERCENT"
+                        ? ` (${Number(promo.discountValue)}% off)`
+                        : ` (₹${Number(promo.discountValue)} off)`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                value={promoCode}
+                onChange={(event) => {
+                  setPromoCode(event.target.value.toUpperCase());
+                  checkout.reset();
+                }}
+                placeholder="Or type a coupon code (e.g. RW-XXXXXXXX)"
+                className="w-full rounded-xl border px-3 py-2 font-mono text-xs uppercase"
+              />
+            </div>
+          )}
 
           {!profileMobile && (
             <label className="block text-sm font-medium">

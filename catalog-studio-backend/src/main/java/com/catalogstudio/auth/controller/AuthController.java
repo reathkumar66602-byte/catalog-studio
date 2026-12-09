@@ -1,7 +1,9 @@
 package com.catalogstudio.auth.controller;
 
 import com.catalogstudio.auth.dto.AuthFlowResponse;
+import com.catalogstudio.auth.dto.AuthProvidersResponse;
 import com.catalogstudio.auth.dto.ForgotPasswordRequest;
+import com.catalogstudio.auth.dto.GoogleLoginRequest;
 import com.catalogstudio.auth.dto.LoginRequest;
 import com.catalogstudio.auth.dto.OtpResendRequest;
 import com.catalogstudio.auth.dto.OtpVerifyRequest;
@@ -19,6 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +36,12 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @GetMapping("/providers")
+    @Operation(summary = "Public authentication providers configuration")
+    public ApiResponse<AuthProvidersResponse> providers() {
+        return ApiResponse.ok(authService.providers());
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Register a seller account")
@@ -42,10 +51,17 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Seller login with email/username and password")
+    @Operation(summary = "Seller login with email and password")
     public ApiResponse<AuthFlowResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         return ApiResponse.ok("Signed in successfully",
                 authService.login(request, clientIp(http), http.getHeader("User-Agent")));
+    }
+
+    @PostMapping("/google")
+    @Operation(summary = "Sign in or register with Google ID token")
+    public ApiResponse<AuthFlowResponse> google(@Valid @RequestBody GoogleLoginRequest request, HttpServletRequest http) {
+        return ApiResponse.ok("Signed in with Google",
+                authService.loginWithGoogle(request, clientIp(http), http.getHeader("User-Agent")));
     }
 
     @PostMapping("/otp/verify")

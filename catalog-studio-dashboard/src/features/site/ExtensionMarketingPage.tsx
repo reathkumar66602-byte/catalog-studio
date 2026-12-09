@@ -13,7 +13,6 @@ export function ExtensionMarketingPage() {
         <h1 className="text-3xl font-semibold">{t("extm.title")}</h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
           {t("extm.body")}
-          {site.client ? ` ${site.client.storeName}` : ""}
         </p>
         <ol className="mt-5 list-decimal space-y-2 pl-5 text-sm text-slate-600">
           <li>{t("extm.step1")}</li>
@@ -46,6 +45,13 @@ export function ContactPage() {
             {t("contact.body", { email: site.support.email })}
             {site.support.phone ? ` ${site.support.phone}` : ""}
           </p>
+          <p className="mt-2 text-sm text-slate-500">
+            For formal complaints see the{" "}
+            <Link className="font-medium text-teal-700" to="/grievance">
+              Grievance Officer
+            </Link>{" "}
+            page.
+          </p>
         </div>
         <EnquiryForm />
       </div>
@@ -59,32 +65,49 @@ export function PrivacyPolicyPage() {
     <PublicToolShell>
       <article className="mx-auto max-w-3xl space-y-5 rounded-3xl border border-slate-200 bg-white p-6 text-sm leading-relaxed text-slate-700 shadow-sm md:p-8">
         <h1 className="text-3xl font-semibold text-slate-900">Privacy policy</h1>
-        <p>Last updated: 20 September 2026</p>
+        <p>Last updated: 8 December 2026</p>
         <p>
           Catalog Studio ({site.branding.siteName}) provides a seller workspace at{" "}
           <a className="font-medium text-teal-700" href="https://www.catalogstudio.in">
             www.catalogstudio.in
           </a>{" "}
-          and the Catalog Studio Autofill Chrome extension. This page describes what the extension and website collect
-          and how that data is used.
+          and the Catalog Studio Autofill Chrome extension. This page describes what we collect and how that data is
+          used under applicable Indian law including the Digital Personal Data Protection Act, 2023 (DPDP) principles.
         </p>
-        <h2 className="text-lg font-semibold text-slate-900">What the Chrome extension accesses</h2>
+        <h2 className="text-lg font-semibold text-slate-900">What we collect</h2>
         <ul className="list-disc space-y-2 pl-5">
-          <li>Your Catalog Studio workspace after you log in or paste a pairing key (account name, email, business profile used to fill listings).</li>
-          <li>Product photos and listing fields you choose to generate or fill on Meesho supplier pages.</li>
-          <li>The Meesho store name shown in your seller account so the workspace can remember it.</li>
+          <li>Account details: name, email, mobile, business/GST billing fields you enter.</li>
+          <li>Product photos, AI analysis results, inventory SKUs, and marketplace order mirrors you sync.</li>
+          <li>Extension pairing keys (stored hashed) and listing fields you choose to fill.</li>
+          <li>
+            Optional marketplace panel credentials (for example Meesho panel login) when you connect OMS features —
+            stored encrypted at rest, used only to sync orders/stock/labels on your behalf.
+          </li>
+          <li>Marketing consent status per channel (email / WhatsApp / SMS) with legal version and timestamp.</li>
         </ul>
         <h2 className="text-lg font-semibold text-slate-900">What we do not do</h2>
         <ul className="list-disc space-y-2 pl-5">
           <li>We never auto-submit a marketplace listing. You review filled fields and submit yourself.</li>
-          <li>We do not store marketplace passwords.</li>
           <li>We do not sell personal data.</li>
+          <li>Card payments are handled by Cashfree; Catalog Studio does not store full card numbers.</li>
         </ul>
-        <h2 className="text-lg font-semibold text-slate-900">Storage and sharing</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Your rights</h2>
         <p>
-          Pairing keys and API settings are stored in Chrome local storage on your device. Listing data is sent to the
-          Catalog Studio API at www.catalogstudio.in so your workspace can generate and save catalog values. Host
-          access is limited to Catalog Studio and Meesho pages required for autofill.
+          You may request access, correction, or deletion of your account from Settings (deactivate → purge after 15
+          days) or by emailing{" "}
+          <a className="font-medium text-teal-700" href={`mailto:${site.support.email}`}>
+            {site.support.email}
+          </a>
+          . See also{" "}
+          <Link className="font-medium text-teal-700" to="/grievance">
+            Grievance Officer
+          </Link>
+          .
+        </p>
+        <h2 className="text-lg font-semibold text-slate-900">Retention</h2>
+        <p>
+          Account data is kept while your account is active. Deactivated accounts are purged after about 15 days.
+          Wholesale tax bills are retained per configured retention (default 365 days) for GST record-keeping.
         </p>
         <h2 className="text-lg font-semibold text-slate-900">Contact</h2>
         <p>

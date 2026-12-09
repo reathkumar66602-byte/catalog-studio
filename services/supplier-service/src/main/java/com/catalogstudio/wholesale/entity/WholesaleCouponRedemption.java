@@ -35,8 +35,18 @@ public class WholesaleCouponRedemption {
     @Column(name = "order_id", nullable = false, unique = true, updatable = false)
     private Long orderId;
 
-    @Column(name = "coupon_id", nullable = false, updatable = false)
+    @Column(name = "coupon_id", updatable = false)
     private Long couponId;
+
+    @Column(name = "buyer_user_id", updatable = false)
+    private Long buyerUserId;
+
+    @Builder.Default
+    @Column(name = "coupon_source", nullable = false, length = 24)
+    private String couponSource = "SUPPLIER_STORE";
+
+    @Column(name = "coupon_code", length = 40)
+    private String couponCode;
 
     @Column(name = "discount_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal discountAmount;
@@ -48,6 +58,9 @@ public class WholesaleCouponRedemption {
     void prePersist() {
         if (uuid == null) {
             uuid = UUID.randomUUID();
+        }
+        if (couponSource == null) {
+            couponSource = "SUPPLIER_STORE";
         }
         createdAt = Instant.now();
     }

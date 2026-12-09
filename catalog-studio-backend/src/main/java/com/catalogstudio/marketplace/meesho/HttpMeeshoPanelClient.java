@@ -186,6 +186,7 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
                                 text(n, "city"),
                                 text(n, "awb"),
                                 Instant.now(),
+                                firstNumber(n, "price", "orderPrice", "supplierPrice", "sellingPrice", "finalPrice"),
                                 objectMapper.convertValue(n, Map.class)));
                     }
                 }
@@ -564,6 +565,31 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
         for (String v : values) {
             if (StringUtils.hasText(v)) {
                 return v;
+            }
+        }
+        return null;
+    }
+
+    private static Double firstNumber(JsonNode node, String... fields) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        for (String field : fields) {
+            JsonNode value = node.path(field);
+            if (value.isNumber()) {
+                double n = value.asDouble();
+                if (n > 0) {
+                    return n;
+                }
+            } else if (value.isTextual()) {
+                try {
+                    double n = Double.parseDouble(value.asText().replace(",", "").trim());
+                    if (n > 0) {
+                        return n;
+                    }
+                } catch (Exception ignored) {
+                    // try next field
+                }
             }
         }
         return null;
