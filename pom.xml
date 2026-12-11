@@ -25,6 +25,8 @@
         <module>catalog-studio-backend</module>
         <module>services/supplier-service</module>
         <module>services/support-service</module>
+        <module>services/billing-ledger-service</module>
+        <module>services/catalog-search-service</module>
         <module>gateway/api-gateway</module>
     </modules>
 

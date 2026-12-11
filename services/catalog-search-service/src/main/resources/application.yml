@@ -1,0 +1,31 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: catalog-search-service
+  datasource:
+    # Point to PostgreSQL Read Replica in 100k+ scale; defaults to supplier DB locally.
+    url: ${CATALOG_READ_DATABASE_URL:jdbc:postgresql://localhost:5432/catalog_studio_supplier}
+    username: ${CATALOG_READ_DATABASE_USER:catalog_studio}
+    password: ${CATALOG_READ_DATABASE_PASSWORD:catalog_studio}
+    hikari:
+      read-only: true
+      maximum-pool-size: 20
+      minimum-idle: 4
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cache:
+    type: ${CACHE_TYPE:simple}
+
+catalogstudio:
+  jwt:
+    secret: ${JWT_SECRET:change-this-to-a-256-bit-secret-key-for-catalog-studio}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

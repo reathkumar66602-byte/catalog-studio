@@ -262,13 +262,6 @@ function PriceRows({ pricing, loading }: { pricing?: PriceBreakdown; loading?: b
         <dt>Total payable</dt>
         <dd className="text-lg text-teal-800">{inr(pricing.totalAmount)}</dd>
       </div>
-      {pricing.companyLegalName && (
-        <p className="pt-1 text-xs text-slate-500">
-          Billed by {pricing.companyLegalName}
-          {pricing.parentCompanyName ? ` · ${pricing.parentCompanyName}` : ""}
-          {pricing.companyGstin ? ` · GSTIN ${pricing.companyGstin}` : ""}
-        </p>
-      )}
     </dl>
   );
 }

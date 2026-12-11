@@ -37,6 +37,44 @@ export function MeeshoLogo({ className = "h-12 w-12" }: { className?: string }) 
   );
 }
 
+export function AmazonLogo({ className = "h-12 w-12" }: { className?: string }) {
+  return (
+    <div
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#131921] ${className}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 48 48" className="h-[84%] w-[84%]">
+        <text
+          x="24"
+          y="28"
+          textAnchor="middle"
+          fill="#ffffff"
+          fontSize="22"
+          fontWeight="800"
+          fontFamily="system-ui,Segoe UI,sans-serif"
+        >
+          a
+        </text>
+        <path
+          d="M12 34c7 5 17 5 24 0"
+          fill="none"
+          stroke="#ff9900"
+          strokeWidth="3"
+          strokeLinecap="round"
+        />
+        <path
+          d="M33 32l4 2-2 4"
+          fill="none"
+          stroke="#ff9900"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
+}
+
 export function MergePdfLogo({ className = "h-12 w-12" }: { className?: string }) {
   return (
     <div className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-zinc-900 text-white ${className}`} aria-hidden="true">

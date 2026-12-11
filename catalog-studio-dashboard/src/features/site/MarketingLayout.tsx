@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, X } from "lucide-react";
+import { Mail, Menu, X } from "lucide-react";
 import { useAuth } from "../../store/auth";
 import { useSite } from "./useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
@@ -114,45 +114,82 @@ export function MarketingLayout() {
       )}
 
       <Outlet />
-      <footer className="border-t border-slate-200 bg-slate-50 pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 md:grid-cols-3">
-          <div>
-            <p className="font-semibold">{name}</p>
-            <p className="mt-2 text-sm text-slate-600">{t("land.footer")}</p>
-            <ParentCompanyMark variant="footer" productName={name} className="mt-3" />
-          </div>
-          <div className="text-sm">
-            <p className="font-semibold">{t("marketing.support")}</p>
-            <a className="mt-2 block break-all text-teal-700" href={`mailto:${site.support.email}`}>
-              {site.support.email}
-            </a>
-            {site.support.phone && <p className="mt-1 text-slate-600">{site.support.phone}</p>}
-          </div>
-          <div className="text-sm">
-            <p className="font-semibold">{t("marketing.account")}</p>
-            <div className="mt-2 flex flex-col gap-1">
-              <Link to="/contact" className="text-slate-600 hover:text-sky-800">
-                {t("marketing.contact")}
+      <footer className="border-t border-slate-800 bg-[#07111f] text-slate-300 pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto max-w-6xl px-4 py-14">
+          <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
+            <div className="lg:col-span-4">
+              <Link to="/" className="inline-flex items-center gap-2.5 text-lg font-semibold text-white">
+                <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-xl" />
+                <span>{name}</span>
               </Link>
-              <Link to="/privacy" className="text-slate-600 hover:text-sky-800">
-                {t("marketing.privacy")}
-              </Link>
-              <Link to="/terms" className="text-slate-600 hover:text-sky-800">
-                Terms
-              </Link>
-              <Link to="/refund-policy" className="text-slate-600 hover:text-sky-800">
-                Refunds
-              </Link>
-              <Link to="/grievance" className="text-slate-600 hover:text-sky-800">
-                Grievance Officer
-              </Link>
-              <Link to="/login" className="text-slate-600 hover:text-sky-800">
-                {t("login.submit")}
-              </Link>
-              <Link to="/register" className="text-slate-600 hover:text-sky-800">
-                {t("register.submit")}
-              </Link>
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-400">{t("land.footer")}</p>
+              <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-300">
+                <span className="h-2 w-2 rounded-full bg-teal-400" />
+                <span>
+                  A <strong className="font-semibold text-white">Shritaji</strong> Company
+                </span>
+              </div>
             </div>
+
+            <div className="text-sm lg:col-span-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Platform</p>
+              <div className="mt-4 flex flex-col gap-2.5">
+                <Link to="/login" className="text-slate-300 transition hover:text-teal-300">
+                  {t("login.submit")}
+                </Link>
+                <Link to="/register" className="text-slate-300 transition hover:text-teal-300">
+                  {t("register.submit")}
+                </Link>
+                <Link to="/contact" className="text-slate-300 transition hover:text-teal-300">
+                  {t("marketing.contact")}
+                </Link>
+              </div>
+            </div>
+
+            <div className="text-sm lg:col-span-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+                Legal &amp; Compliance
+              </p>
+              <div className="mt-4 flex flex-col gap-2.5">
+                <Link to="/privacy" className="text-slate-300 transition hover:text-teal-300">
+                  {t("marketing.privacy")}
+                </Link>
+                <Link to="/terms" className="text-slate-300 transition hover:text-teal-300">
+                  Terms of Service
+                </Link>
+                <Link to="/refund-policy" className="text-slate-300 transition hover:text-teal-300">
+                  Refund Policy
+                </Link>
+                <Link to="/grievance" className="text-slate-300 transition hover:text-teal-300">
+                  Grievance Officer
+                </Link>
+              </div>
+            </div>
+
+            <div className="text-sm lg:col-span-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+                {t("marketing.support")}
+              </p>
+              <div className="mt-4 space-y-3">
+                <a
+                  className="flex items-center gap-2.5 break-all text-slate-200 transition hover:text-teal-300"
+                  href={`mailto:${site.support.email}`}
+                >
+                  <Mail size={15} className="shrink-0 text-teal-400" />
+                  <span>{site.support.email}</span>
+                </a>
+                <p className="pt-1 text-xs leading-relaxed text-slate-400">
+                  Mon – Sat · Dedicated email support for Flipkart, Meesho &amp; Amazon sellers.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center">
+            <p>
+              © {new Date().getFullYear()} {name} · A Shritaji Company. All rights reserved.
+            </p>
+            <p className="text-slate-500">Built for Indian E-Commerce Sellers</p>
           </div>
         </div>
       </footer>

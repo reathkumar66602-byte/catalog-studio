@@ -130,6 +130,8 @@ public class WholesaleOrderService {
                 .taxableAmount(bill.taxableAmount())
                 .cgstAmount(bill.cgstAmount())
                 .sgstAmount(bill.sgstAmount())
+                .igstAmount(bill.igstAmount())
+                .supplyType(bill.supplyType())
                 .gstPercent(bill.gstPercent())
                 .grandTotal(bill.grandTotal())
                 .couponCode(applied.code())
@@ -248,6 +250,8 @@ public class WholesaleOrderService {
                 .taxableAmount(bill.taxableAmount())
                 .cgstAmount(bill.cgstAmount())
                 .sgstAmount(bill.sgstAmount())
+                .igstAmount(bill.igstAmount())
+                .supplyType(bill.supplyType())
                 .gstPercent(bill.gstPercent())
                 .grandTotal(bill.grandTotal())
                 .acceptedTotal(bill.subtotal())
@@ -646,16 +650,39 @@ public class WholesaleOrderService {
                 Instant.now()));
     }
 
+    public static boolean isInterState(String storeGstin, String buyerGstin) {
+        if (!StringUtils.hasText(storeGstin) || !StringUtils.hasText(buyerGstin)) {
+            return false;
+        }
+        String s = storeGstin.trim();
+        String b = buyerGstin.trim();
+        if (s.length() < 2 || b.length() < 2) {
+            return false;
+        }
+        return !s.substring(0, 2).equals(b.substring(0, 2));
+    }
+
     static BillTotals computeBill(BigDecimal subtotal, BigDecimal discountAmount, BigDecimal storeGstPercent) {
+        return computeBill(subtotal, discountAmount, storeGstPercent, false);
+    }
+
+    public static BillTotals computeBill(
+            BigDecimal subtotal, BigDecimal discountAmount, BigDecimal storeGstPercent, boolean interState) {
         BigDecimal sub = money(subtotal);
         BigDecimal discount = money(discountAmount).min(sub).max(BigDecimal.ZERO.setScale(2, MONEY));
         BigDecimal taxable = sub.subtract(discount).max(BigDecimal.ZERO.setScale(2, MONEY));
         BigDecimal gstPercent = storeGstPercent == null ? DEFAULT_GST : money(storeGstPercent);
+        if (interState) {
+            BigDecimal igst = taxable.multiply(gstPercent).divide(BigDecimal.valueOf(100), 2, MONEY);
+            BigDecimal zero = BigDecimal.ZERO.setScale(2, MONEY);
+            return new BillTotals(sub, discount, taxable, zero, zero, igst, "INTER_STATE", gstPercent, taxable.add(igst));
+        }
         BigDecimal halfRate = gstPercent.divide(BigDecimal.valueOf(2), 6, MONEY);
         BigDecimal cgst = taxable.multiply(halfRate).divide(BigDecimal.valueOf(100), 2, MONEY);
         BigDecimal sgst = taxable.multiply(halfRate).divide(BigDecimal.valueOf(100), 2, MONEY);
         BigDecimal grand = taxable.add(cgst).add(sgst);
-        return new BillTotals(sub, discount, taxable, cgst, sgst, gstPercent, grand);
+        return new BillTotals(
+                sub, discount, taxable, cgst, sgst, BigDecimal.ZERO.setScale(2, MONEY), "INTRA_STATE", gstPercent, grand);
     }
 
     private static void applyBill(WholesaleOrder order, BillTotals bill) {
@@ -664,6 +691,8 @@ public class WholesaleOrderService {
         order.setTaxableAmount(bill.taxableAmount());
         order.setCgstAmount(bill.cgstAmount());
         order.setSgstAmount(bill.sgstAmount());
+        order.setIgstAmount(bill.igstAmount());
+        order.setSupplyType(bill.supplyType());
         order.setGstPercent(bill.gstPercent());
         order.setGrandTotal(bill.grandTotal());
     }
@@ -840,12 +869,14 @@ public class WholesaleOrderService {
             Set<Long> productIds
     ) {}
 
-    record BillTotals(
+    public record BillTotals(
             BigDecimal subtotal,
             BigDecimal discountAmount,
             BigDecimal taxableAmount,
             BigDecimal cgstAmount,
             BigDecimal sgstAmount,
+            BigDecimal igstAmount,
+            String supplyType,
             BigDecimal gstPercent,
             BigDecimal grandTotal
     ) {}

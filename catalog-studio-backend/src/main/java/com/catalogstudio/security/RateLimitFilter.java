@@ -37,10 +37,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
-        int limit = path.startsWith("/api/v1/auth/")
-                ? properties.security().authRateLimitPerMinute()
+        boolean strictAuth = path.startsWith("/api/v1/auth/")
+                && !path.equals("/api/v1/auth/providers")
+                && !path.equals("/api/v1/auth/logout")
+                && !path.equals("/api/v1/auth/refresh-token");
+        int limit = strictAuth
+                ? Math.max(40, properties.security().authRateLimitPerMinute())
                 : properties.security().rateLimitPerMinute();
-        String key = clientIp(request) + ":" + (path.startsWith("/api/v1/auth/") ? "auth" : "api");
+        String key = clientIp(request) + ":" + (strictAuth ? "auth" : "api");
         if (!allow(key, limit)) {
             response.setStatus(429);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);

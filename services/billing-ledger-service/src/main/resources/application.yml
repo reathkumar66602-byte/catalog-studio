@@ -1,0 +1,30 @@
+server:
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: billing-ledger-service
+  datasource:
+    url: ${BILLING_DATABASE_URL:jdbc:postgresql://localhost:5432/catalog_studio_supplier}
+    username: ${BILLING_DATABASE_USER:catalog_studio}
+    password: ${BILLING_DATABASE_PASSWORD:catalog_studio}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:catalogstudio}
+    password: ${RABBITMQ_PASSWORD:catalogstudio}
+
+catalogstudio:
+  jwt:
+    secret: ${JWT_SECRET:change-this-to-a-256-bit-secret-key-for-catalog-studio}
+  billing-ledger:
+    messaging-enabled: ${MESSAGING_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

@@ -230,6 +230,7 @@ export function AppLayout() {
           { to: "/supplier/coupons", label: t("nav.supplierCoupons"), icon: TicketPercent, feature: "wholesale_supplier", supplierOnly: true },
           { to: "/supplier/orders", label: t("nav.supplierOrders"), icon: ClipboardList, feature: "wholesale_supplier", supplierOnly: true },
           { to: "/supplier/bills", label: t("nav.supplierBills"), icon: Receipt, feature: "wholesale_supplier", supplierOnly: true },
+          { to: "/supplier/khata", label: "Khata & Stock Ledger", icon: ClipboardList, feature: "wholesale_supplier", supplierOnly: true },
         ].filter(allow),
       },
       {
@@ -378,7 +379,9 @@ export function AppLayout() {
                     ? roleLabel(role, locale)
                     : access?.trialActive
                       ? t("header.trialLeft", { days: access.daysRemaining })
-                      : t("header.plan", { plan: user?.plan || access?.plan || "FREE" })}
+                      : access?.requiresRecharge
+                        ? `${user?.plan || access?.plan || "Plan"} · Expired`
+                        : t("header.plan", { plan: user?.plan || access?.plan || "FREE" })}
                 </p>
               </div>
             </div>

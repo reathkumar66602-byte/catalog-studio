@@ -254,6 +254,90 @@ public class WholesaleBillHistoryService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public byte[] supplierGstr1Excel(Long supplierUserId, String fromDate, String toDate) {
+        WholesaleStore store = requireOwnStore(supplierUserId);
+        DateRange range = parseRange(fromDate, toDate);
+        List<WholesaleOrder> orders = orderRepository.listStoreBills(
+                store.getId(), BILL_STATUSES, range.from(), range.toExclusive());
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font bold = workbook.createFont();
+            bold.setBold(true);
+            headerStyle.setFont(bold);
+
+            // Sheet 1: B2B (Invoices with Buyer GSTIN)
+            Sheet b2b = workbook.createSheet("B2B");
+            String[] b2bCols = {
+                "GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice Date",
+                "Invoice Value", "Supply Type", "Rate (%)", "Taxable Value", "IGST", "CGST", "SGST"
+            };
+            Row b2bHead = b2b.createRow(0);
+            for (int i = 0; i < b2bCols.length; i++) {
+                Cell c = b2bHead.createCell(i);
+                c.setCellValue(b2bCols[i]);
+                c.setCellStyle(headerStyle);
+            }
+
+            // Sheet 2: B2CS (Unregistered / Walk-in Buyers)
+            Sheet b2cs = workbook.createSheet("B2CS");
+            String[] b2csCols = {
+                "Invoice Number", "Invoice Date", "Buyer Name", "Supply Type",
+                "Rate (%)", "Taxable Value", "IGST", "CGST", "SGST", "Invoice Value"
+            };
+            Row b2csHead = b2cs.createRow(0);
+            for (int i = 0; i < b2csCols.length; i++) {
+                Cell c = b2csHead.createCell(i);
+                c.setCellValue(b2csCols[i]);
+                c.setCellStyle(headerStyle);
+            }
+
+            int b2bRow = 1;
+            int b2csRow = 1;
+            for (WholesaleOrder o : orders) {
+                boolean hasGstin = StringUtils.hasText(o.getBuyerGstin());
+                String dateStr = formatDay(o.getPaidAt() != null ? o.getPaidAt() : o.getPlacedAt());
+                String supply = StringUtils.hasText(o.getSupplyType()) ? o.getSupplyType() : "INTRA_STATE";
+                if (hasGstin) {
+                    Row r = b2b.createRow(b2bRow++);
+                    r.createCell(0).setCellValue(o.getBuyerGstin().trim());
+                    r.createCell(1).setCellValue(nullToEmpty(o.getBuyerName()));
+                    r.createCell(2).setCellValue(nullToEmpty(o.getOrderNumber()));
+                    r.createCell(3).setCellValue(dateStr);
+                    setMoney(r.createCell(4), nz(o.getGrandTotal()));
+                    r.createCell(5).setCellValue(supply);
+                    setMoney(r.createCell(6), nz(o.getGstPercent()));
+                    setMoney(r.createCell(7), nz(o.getTaxableAmount()));
+                    setMoney(r.createCell(8), nz(o.getIgstAmount()));
+                    setMoney(r.createCell(9), nz(o.getCgstAmount()));
+                    setMoney(r.createCell(10), nz(o.getSgstAmount()));
+                } else {
+                    Row r = b2cs.createRow(b2csRow++);
+                    r.createCell(0).setCellValue(nullToEmpty(o.getOrderNumber()));
+                    r.createCell(1).setCellValue(dateStr);
+                    r.createCell(2).setCellValue(nullToEmpty(o.getBuyerName()));
+                    r.createCell(3).setCellValue(supply);
+                    setMoney(r.createCell(4), nz(o.getGstPercent()));
+                    setMoney(r.createCell(5), nz(o.getTaxableAmount()));
+                    setMoney(r.createCell(6), nz(o.getIgstAmount()));
+                    setMoney(r.createCell(7), nz(o.getCgstAmount()));
+                    setMoney(r.createCell(8), nz(o.getSgstAmount()));
+                    setMoney(r.createCell(9), nz(o.getGrandTotal()));
+                }
+            }
+            for (int i = 0; i < b2bCols.length; i++) {
+                b2b.autoSizeColumn(i);
+            }
+            for (int i = 0; i < b2csCols.length; i++) {
+                b2cs.autoSizeColumn(i);
+            }
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (Exception ex) {
+            throw ApiException.badRequest("Could not build GSTR-1 export: " + ex.getMessage());
+        }
+    }
+
     private WholesaleStore requireOwnStore(Long userId) {
         accessService.requireSupplier(userId);
         return storeRepository.findByOwnerUserId(userId)

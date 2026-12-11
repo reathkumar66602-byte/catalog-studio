@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, apiErrorMessage } from "../../api/client";
+import { GSI_DISABLE_AUTOSELECT_KEY } from "../../api/session";
 import type { ApiResponse, AuthFlow } from "../../types";
 
 type AuthProviders = {
@@ -20,6 +21,7 @@ declare global {
             element: HTMLElement,
             options: Record<string, string | number>,
           ) => void;
+          disableAutoSelect?: () => void;
         };
       };
     };
@@ -135,6 +137,11 @@ export function GoogleSignInButton({
             }
           },
         });
+        // After sign-out, stop Google from silently re-picking the last account.
+        if (localStorage.getItem(GSI_DISABLE_AUTOSELECT_KEY)) {
+          window.google.accounts.id.disableAutoSelect?.();
+          localStorage.removeItem(GSI_DISABLE_AUTOSELECT_KEY);
+        }
         containerRef.current.innerHTML = "";
         const availableWidth = Math.floor(containerRef.current.clientWidth || 0);
         const buttonWidth = availableWidth > 0 ? Math.min(360, Math.max(200, availableWidth)) : 260;

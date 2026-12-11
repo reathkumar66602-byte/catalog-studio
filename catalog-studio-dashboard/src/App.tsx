@@ -58,6 +58,7 @@ import { BuyerOrdersPage } from "./features/wholesale/BuyerOrdersPage";
 import { BuyerBillHistoryPage, SupplierBillHistoryPage } from "./features/wholesale/BillHistoryPage";
 import { SupplierStorePage } from "./features/wholesale/SupplierStorePage";
 import { SupplierInventoryPage } from "./features/wholesale/SupplierInventoryPage";
+import { SupplierKhataLedgerPage } from "./features/wholesale/SupplierKhataLedgerPage";
 import { SupplierOrdersPage } from "./features/wholesale/SupplierOrdersPage";
 import { SupplierCouponsPage } from "./features/wholesale/SupplierCouponsPage";
 import { useTheme } from "./hooks/useTheme";
@@ -176,6 +177,7 @@ export default function App() {
                     <Route path="/supplier/coupons" element={<SupplierCouponsPage />} />
                     <Route path="/supplier/orders" element={<SupplierOrdersPage />} />
                     <Route path="/supplier/bills" element={<SupplierBillHistoryPage />} />
+                    <Route path="/supplier/khata" element={<SupplierKhataLedgerPage />} />
                   </Route>
                   <Route element={<FeatureRoute feature="subscription" />}>
                     <Route path="/subscription" element={<SubscriptionPage />} />

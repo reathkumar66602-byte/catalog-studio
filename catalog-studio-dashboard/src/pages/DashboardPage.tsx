@@ -40,7 +40,10 @@ export function DashboardPage() {
 
   const cards = [
     { label: t("dash.aiThisMonth"), value: data?.aiAnalysesThisMonth ?? 0 },
-    { label: t("dash.currentPlan"), value: data?.currentPlan ?? "FREE" },
+    {
+      label: t("dash.currentPlan"),
+      value: needsRecharge ? `${data?.currentPlan ?? "FREE"} (Expired)` : (data?.currentPlan ?? "FREE"),
+    },
     { label: "Products", value: data?.totalProducts ?? 0 },
     { label: "30d revenue", value: sales.isLoading ? "—" : formatInr(sales.data?.revenue) },
     {

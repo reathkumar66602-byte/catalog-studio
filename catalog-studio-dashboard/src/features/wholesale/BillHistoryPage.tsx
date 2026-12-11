@@ -123,6 +123,26 @@ function BillHistoryView({ role }: { role: Role }) {
     },
   });
 
+  const exportGstr1 = useMutation({
+    mutationFn: async () => {
+      const response = await api.get("/wholesale/supplier/bills/gstr1.xlsx", {
+        params: { fromDate: range.from, toDate: range.to },
+        responseType: "blob",
+      });
+      const blob = new Blob([response.data], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `gstr1-${range.from}_to_${range.to}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    },
+  });
+
   const applyPreset = (id: PresetId) => {
     setPreset(id);
     setPage(0);
@@ -160,6 +180,16 @@ function BillHistoryView({ role }: { role: Role }) {
           >
             {role === "buyer" ? "My bookings" : "Store orders"}
           </Link>
+          {role === "supplier" && (
+            <button
+              type="button"
+              onClick={() => exportGstr1.mutate()}
+              disabled={exportGstr1.isPending}
+              className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-60 dark:border-teal-500 dark:text-teal-300 dark:hover:bg-teal-950/40"
+            >
+              {exportGstr1.isPending ? "Preparing GSTR-1..." : "Download GSTR-1 (.xlsx)"}
+            </button>
+          )}
           <button
             type="button"
             disabled={exportExcel.isPending || !data || data.billCount === 0}

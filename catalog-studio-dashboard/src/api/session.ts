@@ -30,11 +30,19 @@ export function accessNeedsRefresh(): boolean {
   return Date.now() >= Number(raw);
 }
 
+/**
+ * Set on sign-out. The Google button reads it on the next login screen and calls
+ * google.accounts.id.disableAutoSelect(), so the previously used Google account
+ * is not silently picked again and the account chooser is shown.
+ */
+export const GSI_DISABLE_AUTOSELECT_KEY = "cs_gsi_disable_autoselect";
+
 export function clearStoredSession() {
   localStorage.removeItem("cs_access");
   localStorage.removeItem("cs_refresh");
   localStorage.removeItem("cs_user");
   clearAccessExpiry();
+  localStorage.setItem(GSI_DISABLE_AUTOSELECT_KEY, "1");
 }
 
 let refreshPromise: Promise<string | null> | null = null;

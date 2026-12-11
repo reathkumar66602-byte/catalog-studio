@@ -28,6 +28,14 @@ spring:
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
       routes:
+        - id: billing-ledger-service
+          uri: ${BILLING_LEDGER_SERVICE_URI:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/billing-ledger/**
+        - id: catalog-search-service
+          uri: ${CATALOG_SEARCH_SERVICE_URI:http://localhost:8085}
+          predicates:
+            - Path=/api/v1/catalog-search/**
         - id: supplier-service
           uri: ${SUPPLIER_SERVICE_URI:http://localhost:8081}
           predicates:

@@ -55,7 +55,7 @@ export const FALLBACK_SITE: SitePublic = {
     footerText:
       "Catalog Studio helps sellers crop shipping labels, estimate profit, and autofill marketplace listings. You always submit the listing yourself.",
   },
-  support: { email: "support@catalogstudio.in", phone: "+91 72909 42427", whatsapp: "917290942427" },
+  support: { email: "support@catalogstudio.in", whatsapp: "917290942427" },
   enquiry: {
     enabled: true,
     intro: "Ask Catalog Studio about label crop, the profit calculator, wholesale live stock, or the Chrome extension.",

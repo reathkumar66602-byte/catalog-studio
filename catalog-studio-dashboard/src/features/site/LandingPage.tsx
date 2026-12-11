@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowRight,
   Calculator,
   Camera,
   Check,
@@ -13,23 +14,24 @@ import {
   Megaphone,
   Package,
   Scissors,
+  ShieldCheck,
   Sparkles,
   Store,
   TicketPercent,
   TrendingUp,
   Warehouse,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { CouponProgramConfig, PublicStoreDiscount } from "../referrals/types";
-import { FlipkartLogo, MeeshoLogo, MergePdfLogo } from "../labels/logos";
+import { AmazonLogo, FlipkartLogo, MeeshoLogo } from "../labels/logos";
 import { EnquiryForm } from "./EnquiryForm";
 import { HeroIllustration } from "./HeroIllustration";
 import { formatMoney } from "./format";
 import { useSite } from "./useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { useAuth } from "../../store/auth";
-import { ParentCompanyMark } from "../../components/ParentCompanyMark";
 
 export function LandingPage() {
   const { user, ready } = useAuth();
@@ -65,149 +67,213 @@ export function LandingPage() {
   return (
     <div>
       <section className="relative overflow-hidden text-white" style={{ background: heroBg }}>
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_20%,rgba(45,212,191,0.22),transparent_36%),radial-gradient(circle_at_92%_8%,rgba(56,189,248,0.2),transparent_34%)]" />
-        <div className="relative mx-auto max-w-6xl px-4 py-16 lg:py-20">
-          <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_20%,rgba(45,212,191,0.22),transparent_38%),radial-gradient(circle_at_92%_10%,rgba(56,189,248,0.18),transparent_36%)]" />
+        <div className="relative mx-auto max-w-6xl px-4 py-16 lg:py-24">
+          <div className="grid items-center gap-12 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-300">{t("land.tagline")}</p>
-              <h1 className="mt-3 max-w-xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl md:text-5xl">{t("land.heroTitle")}</h1>
-              <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-300 md:text-base">{t("land.heroSub")}</p>
-              <div className="mt-8 flex flex-wrap gap-3">
+              <div className="inline-flex items-center gap-2 rounded-full border border-teal-400/25 bg-teal-400/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-teal-300">
+                <Sparkles size={13} />
+                {t("land.tagline")}
+              </div>
+              <h1 className="mt-5 max-w-xl text-3xl font-bold leading-[1.12] tracking-tight sm:text-4xl md:text-5xl">
+                {t("land.heroTitle")}
+              </h1>
+              <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-300 md:text-base">
+                {t("land.heroSub")}
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Link
+                  to="/register"
+                  className="inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-teal-500/20 transition hover:bg-teal-300"
+                >
+                  {t("register.submit")}
+                  <ArrowRight size={16} />
+                </Link>
                 <Link
                   to="/login"
-                  className="rounded-full bg-teal-400 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-teal-300"
+                  className="rounded-full border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
                 >
                   {t("login.submit")}
                 </Link>
-                <Link
-                  to="/register"
-                  className="rounded-full border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10"
-                >
-                  {t("register.submit")}
-                </Link>
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-white/10 pt-6">
+                <span className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">
+                  Built for Indian sellers on
+                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200">
+                    <FlipkartLogo className="h-4 w-4 rounded-md" /> Flipkart
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200">
+                    <MeeshoLogo className="h-4 w-4 rounded-md" /> Meesho
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200">
+                    <AmazonLogo className="h-4 w-4 rounded-md" /> Amazon
+                  </span>
+                </div>
               </div>
             </div>
             <HeroIllustration />
           </div>
-          <div className="mt-12 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <ServiceChip logo={<FlipkartLogo className="h-11 w-11" />} label={t("land.fkCrop")} hint={t("land.fkHint")} />
-            <ServiceChip logo={<MeeshoLogo className="h-11 w-11" />} label={t("land.meCrop")} hint={t("land.meHint")} />
-            <ServiceChip logo={<MergePdfLogo className="h-11 w-11" />} label={t("land.merge")} hint={t("land.mergeHint")} />
-            <ServiceChip logo={<CalcMark />} label={t("land.profit")} hint={t("land.profitHint")} />
-            <ServiceChip logo={<ExtMark />} label={t("land.extChip")} hint={t("land.extHint")} />
-            <ServiceChip logo={<ChipMark icon={TrendingUp} tone="violet" />} label={t("land.trendChip")} hint={t("land.trendHint")} />
-            <ServiceChip logo={<ChipMark icon={Camera} tone="rose" />} label={t("land.shootChip")} hint={t("land.shootHint")} />
-            <ServiceChip logo={<ChipMark icon={Sparkles} tone="amber" />} label={t("land.analyzeChip")} hint={t("land.analyzeHint")} />
-            <ServiceChip logo={<ChipMark icon={Store} tone="emerald" />} label={t("land.stockChip")} hint={t("land.stockHint")} />
-            <ServiceChip logo={<ChipMark icon={GraduationCap} tone="indigo" />} label={t("land.tutorChip")} hint={t("land.tutorHint")} />
-            <ServiceChip logo={<ChipMark icon={ClipboardList} tone="sky" />} label={t("land.omsChip")} hint={t("land.omsHint")} />
-            <ServiceChip logo={<ChipMark icon={Warehouse} tone="teal" />} label={t("land.supplierChip")} hint={t("land.supplierHint")} />
-            <ServiceChip logo={<ChipMark icon={Megaphone} tone="rose" />} label={t("land.promoChip")} hint={t("land.promoHint")} />
-            <ServiceChip logo={<ChipMark icon={Package} tone="amber" />} label={t("land.inventoryChip")} hint={t("land.inventoryHint")} />
+
+          <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <HeroPillar
+              icon={Zap}
+              title="Instant Label & Margin Tools"
+              text="Crop Flipkart/Meesho PDFs and calculate GST & RTO margins in seconds."
+            />
+            <HeroPillar
+              icon={Sparkles}
+              title="AI Catalog & Shoot Studio"
+              text="Generate studio-grade model shots and marketplace-ready product attributes."
+            />
+            <HeroPillar
+              icon={ClipboardList}
+              title="Unified OMS & Inventory"
+              text="Manage multi-marketplace orders, stock levels, and fulfillment from one board."
+            />
+            <HeroPillar
+              icon={ShieldCheck}
+              title="Verified Wholesale & GST"
+              text="Book live supplier stock, apply verified coupons, and download GST invoices."
+            />
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-10">
-        <ParentCompanyMark productName={site.branding.siteName || "Catalog Studio"} />
-      </section>
-
-      <section className="mx-auto max-w-6xl px-4 py-14">
-        <h2 className="text-2xl font-semibold">{t("land.offers")}</h2>
-        <p className="mt-2 max-w-2xl text-slate-600">{t("land.offersSub")}</p>
-        <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Feature icon={Scissors} title={t("land.featCrop")} text={t("land.featCropText")} />
-          <Feature icon={Calculator} title={t("land.featCalc")} text={t("land.featCalcText")} />
-          <Feature icon={Chrome} title={t("land.featExt")} text={t("land.featExtText")} />
-          <Feature icon={TrendingUp} title={t("land.featTrend")} text={t("land.featTrendText")} />
-          <Feature icon={Camera} title={t("land.featShoot")} text={t("land.featShootText")} />
-          <Feature icon={Sparkles} title={t("land.featAnalyze")} text={t("land.featAnalyzeText")} />
-          <Feature icon={Store} title={t("land.featStock")} text={t("land.featStockText")} />
-          <Feature icon={GraduationCap} title={t("land.featTutorials")} text={t("land.featTutorialsText")} />
-          <Feature icon={ClipboardList} title={t("land.featOms")} text={t("land.featOmsText")} />
-          <Feature icon={Warehouse} title={t("land.featSupplier")} text={t("land.featSupplierText")} />
-          <Feature icon={Megaphone} title={t("land.featPromo")} text={t("land.featPromoText")} />
-          <Feature icon={Package} title={t("land.featInventory")} text={t("land.featInventoryText")} />
+      <section className="mx-auto max-w-6xl px-4 py-16 lg:py-20">
+        <div className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-700">
+            All-in-one seller suite
+          </p>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">{t("land.offers")}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 md:text-base">{t("land.offersSub")}</p>
+        </div>
+        <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <Feature icon={Scissors} tone="teal" category="Fulfillment" title={t("land.featCrop")} text={t("land.featCropText")} />
+          <Feature icon={Calculator} tone="emerald" category="Pricing" title={t("land.featCalc")} text={t("land.featCalcText")} />
+          <Feature icon={Chrome} tone="sky" category="Automation" title={t("land.featExt")} text={t("land.featExtText")} />
+          <Feature icon={TrendingUp} tone="violet" category="Research" title={t("land.featTrend")} text={t("land.featTrendText")} />
+          <Feature icon={Camera} tone="rose" category="AI Studio" title={t("land.featShoot")} text={t("land.featShootText")} />
+          <Feature icon={Sparkles} tone="amber" category="AI Studio" title={t("land.featAnalyze")} text={t("land.featAnalyzeText")} />
+          <Feature icon={Store} tone="emerald" category="Wholesale" title={t("land.featStock")} text={t("land.featStockText")} />
+          <Feature icon={GraduationCap} tone="indigo" category="Academy" title={t("land.featTutorials")} text={t("land.featTutorialsText")} />
+          <Feature icon={ClipboardList} tone="sky" category="Operations" title={t("land.featOms")} text={t("land.featOmsText")} />
+          <Feature icon={Warehouse} tone="teal" category="Wholesale" title={t("land.featSupplier")} text={t("land.featSupplierText")} />
+          <Feature icon={Megaphone} tone="rose" category="Growth" title={t("land.featPromo")} text={t("land.featPromoText")} />
+          <Feature icon={Package} tone="amber" category="Operations" title={t("land.featInventory")} text={t("land.featInventoryText")} />
         </div>
       </section>
 
       {hasAnyRunningOffer && (
-        <section className="bg-slate-50">
-          <div className="mx-auto max-w-6xl space-y-6 px-4 py-14">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-700">Live offers</p>
-                <h2 className="mt-1 text-2xl font-semibold text-slate-900">Current running discounts</h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Admin-verified wholesale store coupons and referral rewards currently active on Catalog Studio.
-                </p>
+        <section className="border-y border-slate-200/80 bg-gradient-to-b from-slate-50 to-white">
+          <div className="mx-auto max-w-6xl space-y-8 px-4 py-16">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50/80 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-teal-800">
+                <span className="h-1.5 w-1.5 rounded-full bg-teal-600" />
+                Live offers
               </div>
-              <Link
-                to="/register"
-                className="rounded-full bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-              >
-                Create account to redeem
-              </Link>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+                Current running discounts
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Verified referral rewards and admin-approved wholesale store offers currently active on Catalog Studio.
+              </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {showReferralOffer && couponConfig && (
+            {showReferralOffer && couponConfig && (
+              <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_20px_50px_-24px_rgba(15,23,42,0.18)]">
                 <div
-                  className="flex flex-col justify-between rounded-3xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-6"
-                  style={{ borderTopColor: accentColor, borderTopWidth: 4 }}
-                >
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-800">
-                      <Gift size={13} /> Refer &amp; Earn
+                  className="h-1.5 w-full"
+                  style={{ background: `linear-gradient(90deg, ${accentColor}, #0d9488, #0284c7)` }}
+                />
+                <div className="grid items-center gap-8 p-6 sm:p-8 lg:grid-cols-12 lg:p-10">
+                  <div className="space-y-4 lg:col-span-7">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 ring-1 ring-inset ring-teal-200">
+                      <Gift size={13} /> Refer &amp; Earn Program
                     </div>
-                    <h3 className="mt-3 text-xl font-bold text-slate-900">
-                      {couponConfig.referralRewardType === "PERCENT"
-                        ? `${Number(couponConfig.referralRewardValue)}% OFF`
-                        : `${formatMoney(couponConfig.referralRewardValue)} OFF`}{" "}
+                    <h3 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                      Unlock a{" "}
+                      <span className="text-teal-700">
+                        {couponConfig.referralRewardType === "PERCENT"
+                          ? `${Number(couponConfig.referralRewardValue)}% OFF`
+                          : `${formatMoney(couponConfig.referralRewardValue)} OFF`}
+                      </span>{" "}
                       1-time reward coupon
                     </h3>
-                    <p className="mt-2 text-sm text-slate-600">
-                      Share your personal referral code from your menu. When a friend signs up &amp; verifies, you unlock a
-                      single-use discount coupon valid on any payment.
+                    <p className="max-w-xl text-sm leading-relaxed text-slate-600">
+                      Share your personal referral code from your dashboard menu. As soon as a friend signs up and
+                      verifies their account, your single-use reward coupon is automatically unlocked.
                     </p>
+                    <div className="grid gap-3 pt-2 sm:grid-cols-3">
+                      <div className="flex items-start gap-2 text-xs text-slate-600">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[11px] font-bold text-teal-800">
+                          1
+                        </span>
+                        <span>Share your unique code with fellow sellers</span>
+                      </div>
+                      <div className="flex items-start gap-2 text-xs text-slate-600">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[11px] font-bold text-teal-800">
+                          2
+                        </span>
+                        <span>Friend signs up &amp; verifies their account</span>
+                      </div>
+                      <div className="flex items-start gap-2 text-xs text-slate-600">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[11px] font-bold text-teal-800">
+                          3
+                        </span>
+                        <span>Redeem on subscriptions, campaigns, or wholesale</span>
+                      </div>
+                    </div>
                   </div>
-                  <Link
-                    to="/register"
-                    className="mt-4 inline-flex items-center justify-center rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-                  >
-                    Get your referral code
-                  </Link>
-                </div>
-              )}
 
-              {activeStoreOffers.map((offer) => (
-                <StoreDiscountCard key={offer.couponId} offer={offer} accent={accentColor} />
-              ))}
-            </div>
+                  <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950 p-6 text-white lg:col-span-5">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-300">
+                        Instant Seller Reward
+                      </p>
+                      <p className="mt-2 text-4xl font-extrabold tracking-tight text-white">
+                        {couponConfig.referralRewardType === "PERCENT"
+                          ? `${Number(couponConfig.referralRewardValue)}% OFF`
+                          : `${formatMoney(couponConfig.referralRewardValue)} OFF`}
+                      </p>
+                      <p className="mt-1.5 text-xs text-slate-300">
+                        Single-use coupon · Valid across all Catalog Studio payments
+                      </p>
+                    </div>
+                    <Link
+                      to="/register"
+                      className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-teal-400"
+                    >
+                      Get your referral code
+                      <ArrowRight size={16} />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeStoreOffers.length > 0 && (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {activeStoreOffers.map((offer) => (
+                  <StoreDiscountCard key={offer.couponId} offer={offer} accent={accentColor} />
+                ))}
+              </div>
+            )}
           </div>
         </section>
       )}
 
-      <section className="mx-auto max-w-3xl px-4 py-14">
+      <section className="mx-auto max-w-6xl px-4 py-16">
         <EnquiryForm />
       </section>
     </div>
   );
 }
 
-function ServiceChip({ logo, label, hint }: { logo: ReactNode; label: string; hint: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3.5 text-slate-900 shadow-[0_10px_30px_-18px_rgba(15,23,42,0.45)] ring-1 ring-white/70 xl:flex-col xl:items-start">
-      {logo}
-      <div>
-        <p className="text-sm font-semibold leading-snug">{label}</p>
-        <p className="mt-1 text-xs leading-snug text-slate-500">{hint}</p>
-      </div>
-    </div>
-  );
-}
-
-function Feature({
+function HeroPillar({
   icon: Icon,
   title,
   text,
@@ -217,19 +283,53 @@ function Feature({
   text: string;
 }) {
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-      <Icon className="text-teal-700" size={22} />
-      <h3 className="mt-3 text-lg font-semibold">{title}</h3>
-      <p className="mt-2 text-sm text-slate-600">{text}</p>
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-sm transition hover:border-teal-400/30 hover:bg-white/[0.07]">
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-400/15 text-teal-300">
+        <Icon size={18} />
+      </div>
+      <p className="mt-3 text-sm font-semibold text-white">{title}</p>
+      <p className="mt-1 text-xs leading-relaxed text-slate-300">{text}</p>
     </div>
   );
 }
 
-function Item({ label, value }: { label: string; value: string }) {
+const FEATURE_TONES = {
+  teal: "bg-teal-50 text-teal-700 ring-teal-200/80",
+  sky: "bg-sky-50 text-sky-700 ring-sky-200/80",
+  violet: "bg-violet-50 text-violet-700 ring-violet-200/80",
+  rose: "bg-rose-50 text-rose-700 ring-rose-200/80",
+  amber: "bg-amber-50 text-amber-700 ring-amber-200/80",
+  emerald: "bg-emerald-50 text-emerald-700 ring-emerald-200/80",
+  indigo: "bg-indigo-50 text-indigo-700 ring-indigo-200/80",
+} as const;
+
+function Feature({
+  icon: Icon,
+  tone,
+  category,
+  title,
+  text,
+}: {
+  icon: LucideIcon;
+  tone: keyof typeof FEATURE_TONES;
+  category: string;
+  title: string;
+  text: string;
+}) {
   return (
-    <div>
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="font-medium">{value}</dd>
+    <div className="group flex flex-col rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-[0_16px_40px_-24px_rgba(15,23,42,0.28)]">
+      <div className="flex items-center justify-between gap-3">
+        <div
+          className={`flex h-11 w-11 items-center justify-center rounded-2xl ring-1 ring-inset ${FEATURE_TONES[tone]}`}
+        >
+          <Icon size={20} />
+        </div>
+        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+          {category}
+        </span>
+      </div>
+      <h3 className="mt-4 text-base font-semibold text-slate-900 group-hover:text-teal-800">{title}</h3>
+      <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
     </div>
   );
 }
@@ -271,30 +371,4 @@ function StoreDiscountCard({ offer, accent }: { offer: PublicStoreDiscount; acce
       </button>
     </div>
   );
-}
-
-const CHIP_TONES = {
-  teal: "bg-teal-700",
-  sky: "bg-sky-800",
-  violet: "bg-violet-700",
-  rose: "bg-rose-700",
-  amber: "bg-amber-600",
-  emerald: "bg-emerald-700",
-  indigo: "bg-indigo-700",
-} as const;
-
-function ChipMark({ icon: Icon, tone }: { icon: LucideIcon; tone: keyof typeof CHIP_TONES }) {
-  return (
-    <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-white ${CHIP_TONES[tone]}`}>
-      <Icon size={18} />
-    </div>
-  );
-}
-
-function CalcMark() {
-  return <ChipMark icon={Calculator} tone="teal" />;
-}
-
-function ExtMark() {
-  return <ChipMark icon={Chrome} tone="sky" />;
 }

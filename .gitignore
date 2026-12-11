@@ -62,3 +62,8 @@ tingily-*.json
 .env
 **/.env
 
+
+# Local deploy staging, QA evidence (large tarballs/logs), and tool configs that may hold credentials
+qa-evidence/
+.deploy-stage*/
+.cursor/mcp.json

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { CheckCircle2, Clock, Send, ShieldCheck } from "lucide-react";
 import { api, apiErrorMessage } from "../../api/client";
 import { useSite } from "./useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
@@ -98,97 +99,152 @@ export function EnquiryForm({ id = "enquiry" }: { id?: string }) {
   }
 
   return (
-    <form
+    <div
       id={id}
-      noValidate
-      onSubmit={onSubmit}
-      className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:p-8"
+      className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.2)] lg:grid lg:grid-cols-12"
     >
-      <h2 className="text-xl font-semibold">{t("enq.title")}</h2>
-      <p className="mt-2 text-sm text-slate-600">{t("enq.intro")}</p>
-      <p className="mt-1 text-sm text-slate-500">
-        {t("enq.supportEmail")}{" "}
-        <a className="font-medium text-teal-700" href={`mailto:${site.support.email}`}>
-          {site.support.email}
-        </a>
-      </p>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Field
-          label={t("enq.name")}
-          name="name"
-          autoComplete="name"
-          required
-          value={values.name}
-          error={errors.name}
-          placeholder={t("enq.phName")}
-          onChange={(value) => setField("name", value)}
-        />
-        <Field
-          label={t("enq.email")}
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          value={values.email}
-          error={errors.email}
-          placeholder={t("enq.phEmail")}
-          onChange={(value) => setField("email", value)}
-        />
-        <Field
-          label={t("enq.phone")}
-          name="phone"
-          type="tel"
-          autoComplete="tel"
-          hint={t("enq.phoneHint")}
-          value={values.phone}
-          error={errors.phone}
-          placeholder={t("enq.phPhone")}
-          onChange={(value) => setField("phone", value)}
-        />
-        <Field
-          label={t("enq.store")}
-          name="storeName"
-          autoComplete="organization"
-          value={values.storeName}
-          error={errors.storeName}
-          placeholder={t("enq.phStore")}
-          onChange={(value) => setField("storeName", value)}
-        />
+      <div className="flex flex-col justify-between bg-gradient-to-br from-[#07111f] via-slate-900 to-teal-950 p-7 text-white md:p-9 lg:col-span-5">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/25 bg-teal-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-300">
+            Seller Support
+          </span>
+          <h2 className="mt-4 text-2xl font-bold tracking-tight text-white md:text-3xl">{t("enq.title")}</h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-300">{t("enq.intro")}</p>
+
+          <div className="mt-7 space-y-3">
+            <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-teal-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Marketplace Onboarding</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Flipkart, Meesho &amp; Amazon label crop, margin &amp; extension setup.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-teal-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">OMS, Inventory &amp; AI Studio</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Order sync, stock tracking, AI shoots &amp; automated catalog workflows.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-teal-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Wholesale &amp; GST Billing</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Live supplier catalog booking, coupons &amp; GST invoice assistance.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-8 space-y-2 border-t border-white/10 pt-5 text-xs text-slate-300">
+          <p className="flex items-center gap-2">
+            <Clock size={14} className="shrink-0 text-teal-400" />
+            Fast response within 1 business day
+          </p>
+          <p className="flex items-center gap-2">
+            <ShieldCheck size={14} className="shrink-0 text-teal-400" />
+            Dedicated e-commerce onboarding &amp; GST support
+          </p>
+        </div>
       </div>
-      <Field
-        className="mt-3"
-        label={t("enq.subject")}
-        name="subject"
-        required
-        value={values.subject}
-        error={errors.subject}
-        placeholder={t("enq.phSubject")}
-        onChange={(value) => setField("subject", value)}
-      />
-      <Field
-        className="mt-3"
-        label={t("enq.message")}
-        name="message"
-        required
-        multiline
-        rows={5}
-        hint={t("enq.messageHint")}
-        value={values.message}
-        error={errors.message}
-        placeholder={t("enq.phMessage")}
-        onChange={(value) => setField("message", value)}
-      />
-      <button
-        type="submit"
-        disabled={status === "saving"}
-        className="mt-4 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-      >
-        {status === "saving" ? t("enq.sending") : t("enq.send")}
-      </button>
-      {message && (
-        <p className={`mt-3 text-sm ${status === "error" ? "text-red-600" : "text-teal-800"}`}>{message}</p>
-      )}
-    </form>
+
+      <form noValidate onSubmit={onSubmit} className="p-7 md:p-9 lg:col-span-7">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label={t("enq.name")}
+            name="name"
+            autoComplete="name"
+            required
+            value={values.name}
+            error={errors.name}
+            placeholder={t("enq.phName")}
+            onChange={(value) => setField("name", value)}
+          />
+          <Field
+            label={t("enq.email")}
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={values.email}
+            error={errors.email}
+            placeholder={t("enq.phEmail")}
+            onChange={(value) => setField("email", value)}
+          />
+          <Field
+            label={t("enq.phone")}
+            name="phone"
+            type="tel"
+            autoComplete="tel"
+            hint={t("enq.phoneHint")}
+            value={values.phone}
+            error={errors.phone}
+            placeholder={t("enq.phPhone")}
+            onChange={(value) => setField("phone", value)}
+          />
+          <Field
+            label={t("enq.store")}
+            name="storeName"
+            autoComplete="organization"
+            value={values.storeName}
+            error={errors.storeName}
+            placeholder={t("enq.phStore")}
+            onChange={(value) => setField("storeName", value)}
+          />
+        </div>
+        <Field
+          className="mt-4"
+          label={t("enq.subject")}
+          name="subject"
+          required
+          value={values.subject}
+          error={errors.subject}
+          placeholder={t("enq.phSubject")}
+          onChange={(value) => setField("subject", value)}
+        />
+        <Field
+          className="mt-4"
+          label={t("enq.message")}
+          name="message"
+          required
+          multiline
+          rows={4}
+          hint={t("enq.messageHint")}
+          value={values.message}
+          error={errors.message}
+          placeholder={t("enq.phMessage")}
+          onChange={(value) => setField("message", value)}
+        />
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="submit"
+            disabled={status === "saving"}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-60"
+          >
+            <Send size={15} />
+            {status === "saving" ? t("enq.sending") : t("enq.send")}
+          </button>
+          <span className="text-xs text-slate-400">Your details are kept strictly confidential.</span>
+        </div>
+        {message && (
+          <p
+            className={`mt-4 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+              status === "error"
+                ? "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200"
+                : "bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-200"
+            }`}
+          >
+            {message}
+          </p>
+        )}
+      </form>
+    </div>
   );
 }
 
@@ -221,8 +277,10 @@ function Field({
   rows?: number;
   className?: string;
 }) {
-  const inputClass = `mt-1 w-full rounded-xl border px-3 py-2.5 ${
-    error ? "border-red-400 bg-red-50" : "border-slate-200"
+  const inputClass = `mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-2 ${
+    error
+      ? "border-red-400 bg-red-50/70 focus:border-red-500 focus:ring-red-500/20"
+      : "border-slate-200 bg-slate-50/50 focus:border-teal-600 focus:bg-white focus:ring-teal-500/20"
   }`;
   return (
     <label className={`block text-sm font-medium ${className}`}>

@@ -50,6 +50,9 @@ public class WholesaleProduct {
     @Column(name = "product_code", nullable = false, length = 60)
     private String productCode;
 
+    @Column(name = "hsn_code", length = 16)
+    private String hsnCode;
+
     @Column(columnDefinition = "text")
     private String description;
 

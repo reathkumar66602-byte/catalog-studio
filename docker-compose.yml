@@ -185,6 +185,51 @@ services:
       platform-api:
         condition: service_started
 
+  billing-ledger-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/billing-ledger-service/Dockerfile
+    environment:
+      SERVER_PORT: "8084"
+      BILLING_DATABASE_URL: ${BILLING_DATABASE_URL:-jdbc:postgresql://postgres:5432/catalog_studio_supplier}
+      BILLING_DATABASE_USER: ${BILLING_DATABASE_USER:-catalog_studio}
+      BILLING_DATABASE_PASSWORD: ${DATABASE_PASSWORD:-catalog_studio}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-catalogstudio}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-catalogstudio}
+      MESSAGING_ENABLED: ${MESSAGING_ENABLED:-true}
+      JWT_SECRET: ${JWT_SECRET:-change-this-to-a-256-bit-secret-key-for-catalog-studio}
+    ports:
+      - "127.0.0.1:8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  catalog-search-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/catalog-search-service/Dockerfile
+    environment:
+      SERVER_PORT: "8085"
+      CATALOG_READ_DATABASE_URL: ${CATALOG_READ_DATABASE_URL:-jdbc:postgresql://postgres:5432/catalog_studio_supplier}
+      CATALOG_READ_DATABASE_USER: ${CATALOG_READ_DATABASE_USER:-catalog_studio}
+      CATALOG_READ_DATABASE_PASSWORD: ${DATABASE_PASSWORD:-catalog_studio}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      JWT_SECRET: ${JWT_SECRET:-change-this-to-a-256-bit-secret-key-for-catalog-studio}
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   api-gateway:
     restart: unless-stopped
     build:
@@ -195,12 +240,16 @@ services:
       SUPPLIER_SERVICE_URI: http://supplier-service:8081
       SUPPORT_SERVICE_URI: http://support-service:8083
       PLATFORM_SERVICE_URI: http://platform-api:8082
+      BILLING_LEDGER_SERVICE_URI: http://billing-ledger-service:8084
+      CATALOG_SEARCH_SERVICE_URI: http://catalog-search-service:8085
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       - platform-api
       - supplier-service
       - support-service
+      - billing-ledger-service
+      - catalog-search-service
 
   dashboard:
     restart: unless-stopped

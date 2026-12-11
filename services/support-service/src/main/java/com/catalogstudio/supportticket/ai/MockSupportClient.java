@@ -62,6 +62,26 @@ public class MockSupportClient implements SupportAiClient {
             return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.LIVE_STOCK), true, false);
         }
 
+        if (containsAny(msg, "refer", "referral", "refer and earn", "refer & earn", "reward coupon", "रेफर")) {
+            return new AiReply(t(code,
+                    "How to use Refer & Earn:\n"
+                            + "1. Open Account → Refer & Earn in the dashboard.\n"
+                            + "2. Copy your unique referral code or referral link and share it with other sellers.\n"
+                            + "3. When a friend signs up using your code/link and activates a paid plan, you earn a reward coupon.\n"
+                            + "4. Apply your reward coupon from the dropdown on the Subscription checkout page to get a discount on your next plan.",
+                    "Refer & Earn ಬಳಸುವುದು ಹೇಗೆ:\n"
+                            + "1. Dashboard → Account → Refer & Earn ತೆರೆಯಿರಿ.\n"
+                            + "2. ನಿಮ್ಮ referral code ಅಥವಾ link ಅನ್ನು ಇತರ ಮಾರಾಟಗಾರರೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಿ.\n"
+                            + "3. ಅವರು ನಿಮ್ಮ ಕೋಡ್ ಬಳಸಿ ಪಾವತಿಸಿದ ಪ್ಲಾನ್ ಖರೀದಿಸಿದಾಗ ನಿಮಗೆ reward coupon ಸಿಗುತ್ತದೆ.\n"
+                            + "4. Subscription checkout ಪುಟದಲ್ಲಿ ಆ coupon ಬಳಸಿ ರಿಯಾಯಿತಿ ಪಡೆಯಿರಿ.",
+                    "Refer & Earn பயன்படுத்துவது எப்படி:\n"
+                            + "1. Dashboard → Account → Refer & Earn திறக்கவும்.\n"
+                            + "2. உங்கள் referral code அல்லது link-ஐ பிற விற்பனையாளர்களுடன் பகிரவும்.\n"
+                            + "3. அவர்கள் உங்கள் குறியீட்டைப் பயன்படுத்தி கட்டணத் திட்டத்தை வாங்கும்போது reward coupon கிடைக்கும்.\n"
+                            + "4. Subscription checkout பக்கத்தில் அந்த coupon-ஐப் பயன்படுத்தி தள்ளுபடி பெறுங்கள்."),
+                    true, false);
+        }
+
         if (containsAny(msg, "billing", "subscription", "plan", "quota", "payment", "cashfree")) {
             return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.BILLING), true, false);
         }

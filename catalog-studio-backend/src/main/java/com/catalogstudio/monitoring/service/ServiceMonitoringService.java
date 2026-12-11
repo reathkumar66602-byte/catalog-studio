@@ -49,6 +49,12 @@ public class ServiceMonitoringService {
     @Value("${catalogstudio.monitoring.gateway-health-url:http://api-gateway:8080/actuator/health}")
     private String gatewayHealthUrl;
 
+    @Value("${catalogstudio.monitoring.billing-ledger-health-url:http://billing-ledger-service:8084/actuator/health}")
+    private String billingLedgerHealthUrl;
+
+    @Value("${catalogstudio.monitoring.catalog-search-health-url:http://catalog-search-service:8085/actuator/health}")
+    private String catalogSearchHealthUrl;
+
     @Value("${server.port:8082}")
     private String platformPort;
 
@@ -74,7 +80,9 @@ public class ServiceMonitoringService {
                 new MonitoredTarget("platform-api", "Platform API", "http://127.0.0.1:" + platformPort + "/actuator/health"),
                 new MonitoredTarget("supplier-service", "Supplier Service", supplierHealthUrl),
                 new MonitoredTarget("support-service", "Support Service", supportHealthUrl),
-                new MonitoredTarget("api-gateway", "API Gateway", gatewayHealthUrl)
+                new MonitoredTarget("api-gateway", "API Gateway", gatewayHealthUrl),
+                new MonitoredTarget("billing-ledger-service", "Billing Ledger Service", billingLedgerHealthUrl),
+                new MonitoredTarget("catalog-search-service", "Catalog Search Service", catalogSearchHealthUrl)
         );
     }
 

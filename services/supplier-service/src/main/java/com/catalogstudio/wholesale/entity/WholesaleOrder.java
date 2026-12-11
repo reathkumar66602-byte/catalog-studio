@@ -111,6 +111,14 @@ public class WholesaleOrder {
     @Column(name = "sgst_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal sgstAmount = BigDecimal.ZERO;
 
+    @Builder.Default
+    @Column(name = "igst_amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal igstAmount = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "supply_type", nullable = false, length = 16)
+    private String supplyType = "INTRA_STATE";
+
     @Column(name = "gst_percent", precision = 5, scale = 2)
     private BigDecimal gstPercent;
 
