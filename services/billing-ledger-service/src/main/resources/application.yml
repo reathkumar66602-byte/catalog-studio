@@ -7,7 +7,7 @@ spring:
   datasource:
     url: ${BILLING_DATABASE_URL:jdbc:postgresql://localhost:5432/catalog_studio_supplier}
     username: ${BILLING_DATABASE_USER:catalog_studio}
-    password: ${BILLING_DATABASE_PASSWORD:catalog_studio}
+    password: ${BILLING_DATABASE_PASSWORD}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
@@ -19,7 +19,7 @@ spring:
 
 catalogstudio:
   jwt:
-    secret: ${JWT_SECRET:change-this-to-a-256-bit-secret-key-for-catalog-studio}
+    secret: ${JWT_SECRET}
   billing-ledger:
     messaging-enabled: ${MESSAGING_ENABLED:true}
 

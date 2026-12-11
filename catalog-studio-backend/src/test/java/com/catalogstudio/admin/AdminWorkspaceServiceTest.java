@@ -117,22 +117,18 @@ class AdminWorkspaceServiceTest {
         when(subscriptionRepository.findFirstByUserIdOrderByCreatedAtDesc(11L)).thenReturn(Optional.of(expired));
         when(featureAccessService.mapFor(seller)).thenReturn(Map.of("meesho_calculator", true));
         when(subscriptionAccessService.statusOf(seller)).thenReturn(status("BASIC", true));
-        when(properties.cors()).thenReturn(new CatalogStudioProperties.Cors(List.of("https://catalogstudio.in")));
-        when(templatedEmailService.send(eq("plan-activated"), eq("seller@example.com"), org.mockito.ArgumentMatchers.<Map<String, String>>any()))
-                .thenReturn(true);
+        // Activation (ledger record, audit, plan-activated email) is owned by SubscriptionActivationService;
+        // the admin workspace must delegate to it rather than duplicate that logic.
+        when(subscriptionActivationService.activatePaid(eq(seller), eq(basic), eq("MANUAL"), eq("UTR123"),
+                eq("Activated by admin after payment confirmation"), org.mockito.ArgumentMatchers.isNull(),
+                eq(superAdmin))).thenReturn(expired);
 
         workspaceService.applySubscription(seller.getUuid(), new AdminSubscriptionActionRequest(
                 "ACTIVATE", "BASIC", "UTR123", null));
 
-        assertThat(expired.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
-        assertThat(expired.getEndDate()).isEqualTo(LocalDate.now().plusMonths(1));
-        verify(paymentTransactionService).record(
-                eq(seller), eq(basic), eq(TransactionType.ACTIVATION), eq(TransactionStatus.SUCCESS),
-                eq("MANUAL"), eq("UTR123"),
-                eq("Activated after WhatsApp payment confirmation · no promo code"),
-                org.mockito.ArgumentMatchers.any());
-        verify(templatedEmailService).send(
-                eq("plan-activated"), eq("seller@example.com"), org.mockito.ArgumentMatchers.<Map<String, String>>any());
+        verify(subscriptionActivationService).activatePaid(eq(seller), eq(basic), eq("MANUAL"), eq("UTR123"),
+                eq("Activated by admin after payment confirmation"), org.mockito.ArgumentMatchers.isNull(),
+                eq(superAdmin));
     }
 
     @Test

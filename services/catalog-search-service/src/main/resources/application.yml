@@ -8,7 +8,7 @@ spring:
     # Point to PostgreSQL Read Replica in 100k+ scale; defaults to supplier DB locally.
     url: ${CATALOG_READ_DATABASE_URL:jdbc:postgresql://localhost:5432/catalog_studio_supplier}
     username: ${CATALOG_READ_DATABASE_USER:catalog_studio}
-    password: ${CATALOG_READ_DATABASE_PASSWORD:catalog_studio}
+    password: ${CATALOG_READ_DATABASE_PASSWORD}
     hikari:
       read-only: true
       maximum-pool-size: 20
@@ -22,7 +22,7 @@ spring:
 
 catalogstudio:
   jwt:
-    secret: ${JWT_SECRET:change-this-to-a-256-bit-secret-key-for-catalog-studio}
+    secret: ${JWT_SECRET}
 
 management:
   endpoints:

@@ -189,6 +189,25 @@ services:
     ports: !override
       - "127.0.0.1:8083:8083"
 
+  billing-ledger-service:
+    environment:
+      BILLING_DATABASE_URL: jdbc:postgresql://postgres:5432/catalog_studio_supplier
+      BILLING_DATABASE_USER: catalog_studio
+      BILLING_DATABASE_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-catalogstudio}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-catalogstudio}
+      MESSAGING_ENABLED: "true"
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+
+  catalog-search-service:
+    environment:
+      CATALOG_READ_DATABASE_URL: jdbc:postgresql://postgres:5432/catalog_studio_supplier
+      CATALOG_READ_DATABASE_USER: catalog_studio
+      CATALOG_READ_DATABASE_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+
   api-gateway:
     environment:
       SERVER_PORT: "8080"

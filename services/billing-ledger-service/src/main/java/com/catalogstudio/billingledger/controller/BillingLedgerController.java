@@ -24,6 +24,8 @@ public class BillingLedgerController {
     @GetMapping("/summary")
     public ApiResponse<Map<String, Object>> summary() {
         Long userId = SecurityUtils.currentUserId();
+        // Single aggregate row (no GROUP BY) so a seller with no store yet gets zeros instead of
+        // an EmptyResultDataAccessException, and multiple stores owned by one user are summed.
         Map<String, Object> row = jdbc.queryForMap("""
                 SELECT
                     COUNT(o.id) AS total_bills,
@@ -34,13 +36,13 @@ public class BillingLedgerController {
                     COALESCE(SUM(o.grand_total), 0) AS total_billed,
                     (SELECT COALESCE(SUM(p.current_balance), 0)
                      FROM wholesale_parties p
-                     WHERE p.store_id = s.id) AS total_receivable
+                     JOIN wholesale_stores ps ON ps.id = p.store_id
+                     WHERE ps.owner_user_id = ?) AS total_receivable
                 FROM wholesale_stores s
                 LEFT JOIN wholesale_orders o
                   ON o.store_id = s.id AND o.status IN ('ACCEPTED', 'FULFILLED')
                 WHERE s.owner_user_id = ?
-                GROUP BY s.id
-                """, userId);
+                """, userId, userId);
         return ApiResponse.ok(row);
     }
 

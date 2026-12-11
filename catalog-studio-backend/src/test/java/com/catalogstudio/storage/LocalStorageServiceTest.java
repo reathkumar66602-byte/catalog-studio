@@ -21,11 +21,11 @@ class LocalStorageServiceTest {
             new CatalogStudioProperties.Mail(false, "zoho", "smtp.zoho.in", 587, "", "", "", "Catalog Studio", true,
                     "https://api.zeptomail.in/v1.1/email", "", ""),
             new CatalogStudioProperties.Otp(false, 6, 10, 5, 60, true),
-            new CatalogStudioProperties.Google(""),
+            new CatalogStudioProperties.Google("", ""),
             new CatalogStudioProperties.Billing("919560111849"),
             new CatalogStudioProperties.Tingily("https://engine1.tingily.com", "", "", "", 40),
             new CatalogStudioProperties.Whatsapp(false, "meta", "", "", "", "", "", "body", "en"),
-            new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "body"),
+            new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "", "", "", "", "body", "", ""),
             new CatalogStudioProperties.MeeshoPanel("https://supplier.meesho.com", false),
             new CatalogStudioProperties.Oms(
                     new CatalogStudioProperties.Oms.Flipkart(false, "", "", ""),

@@ -87,17 +87,17 @@ class AuthServiceGoogleAndEmailTest {
         when(featureAccessService.enabledKeys(any())).thenReturn(List.of("dashboard"));
         when(subscriptionAccessService.statusOf(any(User.class))).thenReturn(
                 new SubscriptionStatusResponse(
-                        "TRIAL", "ACTIVE", "ACTIVE", true, false,
-                        LocalDate.now(), LocalDate.now().plusDays(14), 14, null, null));
+                        "TRIAL", "ACTIVE", "ACTIVE",
+                        LocalDate.now().toString(), LocalDate.now().plusDays(14).toString(),
+                        true, false, true, 14L, null, null, 14, null, null, null, null));
 
         CatalogStudioProperties props = new CatalogStudioProperties(
                 new CatalogStudioProperties.Jwt("test-jwt-secret-key-at-least-32-chars-long-1234", 60, 30),
-                null, null, null,
                 new CatalogStudioProperties.Cors(List.of("http://localhost:5173")),
-                null, null, null,
+                null, null, null, null, null, null,
                 new CatalogStudioProperties.Otp(false, 6, 10, 5, 60, false),
                 new CatalogStudioProperties.Google("", "google-client-id-123.apps.googleusercontent.com"),
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
         jwtService = new JwtService(props);
 
         authService = new AuthService(

@@ -39,11 +39,11 @@ class AmazonOAuthServiceTest {
                 new CatalogStudioProperties.Seed("a", "b", "c", "d"),
                 new CatalogStudioProperties.Mail(false, "zoho", "h", 587, "", "", "", "CS", true, "", "", ""),
                 new CatalogStudioProperties.Otp(false, 6, 10, 5, 60, false),
-                new CatalogStudioProperties.Google(""),
+                new CatalogStudioProperties.Google("", ""),
                 new CatalogStudioProperties.Billing("91"),
                 new CatalogStudioProperties.Tingily("https://x", "", "", "", 40),
                 new CatalogStudioProperties.Whatsapp(false, "meta", "", "", "", "", "", "body", "en"),
-                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "body"),
+                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "", "", "", "", "body", "", ""),
                 new CatalogStudioProperties.MeeshoPanel("https://supplier.meesho.com", false),
                 new CatalogStudioProperties.Oms(
                         new CatalogStudioProperties.Oms.Flipkart(false, "", "", ""),
