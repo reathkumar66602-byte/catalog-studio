@@ -1,0 +1,36 @@
+{
+  "browser": {
+    "browserName": "chromium",
+    "launchOptions": {
+      "channel": "chrome",
+      "headless": false
+    },
+    "contextOptions": {
+      "viewport": { "width": 1440, "height": 900 }
+    }
+  },
+  "capabilities": [
+    "vision",
+    "pdf",
+    "devtools",
+    "testing",
+    "network",
+    "storage"
+  ],
+  "console": {
+    "level": "warning"
+  },
+  "outputDir": "d:/catalog-studio/qa-evidence",
+  "imageResponses": "allow",
+  "timeouts": {
+    "action": 15000,
+    "navigation": 60000,
+    "settle": 800
+  },
+  "codegen": "typescript",
+  "testIdAttribute": "data-testid",
+  "secrets": {
+    "CS_TEST_EMAIL": "vishalmishra66602@gmail.com",
+    "CS_TEST_PASSWORD": "Bharat@2025"
+  }
+}

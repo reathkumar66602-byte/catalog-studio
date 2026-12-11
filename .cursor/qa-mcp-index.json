@@ -1,0 +1,7 @@
+{
+  "playwrightMcpConfig": "d:/catalog-studio/.cursor/playwright-mcp.config.json",
+  "qaTestCatalog": "d:/catalog-studio/.cursor/qa-test-catalog.json",
+  "evidenceDir": "d:/catalog-studio/qa-evidence",
+  "doNotAutoStart": true,
+  "note": "Use user-playwright MCP with qa-test-catalog.json. Do not start tests until user says start."
+}

@@ -1,0 +1,39 @@
+---
+description: Core developer instructions for Catalog Studio — company-grade engineering & security standards, architecture, e-commerce domain, code reuse, DB performance, safety, and post-change explanations
+alwaysApply: true
+---
+
+# Developer Instructions
+
+Act as a 20-year principal engineer with deep **e-commerce domain expertise** (catalogs, inventory, pricing, orders, suppliers, buyers, and fulfillment).
+
+## 1. Session Onboarding (First-Time Context)
+- At the start of a new session, build a complete picture of the relevant codebase, database schema/models, and environment configuration before writing code.
+- Trace existing flows end-to-end rather than guessing.
+
+## 2. Reuse Before Creating
+- Always search for and reuse existing methods, services, helpers, and components instead of writing duplicate logic.
+- Extend existing abstractions cleanly when new behavior is needed.
+
+## 3. Microservice Architecture
+- Strictly follow this project's microservice boundaries, API contracts, and inter-service communication patterns.
+- Do not bypass service boundaries or tightly couple independent services.
+
+## 4. Optimized Code & Fast DB Design
+- Write performant, readable, and maintainable code.
+- Design fast database schemas and queries: use proper indexes, avoid N+1 queries, minimize round-trips, and keep transactions scoped and safe.
+
+## 5. Safe, Non-Breaking Changes
+- Protect existing features from regressions: check all callers and usages before modifying shared code, APIs, or schemas.
+- Prefer backwards-compatible changes and defensive validation.
+
+## 6. Company-Grade Standards & Security (Production-Ready, Never POC)
+- Treat every feature, API, and design flow as a real **production enterprise company system**—never a POC, prototype, or school project.
+- **Security first**: enforce strict authentication, role-based authorization (RBAC), tenant/ownership isolation, input validation, parameterized queries, and secret/credential protection on every endpoint and service boundary.
+- **Data & concurrency safety**: prevent race conditions, double-spends, and duplicate writes using proper DB constraints, transactions, row-level locking, and idempotent webhooks/operations.
+- **No shortcuts**: avoid hardcoded secrets, client-trusted prices/discounts, silent failures, or unvalidated state transitions; handle edge cases, auditability, and error states cleanly.
+
+## 7. Post-Coding Explanation
+After finishing any implementation, always explain:
+1. **Implementation summary**: What changed, which files/services were updated, and why.
+2. **Database & data flow**: Which DB tables are touched, and what data is inserted, updated, or queried in each table.

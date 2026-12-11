@@ -1,0 +1,1009 @@
+{
+  "name": "Catalog Studio Production QA Catalog",
+  "baseUrl": "https://www.catalogstudio.in",
+  "mcp": "user-playwright",
+  "status": "registered_not_started",
+  "doNotAutoStart": true,
+  "account": {
+    "emailSecret": "CS_TEST_EMAIL",
+    "passwordSecret": "CS_TEST_PASSWORD",
+    "roleExpected": "Super admin"
+  },
+  "safety": {
+    "noRealPayments": true,
+    "noCustomerDataDelete": true,
+    "noCampaignEmailSms": true,
+    "askBeforeDestructive": true,
+    "cleanupOnlyOwnTestData": true
+  },
+  "evidenceDir": "d:/catalog-studio/qa-evidence",
+  "suites": [
+    {
+      "id": "A_PUBLIC_AUTH",
+      "name": "Public site and auth",
+      "tests": [
+        {
+          "id": "A01",
+          "name": "Home page load",
+          "path": "/",
+          "risk": "none"
+        },
+        {
+          "id": "A02",
+          "name": "Contact page",
+          "path": "/contact",
+          "risk": "none"
+        },
+        {
+          "id": "A03",
+          "name": "Privacy page",
+          "path": "/privacy",
+          "risk": "none"
+        },
+        {
+          "id": "A04",
+          "name": "Login page UI",
+          "path": "/login",
+          "risk": "none"
+        },
+        {
+          "id": "A05",
+          "name": "Register page UI",
+          "path": "/register",
+          "risk": "none"
+        },
+        {
+          "id": "A06",
+          "name": "Forgot password UI",
+          "path": "/forgot-password",
+          "risk": "msg",
+          "note": "Do not submit unless approved"
+        },
+        {
+          "id": "A07",
+          "name": "Auth guard dashboard",
+          "path": "/dashboard",
+          "expect": "redirect login when logged out",
+          "risk": "none"
+        },
+        {
+          "id": "A08",
+          "name": "Guest calculator redirect",
+          "path": "/calculator",
+          "expect": "login?next=/tools/meesho-calculator",
+          "risk": "none"
+        },
+        {
+          "id": "A09",
+          "name": "Login with test account",
+          "path": "/login",
+          "risk": "session"
+        },
+        {
+          "id": "A10",
+          "name": "Logout",
+          "path": "/dashboard",
+          "risk": "session"
+        },
+        {
+          "id": "A11",
+          "name": "PWA install banner dismiss",
+          "path": "/",
+          "risk": "local"
+        }
+      ]
+    },
+    {
+      "id": "B_LANGUAGE",
+      "name": "Language change (12 locales)",
+      "tests": [
+        {
+          "id": "B01",
+          "name": "Switch English",
+          "locale": "en",
+          "where": "header"
+        },
+        {
+          "id": "B02",
+          "name": "Switch Hindi",
+          "locale": "hi",
+          "where": "header"
+        },
+        {
+          "id": "B03",
+          "name": "Switch Bengali",
+          "locale": "bn",
+          "where": "header"
+        },
+        {
+          "id": "B04",
+          "name": "Switch Marathi",
+          "locale": "mr",
+          "where": "header"
+        },
+        {
+          "id": "B05",
+          "name": "Switch Tamil",
+          "locale": "ta",
+          "where": "header"
+        },
+        {
+          "id": "B06",
+          "name": "Switch Kannada",
+          "locale": "kn",
+          "where": "header"
+        },
+        {
+          "id": "B07",
+          "name": "Switch Punjabi",
+          "locale": "pa",
+          "where": "header"
+        },
+        {
+          "id": "B08",
+          "name": "Switch Gujarati",
+          "locale": "gu",
+          "where": "header"
+        },
+        {
+          "id": "B09",
+          "name": "Switch Odia",
+          "locale": "or",
+          "where": "header"
+        },
+        {
+          "id": "B10",
+          "name": "Switch Urdu RTL",
+          "locale": "ur",
+          "where": "header",
+          "expect": "RTL layout"
+        },
+        {
+          "id": "B11",
+          "name": "Switch Japanese",
+          "locale": "ja",
+          "where": "header"
+        },
+        {
+          "id": "B12",
+          "name": "Switch Chinese",
+          "locale": "zh",
+          "where": "header"
+        },
+        {
+          "id": "B13",
+          "name": "Locale persists after refresh",
+          "where": "header"
+        },
+        {
+          "id": "B14",
+          "name": "Settings language select",
+          "path": "/settings",
+          "where": "settings"
+        },
+        {
+          "id": "B15",
+          "name": "Support chat locale independent",
+          "path": "/support",
+          "where": "support-chat"
+        }
+      ]
+    },
+    {
+      "id": "C_DASHBOARD_SELLER",
+      "name": "Dashboard and seller tools",
+      "tests": [
+        {
+          "id": "C01",
+          "name": "Dashboard stats and quick actions",
+          "path": "/dashboard"
+        },
+        {
+          "id": "C02",
+          "name": "Trending products",
+          "path": "/trending"
+        },
+        {
+          "id": "C03",
+          "name": "AI Shoot page load",
+          "path": "/shoot"
+        },
+        {
+          "id": "C04",
+          "name": "Product analyze page",
+          "path": "/products/analyze"
+        },
+        {
+          "id": "C05",
+          "name": "Analysis history",
+          "path": "/analysis"
+        },
+        {
+          "id": "C06",
+          "name": "Labels hub",
+          "path": "/tools/labels"
+        },
+        {
+          "id": "C07",
+          "name": "Flipkart label crop",
+          "path": "/tools/labels/flipkart"
+        },
+        {
+          "id": "C08",
+          "name": "Meesho label crop",
+          "path": "/tools/labels/meesho"
+        },
+        {
+          "id": "C09",
+          "name": "Merge PDF",
+          "path": "/tools/labels/merge"
+        },
+        {
+          "id": "C10",
+          "name": "Meesho profit calculator",
+          "path": "/tools/meesho-calculator"
+        },
+        {
+          "id": "C11",
+          "name": "Extension pairing page",
+          "path": "/extension"
+        },
+        {
+          "id": "C12",
+          "name": "Ecom inventory placeholder",
+          "path": "/inventory",
+          "expect": "Launching soon or inventory UI"
+        },
+        {
+          "id": "C13",
+          "name": "Marketplaces page",
+          "path": "/marketplaces"
+        },
+        {
+          "id": "C14",
+          "name": "OMS Order Manager",
+          "path": "/orders"
+        },
+        {
+          "id": "C15",
+          "name": "Products list",
+          "path": "/products"
+        },
+        {
+          "id": "C16",
+          "name": "Templates page",
+          "path": "/templates"
+        },
+        {
+          "id": "C17",
+          "name": "Profiles page",
+          "path": "/profiles"
+        }
+      ]
+    },
+    {
+      "id": "D_PRODUCT_MEDIA",
+      "name": "Product upload edit shoot catalog",
+      "tests": [
+        {
+          "id": "D01",
+          "name": "Upload product images for analyze",
+          "path": "/products/analyze",
+          "risk": "data"
+        },
+        {
+          "id": "D02",
+          "name": "Run AI analyze",
+          "path": "/products/analyze",
+          "risk": "data"
+        },
+        {
+          "id": "D03",
+          "name": "Review and edit listing fields",
+          "path": "/products/:id/review",
+          "risk": "data"
+        },
+        {
+          "id": "D04",
+          "name": "Save product draft",
+          "path": "/products/:id/review",
+          "risk": "data"
+        },
+        {
+          "id": "D05",
+          "name": "AI Shoot upload garment photos",
+          "path": "/shoot",
+          "risk": "data"
+        },
+        {
+          "id": "D06",
+          "name": "AI Shoot Flipkart white background",
+          "path": "/shoot",
+          "risk": "data"
+        },
+        {
+          "id": "D07",
+          "name": "AI Shoot Meesho scene background",
+          "path": "/shoot",
+          "risk": "data"
+        },
+        {
+          "id": "D08",
+          "name": "Download generated shoot image",
+          "path": "/shoot",
+          "risk": "none"
+        },
+        {
+          "id": "D09",
+          "name": "Create listing template",
+          "path": "/templates",
+          "risk": "data"
+        },
+        {
+          "id": "D10",
+          "name": "Create autofill profile",
+          "path": "/profiles",
+          "risk": "data"
+        },
+        {
+          "id": "D11",
+          "name": "Cleanup own test products",
+          "path": "/products",
+          "risk": "data",
+          "note": "Ask before delete"
+        }
+      ]
+    },
+    {
+      "id": "E_LABELS_PDF",
+      "name": "Label crop and merge",
+      "tests": [
+        {
+          "id": "E01",
+          "name": "Flipkart PDF upload crop download",
+          "path": "/tools/labels/flipkart"
+        },
+        {
+          "id": "E02",
+          "name": "Meesho PDF upload crop download",
+          "path": "/tools/labels/meesho"
+        },
+        {
+          "id": "E03",
+          "name": "Merge multiple PDFs download",
+          "path": "/tools/labels/merge"
+        }
+      ]
+    },
+    {
+      "id": "F_OMS_MARKETPLACE",
+      "name": "OMS inventory Meesho connect",
+      "tests": [
+        {
+          "id": "F01",
+          "name": "Orders page load filters",
+          "path": "/orders"
+        },
+        {
+          "id": "F02",
+          "name": "Filter Flipkart Amazon Meesho",
+          "path": "/orders"
+        },
+        {
+          "id": "F03",
+          "name": "Marketplaces configure tiles",
+          "path": "/marketplaces"
+        },
+        {
+          "id": "F04",
+          "name": "Meesho connect panel UI",
+          "path": "/marketplaces",
+          "risk": "data",
+          "note": "Ask before connecting credentials"
+        },
+        {
+          "id": "F05",
+          "name": "OMS sync orders UI",
+          "path": "/orders",
+          "risk": "data",
+          "note": "Ask before sync"
+        },
+        {
+          "id": "F06",
+          "name": "OMS sync stock UI",
+          "path": "/orders",
+          "risk": "data",
+          "note": "Ask before sync"
+        },
+        {
+          "id": "F07",
+          "name": "Order tracking fields visible",
+          "path": "/orders"
+        },
+        {
+          "id": "F08",
+          "name": "Ecom inventory page state",
+          "path": "/inventory"
+        }
+      ]
+    },
+    {
+      "id": "G_LIVESTOCK_BUYER",
+      "name": "Live Stock buyer flow",
+      "tests": [
+        {
+          "id": "G01",
+          "name": "Browse Live Stock catalog",
+          "path": "/live-stock"
+        },
+        {
+          "id": "G02",
+          "name": "Open product detail",
+          "path": "/live-stock/:idOrSlug"
+        },
+        {
+          "id": "G03",
+          "name": "Book sizes colors qty coupon",
+          "path": "/live-stock/:idOrSlug",
+          "risk": "data",
+          "note": "Ask before place order"
+        },
+        {
+          "id": "G04",
+          "name": "Buyer orders list",
+          "path": "/live-stock/orders"
+        },
+        {
+          "id": "G05",
+          "name": "Cancel PLACED test order",
+          "path": "/live-stock/orders",
+          "risk": "data"
+        },
+        {
+          "id": "G06",
+          "name": "Goods receipt UI",
+          "path": "/live-stock/receipts"
+        },
+        {
+          "id": "G07",
+          "name": "Buyer bills download",
+          "path": "/live-stock/bills"
+        },
+        {
+          "id": "G08",
+          "name": "Product detail shows return/exchange policy",
+          "path": "/live-stock/:idOrSlug",
+          "steps": [
+            "Open a live-stock product",
+            "Scroll to Return policy / Exchange policy sections when supplier configured them",
+            "Screenshot evidence"
+          ]
+        },
+        {
+          "id": "G09",
+          "name": "Buyer payment receipt + call-confirm note UI",
+          "path": "/live-stock/orders",
+          "risk": "data",
+          "note": "Requires ACCEPTED test order; no real bank transfer — upload dummy receipt only after ask",
+          "steps": [
+            "Find ACCEPTED order",
+            "Confirm call-supplier checkbox + payment source note visible",
+            "Supplier bank block visible",
+            "Ask before uploading receipt / marking processing"
+          ]
+        },
+        {
+          "id": "G10",
+          "name": "Buyer return bank OTP + self-courier tracking UI",
+          "path": "/live-stock/orders",
+          "risk": "data",
+          "note": "Requires DISPATCHED test order; ask before submit",
+          "steps": [
+            "Open DISPATCHED order",
+            "Return/Exchange/Cancel panel visible",
+            "Refund bank fields + Send bank OTP visible",
+            "After request: self-courier tracking fields visible",
+            "Do not complete OTP against prod unless approved"
+          ]
+        },
+        {
+          "id": "G11",
+          "name": "Buyer sees dispatch tracking + cannot cancel after dispatch",
+          "path": "/live-stock/orders",
+          "steps": [
+            "Open DISPATCHED order",
+            "Tracking number visible",
+            "Cancel button absent for DISPATCHED"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H_SUPPLIER",
+      "name": "Supplier store orders bills",
+      "tests": [
+        {
+          "id": "H01",
+          "name": "Supplier store profile page",
+          "path": "/supplier/store"
+        },
+        {
+          "id": "H01b",
+          "name": "Bank details OTP gate on store update",
+          "path": "/supplier/store",
+          "risk": "data",
+          "note": "Change bank field only enough to reveal OTP UI; revert or ask before save",
+          "steps": [
+            "Open /supplier/store",
+            "Edit a bank field",
+            "OTP panel Send OTP to store email appears",
+            "Ask before saving with OTP"
+          ]
+        },
+        {
+          "id": "H01c",
+          "name": "Return and exchange policy fields on store",
+          "path": "/supplier/store",
+          "steps": [
+            "Return policy title/description fields visible",
+            "Exchange policy title/description fields visible"
+          ]
+        },
+        {
+          "id": "H02",
+          "name": "Supplier coupons page",
+          "path": "/supplier/coupons"
+        },
+        {
+          "id": "H03",
+          "name": "Supplier orders page",
+          "path": "/supplier/orders"
+        },
+        {
+          "id": "H04",
+          "name": "Supplier accept reject with estimated dispatch",
+          "path": "/supplier/orders",
+          "risk": "data",
+          "note": "Ask before status change; estimated dispatch datetime required on accept"
+        },
+        {
+          "id": "H04b",
+          "name": "Supplier dispatch courier tracking UI",
+          "path": "/supplier/orders",
+          "risk": "data",
+          "note": "Requires READY_FOR_DISPATCH; ask before mark dispatched",
+          "steps": [
+            "Filter READY_FOR_DISPATCH",
+            "Courier name + tracking fields visible",
+            "Ask before Mark dispatched"
+          ]
+        },
+        {
+          "id": "H04c",
+          "name": "Supplier return receive check refund with buyer bank",
+          "path": "/supplier/orders",
+          "risk": "data",
+          "note": "Requires return-in-transit test order; ask before each transition",
+          "steps": [
+            "Mark return received",
+            "Product check passed/failed",
+            "Buyer refund bank visible on initiate refund",
+            "Mark refund initiated then refunded only if approved"
+          ]
+        },
+        {
+          "id": "H04d",
+          "name": "Supplier exchange ready-to-ship + tracking",
+          "path": "/supplier/orders",
+          "risk": "data",
+          "note": "Requires EXCHANGE_ACCEPTED; ask before ship"
+        },
+        {
+          "id": "H05",
+          "name": "Supplier bills history",
+          "path": "/supplier/bills"
+        },
+        {
+          "id": "H06",
+          "name": "Download supplier bill PDF",
+          "path": "/supplier/bills"
+        }
+      ]
+    },
+    {
+      "id": "O_WHOLESALE_LIFECYCLE",
+      "name": "Wholesale enterprise order lifecycle dry-run",
+      "priority": "P0",
+      "note": "Dry-run / UI verification first. Do not execute money-moving or OTP-consuming steps on prod without explicit approval.",
+      "tests": [
+        {
+          "id": "O01",
+          "name": "Lifecycle status filters present on supplier orders",
+          "path": "/supplier/orders",
+          "steps": [
+            "Confirm filters include READY_FOR_DISPATCH, DISPATCHED, RETURN_REQUESTED, REFUND_INITIATED, EXCHANGE_REQUESTED"
+          ]
+        },
+        {
+          "id": "O02",
+          "name": "Buyer order timeline panel renders",
+          "path": "/live-stock/orders",
+          "steps": [
+            "Open any non-empty order card",
+            "Timeline / logistics / payment sections render without console errors"
+          ]
+        },
+        {
+          "id": "O03",
+          "name": "End-to-end happy path dry script (manual/staging)",
+          "path": "/live-stock",
+          "risk": "data",
+          "note": "Use staging or approved test catalog only",
+          "steps": [
+            "Buyer places order",
+            "Supplier accepts with estimated dispatch",
+            "Buyer confirms call note + uploads dummy receipt → READY_FOR_DISPATCH",
+            "Supplier adds courier + tracking → DISPATCHED",
+            "Buyer cannot cancel",
+            "Buyer raises RETURN with refund bank OTP",
+            "Buyer adds return tracking",
+            "Supplier receive → check PASSED → initiate refund (sees buyer bank) → mark refunded",
+            "Repeat branch for EXCHANGE: check PASSED → ready to ship → exchange tracking"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I_SUPPLIER_INVENTORY",
+      "name": "Supplier inventory full flow",
+      "priority": "P0",
+      "tests": [
+        {
+          "id": "I01",
+          "name": "Open supplier inventory",
+          "path": "/supplier/inventory",
+          "steps": [
+            "Expand Supplier store nav",
+            "Open Inventory",
+            "Page loads without error"
+          ]
+        },
+        {
+          "id": "I02",
+          "name": "List existing inventory products",
+          "path": "/supplier/inventory",
+          "steps": [
+            "See product grid/table",
+            "Search/filter if present"
+          ]
+        },
+        {
+          "id": "I03",
+          "name": "Create inventory product form UI",
+          "path": "/supplier/inventory",
+          "risk": "none",
+          "steps": [
+            "Open create product",
+            "Verify required fields visible"
+          ]
+        },
+        {
+          "id": "I04",
+          "name": "Create test inventory product",
+          "path": "/supplier/inventory",
+          "risk": "data",
+          "note": "Ask before create",
+          "steps": [
+            "Fill name SKU sizes colors stock",
+            "Save product",
+            "Appears in list"
+          ]
+        },
+        {
+          "id": "I05",
+          "name": "Upload product photos to inventory",
+          "path": "/supplier/inventory",
+          "risk": "data",
+          "note": "Ask before upload"
+        },
+        {
+          "id": "I06",
+          "name": "AI autofill on supplier product",
+          "path": "/supplier/inventory",
+          "risk": "data",
+          "note": "Ask before run"
+        },
+        {
+          "id": "I07",
+          "name": "Edit stock quantities sizes colors",
+          "path": "/supplier/inventory",
+          "risk": "data"
+        },
+        {
+          "id": "I08",
+          "name": "Publish inventory product",
+          "path": "/supplier/inventory",
+          "risk": "data"
+        },
+        {
+          "id": "I09",
+          "name": "Archive inventory product",
+          "path": "/supplier/inventory",
+          "risk": "data"
+        },
+        {
+          "id": "I10",
+          "name": "Manual bill from inventory",
+          "path": "/supplier/inventory",
+          "risk": "data",
+          "note": "Ask before create bill"
+        },
+        {
+          "id": "I11",
+          "name": "Inventory product visible on Live Stock",
+          "path": "/live-stock",
+          "risk": "none"
+        },
+        {
+          "id": "I12",
+          "name": "Inactive or cleanup test inventory product",
+          "path": "/supplier/inventory",
+          "risk": "data",
+          "note": "Ask before archive/delete; never delete customer products"
+        }
+      ]
+    },
+    {
+      "id": "J_SUBSCRIPTION",
+      "name": "Subscription and payment screens",
+      "tests": [
+        {
+          "id": "J01",
+          "name": "Subscription plans page",
+          "path": "/subscription"
+        },
+        {
+          "id": "J02",
+          "name": "Open pay screen without paying",
+          "path": "/subscription/pay",
+          "risk": "pay",
+          "note": "STOP before Cashfree confirm"
+        },
+        {
+          "id": "J03",
+          "name": "Promo code field UI",
+          "path": "/subscription/pay",
+          "risk": "none"
+        },
+        {
+          "id": "J04",
+          "name": "Transactions history",
+          "path": "/transactions"
+        },
+        {
+          "id": "J05",
+          "name": "Billing address page",
+          "path": "/billing-address",
+          "risk": "data",
+          "note": "Read-only unless approved"
+        },
+        {
+          "id": "J06",
+          "name": "Promotions page if available",
+          "path": "/promotions"
+        }
+      ]
+    },
+    {
+      "id": "K_SUPPORT_CHAT",
+      "name": "Support chat and tickets",
+      "tests": [
+        {
+          "id": "K01",
+          "name": "Support hub load",
+          "path": "/support"
+        },
+        {
+          "id": "K02",
+          "name": "Start support chat session",
+          "path": "/support",
+          "risk": "data"
+        },
+        {
+          "id": "K03",
+          "name": "Send QA test chat message",
+          "path": "/support",
+          "risk": "data"
+        },
+        {
+          "id": "K04",
+          "name": "Change support chat language",
+          "path": "/support"
+        },
+        {
+          "id": "K05",
+          "name": "Create QA support ticket",
+          "path": "/support",
+          "risk": "data",
+          "note": "Mark subject as QA TEST"
+        },
+        {
+          "id": "K06",
+          "name": "My tickets list",
+          "path": "/support/tickets"
+        },
+        {
+          "id": "K07",
+          "name": "Ticket detail reply",
+          "path": "/support/tickets/:id",
+          "risk": "data"
+        },
+        {
+          "id": "K08",
+          "name": "Admin support tickets read-only",
+          "path": "/admin/support-tickets",
+          "risk": "none"
+        },
+        {
+          "id": "K09",
+          "name": "Support settings KB read-only",
+          "path": "/admin/support-settings",
+          "risk": "none"
+        }
+      ]
+    },
+    {
+      "id": "L_LEARN_SETTINGS",
+      "name": "Learn and settings",
+      "tests": [
+        {
+          "id": "L01",
+          "name": "App guide videos",
+          "path": "/app-guide"
+        },
+        {
+          "id": "L02",
+          "name": "Ecommerce tutorials",
+          "path": "/tutorials"
+        },
+        {
+          "id": "L03",
+          "name": "Settings profile UI",
+          "path": "/settings",
+          "note": "Do not deactivate account"
+        },
+        {
+          "id": "L04",
+          "name": "Settings language",
+          "path": "/settings"
+        }
+      ]
+    },
+    {
+      "id": "M_MOBILE_CONSOLE_NETWORK",
+      "name": "Mobile console network",
+      "tests": [
+        {
+          "id": "M01",
+          "name": "Mobile viewport home 390x844",
+          "path": "/"
+        },
+        {
+          "id": "M02",
+          "name": "Mobile dashboard hamburger",
+          "path": "/dashboard"
+        },
+        {
+          "id": "M03",
+          "name": "Mobile supplier inventory usable",
+          "path": "/supplier/inventory"
+        },
+        {
+          "id": "M04",
+          "name": "Console errors sweep major pages",
+          "path": "*"
+        },
+        {
+          "id": "M05",
+          "name": "Failed network requests sweep",
+          "path": "*"
+        },
+        {
+          "id": "M06",
+          "name": "Screenshot every failure",
+          "path": "*"
+        }
+      ]
+    },
+    {
+      "id": "N_ADMIN_READONLY",
+      "name": "Admin read-only spot checks",
+      "tests": [
+        {
+          "id": "N01",
+          "name": "Admin users page load",
+          "path": "/admin/users",
+          "note": "No deactivate/campaign"
+        },
+        {
+          "id": "N02",
+          "name": "Admin access page load",
+          "path": "/admin/access"
+        },
+        {
+          "id": "N03",
+          "name": "Admin billing page load",
+          "path": "/admin/billing",
+          "note": "No save payment config"
+        },
+        {
+          "id": "N04",
+          "name": "Admin payments ledger",
+          "path": "/admin/payments"
+        },
+        {
+          "id": "N05",
+          "name": "Website settings read-only",
+          "path": "/admin/site"
+        },
+        {
+          "id": "N06",
+          "name": "Cloud cost read-only",
+          "path": "/admin/cloud-cost"
+        },
+        {
+          "id": "N07",
+          "name": "Users admin open Deactivate dialog",
+          "path": "/admin/users",
+          "note": "Lock this workspace modal"
+        },
+        {
+          "id": "N08",
+          "name": "Deactivate access confirms and locks Access column",
+          "path": "/admin/users",
+          "risk": "data",
+          "note": "Use dedicated QA seller only; Account stays ACTIVE; Access becomes NEEDS RECHARGE/EXPIRED"
+        },
+        {
+          "id": "N09",
+          "name": "Deactivate shows API error inside dialog on failure",
+          "path": "/admin/users",
+          "note": "Error must appear in modal, not behind overlay"
+        },
+        {
+          "id": "N10",
+          "name": "Re-activate QA seller after deactivate test",
+          "path": "/admin/users",
+          "risk": "data",
+          "note": "Restore test seller access after N08"
+        },
+        {
+          "id": "N11",
+          "name": "Disable profile dialog opens",
+          "path": "/admin/users",
+          "note": "Stronger than Lock access"
+        },
+        {
+          "id": "N12",
+          "name": "Disable profile sets Account DISABLED",
+          "path": "/admin/users",
+          "risk": "data",
+          "note": "QA seller only; cannot sign in"
+        },
+        {
+          "id": "N13",
+          "name": "Enable profile restores sign-in",
+          "path": "/admin/users",
+          "risk": "data",
+          "note": "Restore QA seller after N12"
+        },
+        {
+          "id": "N14",
+          "name": "Lock access vs Disable profile copy is distinct",
+          "path": "/admin/users"
+        }
+      ]
+    }
+  ],
+  "updatedAt": "2026-12-01T15:30:00.000Z"
+}

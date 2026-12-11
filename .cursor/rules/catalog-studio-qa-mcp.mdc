@@ -1,0 +1,19 @@
+---
+description: Catalog Studio production QA via Playwright MCP — use registered test catalog; do not auto-start
+alwaysApply: false
+---
+
+# Catalog Studio QA (Playwright MCP)
+
+When the user asks to run production QA / Playwright tests for Catalog Studio:
+
+1. Use MCP namespace `user-playwright` (not local app).
+2. Base URL: `https://www.catalogstudio.in`
+3. Load test catalog: `.cursor/qa-test-catalog.json` (121 tests, 14 suites).
+4. Include suite `I_SUPPLIER_INVENTORY` (supplier inventory full flow).
+5. Credentials are in Playwright MCP secrets: `CS_TEST_EMAIL`, `CS_TEST_PASSWORD`.
+6. Safety: no real payments; no customer deletes; no campaigns/SMS; ask before data-changing steps.
+7. Evidence: `qa-evidence/`
+8. Do **not** start tests unless the user explicitly says to start.
+
+Suites: A_PUBLIC_AUTH, B_LANGUAGE, C_DASHBOARD_SELLER, D_PRODUCT_MEDIA, E_LABELS_PDF, F_OMS_MARKETPLACE, G_LIVESTOCK_BUYER, H_SUPPLIER, I_SUPPLIER_INVENTORY, J_SUBSCRIPTION, K_SUPPORT_CHAT, L_LEARN_SETTINGS, M_MOBILE_CONSOLE_NETWORK, N_ADMIN_READONLY, O_WHOLESALE_LIFECYCLE.
