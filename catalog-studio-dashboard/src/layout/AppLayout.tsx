@@ -297,9 +297,9 @@ export function AppLayout() {
     <div className="min-h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="flex min-h-dvh">
         <aside
-          className={`${desktopOpen ? "w-64" : "w-20"} hidden min-h-0 shrink-0 border-r border-slate-200 bg-white transition-all dark:border-slate-800 dark:bg-slate-900 md:flex md:flex-col`}
+          className={`${desktopOpen ? "w-64" : "w-20"} sticky top-0 hidden h-dvh shrink-0 border-r border-slate-200 bg-white transition-all dark:border-slate-800 dark:bg-slate-900 md:flex md:flex-col`}
         >
-          <div className="flex items-center gap-3 px-5 py-5">
+          <div className="flex shrink-0 items-center gap-3 px-5 py-5">
             <img src="/logo.svg" alt="Catalog Studio" className="h-10 w-10 rounded-xl" />
             {desktopOpen && (
               <div>
@@ -309,13 +309,15 @@ export function AppLayout() {
             )}
           </div>
           <SidebarNav menu={menu} open={desktopOpen} role={role} locale={locale} pathname={location.pathname} />
-          <button
-            onClick={signOut}
-            className="m-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <LogOut size={18} />
-            {desktopOpen && t("nav.logout")}
-          </button>
+          <div className="shrink-0 border-t border-slate-200 p-3 dark:border-slate-800">
+            <button
+              onClick={signOut}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <LogOut size={18} className="shrink-0" />
+              {desktopOpen && t("nav.logout")}
+            </button>
+          </div>
         </aside>
 
         {mobileOpen && (
@@ -345,13 +347,15 @@ export function AppLayout() {
                 </button>
               </div>
               <SidebarNav menu={menu} open role={role} locale={locale} pathname={location.pathname} />
-              <button
-                onClick={signOut}
-                className="m-3 flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <LogOut size={18} />
-                {t("nav.logout")}
-              </button>
+              <div className="shrink-0 border-t border-slate-200 p-3 dark:border-slate-800">
+                <button
+                  onClick={signOut}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <LogOut size={18} className="shrink-0" />
+                  {t("nav.logout")}
+                </button>
+              </div>
             </aside>
           </div>
         )}
