@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Megaphone } from "lucide-react";
+import { ChevronDown, Megaphone, Sparkles } from "lucide-react";
 import { apiErrorMessage } from "../../api/client";
-import { openCashfreeCheckout } from "../subscription/cashfreeCheckout";
 import { promoCampaignApi } from "./api";
 import type {
   AudienceBand,
   AudienceTargeting,
   InterestCategory,
-  PromoCampaign,
   PromoChannel,
+  PromoCopySuggestion,
   PromoUpsert,
   RegistrationSort,
+  SmsTemplateShape,
 } from "./types";
 
 const KINDS = [
@@ -42,8 +42,54 @@ function inr(value?: number | null) {
   })}`;
 }
 
-function iso(value: string) {
-  return value ? new Date(value).toISOString() : undefined;
+function iso(value: string, endOfDay = false) {
+  if (!value) return undefined;
+  // datetime-local already includes "YYYY-MM-DDTHH:mm" — do not append T00:00 again.
+  if (value.includes("T")) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
+  }
+  if (endOfDay) {
+    // Date-only inputs are midnight local; include the full selected calendar day.
+    return new Date(`${value}T23:59:59.999`).toISOString();
+  }
+  return new Date(`${value}T00:00:00.000`).toISOString();
+}
+
+const JOURNEY_STEPS = [
+  "Create offer",
+  "Check audience",
+  "Submit for review",
+  "Pay after approval",
+  "We send the promotion",
+] as const;
+
+const SMS_GREETING_MAX = 30;
+const SMS_WHITELIST_URL = "https://catalogstudio.in";
+
+function localSmsIssues(_shape: SmsTemplateShape, productName: string): string[] {
+  const value = productName.trim();
+  const issues: string[] = [];
+  if (!value) issues.push(`Enter the product name (max ${SMS_GREETING_MAX} characters). Example: saree, shoes.`);
+  if (value.length > SMS_GREETING_MAX) issues.push(`Product name must be ${SMS_GREETING_MAX} characters or less.`);
+  if (/(?:\+?91[\s-]*)?[6-9]\d{9}/.test(value)) {
+    issues.push("Do not put phone numbers in SMS. Put them on your landing page.");
+  }
+  if (/https?:\/\//i.test(value)) {
+    issues.push("Do not put links in the product name. Catalogue link SMS already includes the approved URL.");
+  }
+  if (value && !/^[a-zA-Z0-9\s]+$/.test(value)) {
+    issues.push("Product name may only use letters, numbers, and spaces (DLT alphanumeric slot).");
+  }
+  return issues;
+}
+
+function localSmsBody(shape: SmsTemplateShape, productName: string): string {
+  const product = (productName.trim() || "product").slice(0, SMS_GREETING_MAX);
+  if (shape === "LINK") {
+    return `Hello Partner, new wholesale ${product} deals are live today. View the catalogue at ${SMS_WHITELIST_URL} Reply STOP to opt out.`;
+  }
+  return `Hello Partner, new wholesale ${product} deals are live today. Check your catalogue for rates. Reply STOP to opt out.`;
 }
 
 function flattenInterests(tree: InterestCategory[], depth = 0): Array<InterestCategory & { depth: number }> {
@@ -110,6 +156,10 @@ export function PromoCampaignsPage() {
   const [touchedSubmit, setTouchedSubmit] = useState(false);
   const [showMoreAudience, setShowMoreAudience] = useState(false);
   const [showMoreOffer, setShowMoreOffer] = useState(false);
+  const [smsTemplateShape, setSmsTemplateShape] = useState<SmsTemplateShape>("CONTENT");
+  const [smsGreeting, setSmsGreeting] = useState("");
+  const [copySuggestions, setCopySuggestions] = useState<PromoCopySuggestion[]>([]);
+  const [copySuggestNote, setCopySuggestNote] = useState("");
 
   const capabilities = useQuery({
     queryKey: ["promo-capabilities"],
@@ -154,7 +204,7 @@ export function PromoCampaignsPage() {
     recipientLimit: audienceBand === "CUSTOM" ? recipientLimit : undefined,
     accountTypes,
     registeredFrom: iso(registeredFrom),
-    registeredTo: iso(registeredTo),
+    registeredTo: iso(registeredTo, true),
     registrationSort,
     midJoinDate: registrationSort === "MID_FROM_DATE" ? midJoinDate || undefined : undefined,
     states: selectedStates,
@@ -169,9 +219,16 @@ export function PromoCampaignsPage() {
   ]);
 
   const quote = useQuery({
-    queryKey: ["promo-quote", channels, audienceBand, intervalClass, recurrenceCount],
-    enabled: channels.length > 0,
-    queryFn: () => promoCampaignApi.quote({ channels, audienceBand, recurrenceCount, intervalClass }),
+    queryKey: ["promo-quote", channels, audienceBand, intervalClass, recurrenceCount, recipientLimit],
+    enabled: channels.length > 0 && (audienceBand !== "CUSTOM" || recipientLimit >= 1),
+    queryFn: () =>
+      promoCampaignApi.quote({
+        channels,
+        audienceBand,
+        recurrenceCount,
+        intervalClass,
+        recipientLimit: audienceBand === "CUSTOM" ? recipientLimit : undefined,
+      }),
   });
 
   const preview = useMutation({
@@ -179,18 +236,99 @@ export function PromoCampaignsPage() {
     onError: (err) => setError(apiErrorMessage(err, "Could not preview audience")),
   });
 
+  const wantsEmailWa = channels.includes("EMAIL") || channels.includes("WHATSAPP");
+  const wantsSms = channels.includes("SMS");
+  const smsOnly = wantsSms && !wantsEmailWa;
+
+  const smsIssues = useMemo(
+    () => (wantsSms ? localSmsIssues(smsTemplateShape, smsGreeting) : []),
+    [wantsSms, smsTemplateShape, smsGreeting],
+  );
+  const smsPreviewBody = useMemo(
+    () => localSmsBody(smsTemplateShape, smsGreeting),
+    [smsTemplateShape, smsGreeting],
+  );
+  const smsApiPreview = useQuery({
+    queryKey: ["promo-sms-preview", smsTemplateShape, smsGreeting],
+    enabled: wantsSms,
+    queryFn: () =>
+      promoCampaignApi.previewSms({
+        smsTemplateShape,
+        smsGreeting: smsGreeting.trim() || undefined,
+      }),
+  });
+
+  const emailWaMessage = description.trim() || promotionalTitle.trim() || "Catalog Studio test offer";
+
+  const testSend = useMutation({
+    mutationFn: () =>
+      promoCampaignApi.testSend({
+        channels,
+        description: emailWaMessage,
+        smsTemplateShape: wantsSms ? smsTemplateShape : undefined,
+        smsGreeting: wantsSms ? smsGreeting.trim() || undefined : undefined,
+      }),
+    onError: (err) => setError(apiErrorMessage(err, "Test send failed")),
+  });
+
+  const suggestCopy = useMutation({
+    mutationFn: () =>
+      promoCampaignApi.suggestCopy({
+        kind,
+        draftTitle: promotionalTitle.trim() || undefined,
+        draftDescription: description.trim() || undefined,
+        ctaText: ctaText.trim() || undefined,
+        landingPageUrl: landingPageUrl.trim() || undefined,
+        hasImage: files.length > 0,
+        hasLink: Boolean(landingPageUrl.trim()),
+      }),
+    onSuccess: (result) => {
+      setCopySuggestions(result.suggestions || []);
+      setCopySuggestNote(result.note || "");
+      setError("");
+    },
+    onError: (err) => setError(apiErrorMessage(err, "Could not generate suggestions")),
+  });
+
+  const canSuggestCopy =
+    wantsEmailWa
+    && !suggestCopy.isPending
+    && Boolean(kind.trim() || promotionalTitle.trim() || description.trim());
+
+  function applyCopySuggestion(item: PromoCopySuggestion) {
+    setPromotionalTitle(item.title || "");
+    setDescription(item.description || "");
+    if (item.ctaText?.trim()) {
+      setCtaText(item.ctaText.trim());
+    }
+  }
+
+  const testSendReady =
+    channels.length > 0
+    && !testSend.isPending
+    && (!wantsEmailWa || emailWaMessage.length >= 10)
+    && (!wantsSms || smsIssues.length === 0)
+    && (!smsOnly || smsGreeting.trim().length > 0);
+
   function payload(submit: boolean): PromoUpsert {
+    const fallbackDescription =
+      description.trim()
+      || promotionalTitle.trim()
+      || (wantsSms ? `SMS promotion ${smsTemplateShape === "LINK" ? "link" : smsGreeting.trim() || "offer"}` : "")
+      || "Catalog Studio promotion";
     return {
       kind,
-      name: name.trim() || promotionalTitle.trim() || "My campaign",
-      objective: objective.trim(),
-      description: description.trim(),
+      name: name.trim() || promotionalTitle.trim() || "My promotion",
+      objective: wantsEmailWa ? objective.trim() : "",
+      description: fallbackDescription,
       promotionalTitle: promotionalTitle.trim(),
-      shortDescription: shortDescription.trim(),
-      ctaText: ctaText.trim(),
-      landingPageUrl: landingPageUrl.trim(),
-      couponCode: couponCode.trim(),
-      discountDetails: discountDetails.trim(),
+      shortDescription: wantsEmailWa ? shortDescription.trim() : "",
+      smsTemplateShape: wantsSms ? smsTemplateShape : undefined,
+      smsGreeting: wantsSms ? smsGreeting.trim() || undefined : undefined,
+      ctaText: wantsEmailWa ? ctaText.trim() : "",
+      landingPageUrl: wantsEmailWa ? landingPageUrl.trim() : "",
+      couponCode: wantsEmailWa ? couponCode.trim() : "",
+      discountDetails: wantsEmailWa ? discountDetails.trim() : "",
       startAt: iso(startAt),
       endAt: iso(endAt),
       timezone,
@@ -207,13 +345,21 @@ export function PromoCampaignsPage() {
     const next: FieldErrors = {};
     if (!channels.length) next.channels = "Please choose how to send (Email is available).";
     if (!promotionalTitle.trim() && !name.trim()) next.promotionalTitle = "Write a short title for your offer.";
-    if (!description.trim()) next.description = "Write a short message about your offer.";
-    if (description.trim().length > 0 && description.trim().length < 10) {
-      next.description = "Please add a little more detail.";
+    if (wantsEmailWa) {
+      if (!description.trim()) next.description = "Write the Email / WhatsApp message.";
+      if (description.trim().length > 0 && description.trim().length < 10) {
+        next.description = "Please add a little more detail.";
+      }
     }
-    if (!isHttpUrl(landingPageUrl)) next.landingPageUrl = "Link should start with https://";
+    if (wantsSms && smsIssues.length) {
+      next.smsGreeting = smsIssues[0];
+    }
+    if (wantsEmailWa && !isHttpUrl(landingPageUrl)) next.landingPageUrl = "Link should start with https://";
     if (audienceBand === "CUSTOM" && (!recipientLimit || recipientLimit < 1)) {
       next.recipientLimit = "Enter how many people to reach.";
+    }
+    if (!startAt) {
+      next.startAt = "Pick when this promotion should send.";
     }
     if (startAt && endAt && new Date(endAt) <= new Date(startAt)) {
       next.endAt = "End date must be after start date.";
@@ -230,7 +376,7 @@ export function PromoCampaignsPage() {
 
   const create = useMutation({
     mutationFn: async () => {
-      const hasFiles = files.length > 0;
+      const hasFiles = wantsEmailWa && files.length > 0;
       let row = await promoCampaignApi.create(payload(!hasFiles));
       if (hasFiles) {
         for (const file of files) row = await promoCampaignApi.uploadImage(row.id, file);
@@ -242,15 +388,7 @@ export function PromoCampaignsPage() {
       queryClient.invalidateQueries({ queryKey: ["promo-campaigns"] });
       navigate(`/promo-campaigns/${row.id}`);
     },
-    onError: (err) => setError(apiErrorMessage(err, "Could not create campaign")),
-  });
-
-  const pay = useMutation({
-    mutationFn: async (row: PromoCampaign) => {
-      if (!row.payment?.paymentSessionId) throw new Error("Payment session is not ready yet");
-      await openCashfreeCheckout(row.payment.paymentSessionId, "production");
-    },
-    onError: (err) => setError(err instanceof Error ? err.message : "Could not open payment"),
+    onError: (err) => setError(apiErrorMessage(err, "Could not create promotion")),
   });
 
   function onSubmit() {
@@ -279,12 +417,24 @@ export function PromoCampaignsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold text-slate-900">Campaigns</h1>
-        <p className="mt-1 text-sm text-slate-600">Tell customers about your offer. We will review it, then you pay and we send it.</p>
+        <h1 className="text-2xl font-semibold text-slate-900">Promotions</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Tell customers about your offer. Catalog Studio reviews it, you pay, then we send only to opted-in customers.
+        </p>
+        <ol className="mt-4 grid gap-2 sm:grid-cols-5">
+          {JOURNEY_STEPS.map((step, index) => (
+            <li
+              key={step}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+            >
+              <span className="font-semibold text-teal-800">{index + 1}.</span> {step}
+            </li>
+          ))}
+        </ol>
       </header>
 
       <div className="flex gap-2 border-b border-slate-200">
-        {([["create", "Create new"], ["mine", "My campaigns"]] as const).map(([value, label]) => (
+        {([["create", "Create new"], ["mine", "My promotions"]] as const).map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -326,10 +476,19 @@ export function PromoCampaignsPage() {
             {!capabilities.isLoading && readyChannels.size === 0 && (
               <p className="mt-2 text-sm text-amber-700">Sending is temporarily unavailable. Please try again later.</p>
             )}
+            <p className="mt-3 text-xs text-slate-500">
+              We only contact people who allow that channel. SMS/WhatsApp include STOP to unsubscribe.
+            </p>
           </Card>
 
           <Card title="2. What is your offer?">
             <div className="space-y-4">
+              {!channels.length && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  First choose Email, WhatsApp, and/or SMS above. We only show fields that match your choice.
+                </p>
+              )}
+
               <SimpleField label="What type of offer is this?" error={showErr("kind")}>
                 <select className={box(showErr("kind"))} value={kind} onChange={(e) => setKind(e.target.value)}>
                   {KINDS.map(([value, label]) => (
@@ -338,7 +497,7 @@ export function PromoCampaignsPage() {
                 </select>
               </SimpleField>
 
-              <SimpleField label="Offer title" required hint="Example: Flat 20% off on kurtis" error={showErr("promotionalTitle")}>
+              <SimpleField label="Offer title" required hint="Example: Flat 20% off this weekend" error={showErr("promotionalTitle")}>
                 <input
                   className={box(showErr("promotionalTitle"))}
                   value={promotionalTitle}
@@ -348,82 +507,260 @@ export function PromoCampaignsPage() {
                 />
               </SimpleField>
 
-              <SimpleField label="Message to customers" required hint="Explain the offer in simple words." error={showErr("description")}>
-                <textarea
-                  className={`min-h-28 ${box(showErr("description"))}`}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  maxLength={4000}
-                  placeholder="Hello! This weekend enjoy 20% off on selected items. Offer valid till Sunday."
-                />
-              </SimpleField>
+              {wantsEmailWa && (
+                <div className="space-y-4 rounded-2xl border border-teal-100 bg-teal-50/40 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-teal-900">Goes on Email / WhatsApp</p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Write roughly — then get 4 professional title + message options. Photos and links stay in their own fields.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!canSuggestCopy}
+                      onClick={() => {
+                        setError("");
+                        suggestCopy.mutate();
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-teal-600 bg-white px-3 py-2 text-xs font-semibold text-teal-900 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {suggestCopy.isPending ? "Writing…" : "Suggest 4 professional versions"}
+                    </button>
+                  </div>
 
-              <SimpleField label="Button text" hint="What customers tap. Example: Shop now">
-                <input className={box()} value={ctaText} onChange={(e) => setCtaText(e.target.value)} maxLength={120} placeholder="Shop now" />
-              </SimpleField>
+                  <SimpleField
+                    label="Your full message"
+                    required
+                    hint="Customers see this exact text on Email and WhatsApp."
+                    error={showErr("description")}
+                  >
+                    <textarea
+                      className={`min-h-28 ${box(showErr("description"))}`}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      maxLength={4000}
+                      placeholder="Hello! This weekend enjoy 20% off on selected items. Offer valid till Sunday."
+                    />
+                  </SimpleField>
 
-              <SimpleField
-                label="Photos (optional)"
-                hint={`Add product or offer photos if you have them. Up to ${MAX_IMAGES}. Not required.`}
-                error={showErr("files")}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="block w-full text-sm"
-                  onChange={(e) => {
-                    onPickFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                {files.length > 0 && (
-                  <ul className="mt-3 space-y-2">
-                    {files.map((file, index) => (
-                      <li key={`${file.name}-${index}`} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                        <span className="truncate pr-3">{file.name}</span>
-                        <button type="button" className="shrink-0 text-rose-700" onClick={() => removeFile(index)}>Remove</button>
-                      </li>
+                  {copySuggestions.length > 0 && (
+                    <div className="space-y-2 rounded-2xl border border-teal-200 bg-white p-3">
+                      <p className="text-xs font-semibold text-teal-900">Pick one to fill title + message</p>
+                      {copySuggestNote ? <p className="text-[11px] text-slate-500">{copySuggestNote}</p> : null}
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {copySuggestions.map((item, index) => (
+                          <button
+                            key={`${item.title}-${index}`}
+                            type="button"
+                            onClick={() => applyCopySuggestion(item)}
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-teal-500 hover:bg-teal-50"
+                          >
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-800">Option {index + 1}</p>
+                            <p className="mt-1 text-sm font-semibold text-slate-900">{item.title}</p>
+                            <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.description}</p>
+                            {item.ctaText ? (
+                              <p className="mt-2 text-[11px] font-medium text-slate-500">Button: {item.ctaText}</p>
+                            ) : null}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <SimpleField label="Button text" hint="What customers tap. Example: Shop now">
+                    <input className={box()} value={ctaText} onChange={(e) => setCtaText(e.target.value)} maxLength={120} placeholder="Shop now" />
+                  </SimpleField>
+
+                  <SimpleField
+                    label="Photos (optional)"
+                    hint={`Up to ${MAX_IMAGES}. Used on Email (and WhatsApp where supported).`}
+                    error={showErr("files")}
+                  >
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="block w-full text-sm"
+                      onChange={(e) => {
+                        onPickFiles(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    {files.length > 0 && (
+                      <ul className="mt-3 space-y-2">
+                        {files.map((file, index) => (
+                          <li key={`${file.name}-${index}`} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-sm">
+                            <span className="truncate pr-3">{file.name}</span>
+                            <button type="button" className="shrink-0 text-rose-700" onClick={() => removeFile(index)}>Remove</button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="mt-1 text-xs text-slate-500">{files.length}/{MAX_IMAGES} selected</p>
+                  </SimpleField>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreOffer((v) => !v)}
+                    className="flex items-center gap-2 text-sm font-semibold text-teal-800"
+                  >
+                    More Email / WhatsApp details
+                    <ChevronDown className={`h-4 w-4 transition ${showMoreOffer ? "rotate-180" : ""}`} />
+                  </button>
+                  {showMoreOffer && (
+                    <div className="grid gap-4 rounded-2xl border border-teal-100 bg-white p-4 sm:grid-cols-2">
+                      <SimpleField label="Internal name" hint="Only you see this">
+                        <input className={box()} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="Weekend wholesale push" />
+                      </SimpleField>
+                      <SimpleField label="Goal (optional)">
+                        <input className={box()} value={objective} onChange={(e) => setObjective(e.target.value)} maxLength={120} placeholder="More weekend orders" />
+                      </SimpleField>
+                      <SimpleField label="Website / product link" error={showErr("landingPageUrl")}>
+                        <input className={box(showErr("landingPageUrl"))} value={landingPageUrl} onChange={(e) => setLandingPageUrl(e.target.value)} placeholder="https://..." />
+                      </SimpleField>
+                      <SimpleField label="Coupon code">
+                        <input className={box()} value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="SUMMER20" />
+                      </SimpleField>
+                      <SimpleField label="Discount details">
+                        <input className={box()} value={discountDetails} onChange={(e) => setDiscountDetails(e.target.value)} placeholder="20% off above ₹999" />
+                      </SimpleField>
+                      <SimpleField label="Short summary">
+                        <input className={box()} value={shortDescription} onChange={(e) => setShortDescription(e.target.value)} maxLength={500} placeholder="Weekend deal on new arrivals" />
+                      </SimpleField>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(wantsEmailWa || wantsSms) && (
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">When should we send it?</p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Pick the date and time. After payment, the promotion runs automatically at that time (or immediately if the time has already passed).
+                    </p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <SimpleField label="Send date & time" required hint="Local time on your device">
+                      <input
+                        className={box(showErr("startAt"))}
+                        type="datetime-local"
+                        value={startAt}
+                        onChange={(e) => setStartAt(e.target.value)}
+                      />
+                    </SimpleField>
+                    <SimpleField label="Offer ends (optional)" error={showErr("endAt")} hint="Shown in the message when relevant">
+                      <input
+                        className={box(showErr("endAt"))}
+                        type="datetime-local"
+                        value={endAt}
+                        onChange={(e) => setEndAt(e.target.value)}
+                      />
+                    </SimpleField>
+                  </div>
+                </div>
+              )}
+
+              {wantsSms && (
+                <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">Goes on SMS only</p>
+                    <p className="mt-1 text-xs text-slate-700">
+                      India DLT rules: SMS uses a <span className="font-semibold">fixed approved template</span>.
+                      You can change the <span className="font-semibold">product name</span> (and optionally include the catalogue link).
+                      Custom store URLs need whitelist + new templates first.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSmsTemplateShape("CONTENT")}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                        smsTemplateShape === "CONTENT" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white/70 text-slate-700"
+                      }`}
+                    >
+                      Product name SMS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSmsTemplateShape("LINK")}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                        smsTemplateShape === "LINK" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white/70 text-slate-700"
+                      }`}
+                    >
+                      Product + catalogue link SMS
+                    </button>
+                  </div>
+                  <SimpleField
+                    label="Product name (wholesale slot)"
+                    required
+                    hint={`Max ${SMS_GREETING_MAX} letters/numbers/spaces. Example: saree, shoes, electronics.`}
+                    error={showErr("smsGreeting")}
+                  >
+                    <input
+                      className={box(showErr("smsGreeting"))}
+                      value={smsGreeting}
+                      onChange={(e) => setSmsGreeting(e.target.value.slice(0, SMS_GREETING_MAX))}
+                      maxLength={SMS_GREETING_MAX}
+                      placeholder="saree"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">{smsGreeting.trim().length}/{SMS_GREETING_MAX}</p>
+                  </SimpleField>
+                  {smsTemplateShape === "LINK" && (
+                    <p className="text-xs text-slate-700">
+                      Link in SMS is locked to our approved URL: <span className="font-medium">{SMS_WHITELIST_URL}</span>.
+                      Seller website / phone belongs on Email/WhatsApp or your landing page — not inside SMS — until more URLs are DLT-approved.
+                    </p>
+                  )}
+                  <div className={`rounded-xl border px-3 py-3 text-xs ${smsIssues.length ? "border-rose-300 bg-rose-50 text-rose-900" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}>
+                    <p className="font-semibold">
+                      {smsIssues.length ? "Fix product name to continue" : "Exact SMS that will be sent"}
+                    </p>
+                    <p className="mt-1 text-[11px] font-medium text-slate-600">
+                      Fixed shell · Your product name fills the wholesale slot · Hello uses Partner
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap text-slate-800">{smsApiPreview.data?.finalSmsBody || smsPreviewBody}</p>
+                    {(smsApiPreview.data?.issues?.length ? smsApiPreview.data.issues : smsIssues).map((issue) => (
+                      <p key={issue} className="mt-1 text-rose-700">• {issue}</p>
                     ))}
-                  </ul>
-                )}
-                <p className="mt-1 text-xs text-slate-500">{files.length}/{MAX_IMAGES} selected</p>
-              </SimpleField>
+                  </div>
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setShowMoreOffer((v) => !v)}
-                className="flex items-center gap-2 text-sm font-semibold text-teal-800"
-              >
-                More offer details
-                <ChevronDown className={`h-4 w-4 transition ${showMoreOffer ? "rotate-180" : ""}`} />
-              </button>
-              {showMoreOffer && (
-                <div className="grid gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:grid-cols-2">
-                  <SimpleField label="Internal name" hint="Only you see this">
-                    <input className={box()} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="Weekend kurtis push" />
-                  </SimpleField>
-                  <SimpleField label="Goal (optional)">
-                    <input className={box()} value={objective} onChange={(e) => setObjective(e.target.value)} maxLength={120} placeholder="More weekend orders" />
-                  </SimpleField>
-                  <SimpleField label="Website / product link" error={showErr("landingPageUrl")}>
-                    <input className={box(showErr("landingPageUrl"))} value={landingPageUrl} onChange={(e) => setLandingPageUrl(e.target.value)} placeholder="https://..." />
-                  </SimpleField>
-                  <SimpleField label="Coupon code">
-                    <input className={box()} value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="SUMMER20" />
-                  </SimpleField>
-                  <SimpleField label="Discount details">
-                    <input className={box()} value={discountDetails} onChange={(e) => setDiscountDetails(e.target.value)} placeholder="20% off above ₹999" />
-                  </SimpleField>
-                  <SimpleField label="Short summary">
-                    <input className={box()} value={shortDescription} onChange={(e) => setShortDescription(e.target.value)} maxLength={500} placeholder="Weekend deal on new arrivals" />
-                  </SimpleField>
-                  <SimpleField label="Start date">
-                    <input className={box()} type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
-                  </SimpleField>
-                  <SimpleField label="End date" error={showErr("endAt")}>
-                    <input className={box(showErr("endAt"))} type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} />
-                  </SimpleField>
+              {channels.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={!testSendReady}
+                    onClick={() => {
+                      setError("");
+                      testSend.mutate();
+                    }}
+                    className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50"
+                  >
+                    {testSend.isPending ? "Sending test…" : "Send test to me only"}
+                  </button>
+                  <p className="text-xs text-slate-500">
+                    {!testSendReady
+                      ? wantsSms && smsIssues.length > 0
+                        ? "Fix the SMS product name first."
+                        : wantsEmailWa && emailWaMessage.length < 10
+                          ? "Write a longer Email/WhatsApp message first."
+                          : "Choose a channel and fill required fields."
+                      : "Sends only to your login email/mobile."}
+                  </p>
+                </div>
+              )}
+              {testSend.data && (
+                <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+                  <p className="font-medium">{testSend.data.note}</p>
+                  {testSend.data.results.map((row) => (
+                    <p key={row.channel} className={row.sent ? "text-emerald-700" : "text-rose-700"}>
+                      {row.channel}: {row.detail}
+                    </p>
+                  ))}
                 </div>
               )}
             </div>
@@ -706,21 +1043,19 @@ export function PromoCampaignsPage() {
             {quote.isLoading && <p className="text-sm text-slate-500">Calculating price…</p>}
             {quote.data && (
               <div className="mb-4 rounded-2xl bg-slate-50 p-4">
-                <p className="text-sm text-slate-600">Estimated total</p>
+                <p className="text-sm text-slate-600">You pay (after approval)</p>
                 <p className="text-2xl font-semibold text-slate-900">{inr(quote.data.payableInr)}</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Band {quote.data.audienceBand} · {quote.data.channels.join(", ")} · delivery {inr(quote.data.platformCostInr)}
-                  {" + "}profit {inr(quote.data.profitInr)}
-                  {" + "}fee {inr(quote.data.platformFeeInr)}
-                  {" + "}GST {inr(quote.data.gstInr)}.
+                  About {quote.data.recipientCount.toLocaleString("en-IN")} people · {quote.data.channels.join(" + ")} · includes GST
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Price is based on audience band + channel rate card (not on filter matches). You pay after admin approval.
-                </p>
-                {quote.data.audienceBand === "CUSTOM" && Number(quote.data.payableInr) < 100 && (
-                  <p className="mt-2 text-xs text-amber-700">
-                    ₹64-range totals usually mean CUSTOM email pricing (~₹49 base), not the 500 band. Confirm audience size above.
-                  </p>
+                {quote.data.lines?.length > 1 && (
+                  <ul className="mt-3 space-y-1 text-xs text-slate-600">
+                    {quote.data.lines.map((line) => (
+                      <li key={line.channel}>
+                        {line.channel}: {inr(line.platformCostInr)}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             )}
@@ -732,6 +1067,9 @@ export function PromoCampaignsPage() {
             >
               {create.isPending ? "Submitting…" : "Submit for approval"}
             </button>
+            <p className="mt-2 text-xs text-slate-500">
+              We review first. You pay only after approval. No charge until payment.
+            </p>
             {error && <p className="mt-3 text-sm text-rose-700">{error}</p>}
           </Card>
         </div>
@@ -739,7 +1077,7 @@ export function PromoCampaignsPage() {
         <section className="space-y-3">
           {list.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
           {list.data?.length === 0 && (
-            <p className="rounded-2xl border border-dashed p-6 text-sm text-slate-500">No campaigns yet. Create your first offer above.</p>
+            <p className="rounded-2xl border border-dashed p-6 text-sm text-slate-500">No promotions yet. Create your first offer above.</p>
           )}
           {list.data?.map((row) => (
             <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -756,10 +1094,13 @@ export function PromoCampaignsPage() {
               <div className="text-right text-sm">
                 <p className="font-semibold">{inr(row.payableInr)}</p>
                 <p className="text-xs text-slate-500">{row.channels.join(", ")} · {row.audienceBand}</p>
-                {row.status === "APPROVED_AWAITING_PAYMENT" && row.payment?.paymentSessionId && (
-                  <button type="button" onClick={() => pay.mutate(row)} className="mt-2 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white">
+                {["APPROVED_AWAITING_PAYMENT", "PAYMENT_EXPIRED"].includes(row.status) && (
+                  <Link
+                    to={`/promo-campaigns/${row.id}`}
+                    className="mt-2 inline-block rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
                     Pay now
-                  </button>
+                  </Link>
                 )}
               </div>
             </div>

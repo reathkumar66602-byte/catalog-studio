@@ -10,6 +10,7 @@ import { AccountShell, Field } from "./LoginPage";
 import { OtpChallengeForm } from "./OtpChallengeForm";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 import { useI18n } from "../../i18n/LanguageProvider";
+import type { MobileOtpCapabilities } from "./MobileOtpPanel";
 
 export function RegisterPage() {
   const [params] = useSearchParams();
@@ -21,6 +22,8 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [otp, setOtp] = useState<AuthFlow | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [mobile, setMobile] = useState("");
+  const [otpChannel, setOtpChannel] = useState<"SMS" | "WHATSAPP">("SMS");
   const [referralCode, setReferralCode] = useState(() => (params.get("ref") || "").trim().toUpperCase());
   const [referralStatus, setReferralStatus] = useState<{ valid: boolean; message: string } | null>(null);
 
@@ -30,6 +33,14 @@ export function RegisterPage() {
     staleTime: 60_000,
     retry: false,
   });
+  const { data: otpCaps } = useQuery({
+    queryKey: ["auth-mobile-otp-capabilities"],
+    queryFn: async () => (await api.get("/auth/mobile-otp/capabilities")).data.data as MobileOtpCapabilities,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const smsReady = Boolean(otpCaps?.smsReady);
+  const waReady = Boolean(otpCaps?.whatsappReady);
 
   const showSignupCoupon = Boolean(
     couponConfig ? couponConfig.referralProgramEnabled && couponConfig.signupCouponEnabled : true,
@@ -94,13 +105,28 @@ export function RegisterPage() {
       setError("Please accept the Terms of Service and Privacy Policy.");
       return;
     }
+    if (mobile.replace(/\D/g, "").length !== 10) {
+      setError("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
       const effectiveRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
+      const preferredChannel = otpChannel === "WHATSAPP" && waReady
+        ? "WHATSAPP"
+        : otpChannel === "SMS" && smsReady
+          ? "SMS"
+          : waReady
+            ? "WHATSAPP"
+            : smsReady
+              ? "SMS"
+              : "SMS";
       const { data } = await api.post<ApiResponse<AuthFlow>>("/auth/register", {
         email,
         confirmEmail,
+        mobile: mobile.replace(/\D/g, "").slice(-10),
+        otpChannel: preferredChannel,
         password,
         confirmPassword,
         referralCode: effectiveRef,
@@ -128,6 +154,47 @@ export function RegisterPage() {
             <div className="grid gap-4 md:grid-cols-2">
               <Field label={t("register.email")} name="email" type="email" required autoComplete="email" />
               <Field label={t("register.confirmEmail")} name="confirmEmail" type="email" required autoComplete="email" />
+            </div>
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <label className="block text-sm font-medium text-slate-800">
+                Mobile number <span className="text-rose-700">*</span>
+                <input
+                  value={mobile}
+                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  inputMode="numeric"
+                  required
+                  placeholder="10-digit Indian mobile"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 outline-none focus:border-teal-700"
+                />
+              </label>
+              <p className="text-xs text-slate-600">
+                Required for promotions and payments. Verify with SMS or WhatsApp OTP.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOtpChannel("SMS")}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                    otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  OTP via SMS{smsReady ? "" : " (template pending)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOtpChannel("WHATSAPP")}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                    otpChannel === "WHATSAPP" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  OTP via WhatsApp{waReady ? "" : " (template pending)"}
+                </button>
+              </div>
+              {!smsReady && !waReady && (
+                <p className="text-[11px] text-amber-800">
+                  Mobile OTP templates are pending approval. Account activation may use email OTP for now; verify mobile later in Settings once SMS/WhatsApp OTP is live.
+                </p>
+              )}
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm font-medium text-slate-800">

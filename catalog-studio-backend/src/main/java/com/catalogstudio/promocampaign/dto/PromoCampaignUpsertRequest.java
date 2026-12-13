@@ -21,6 +21,11 @@ public record PromoCampaignUpsertRequest(
         @Size(max = 120) String objective,
         @Size(max = 240) String promotionalTitle,
         @Size(max = 500) String shortDescription,
+        /** CONTENT or LINK when SMS is selected. */
+        @Size(max = 16) String smsTemplateShape,
+        /** Short DLT greeting slot (max 30) for CONTENT SMS. */
+        /** Product name for DLT wholesale slot (max 30 alphanumeric). */
+        @Size(max = 30) String smsGreeting,
         @Size(max = 1000) String landingPageUrl,
         @Size(max = 120) String ctaText,
         @Size(max = 64) String timezone,

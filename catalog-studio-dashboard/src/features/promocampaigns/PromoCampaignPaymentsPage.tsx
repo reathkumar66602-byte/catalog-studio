@@ -45,9 +45,9 @@ export function PromoCampaignPaymentsPage() {
           <Receipt className="h-6 w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Campaign payments & invoices</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Promotion payments & invoices</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Paid campaign receipts. Rejected paid campaigns show refund status.
+            Paid promotion receipts. Rejected paid promotions show refund status.
           </p>
         </div>
       </div>
@@ -55,7 +55,7 @@ export function PromoCampaignPaymentsPage() {
       {list.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
       {!list.isLoading && (list.data || []).length === 0 && (
         <p className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
-          No paid campaign invoices yet.
+          No paid promotion invoices yet.
         </p>
       )}
 
@@ -68,7 +68,7 @@ export function PromoCampaignPaymentsPage() {
                   {row.campaignName || row.campaignKind.replaceAll("_", " ")}
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
-                  Order {row.payment.orderId} · payment {row.payment.status} · campaign{" "}
+                  Order {row.payment.orderId} · payment {row.payment.status} · promotion{" "}
                   {row.campaignStatus}
                 </p>
                 {row.payment.refundId && (
@@ -95,7 +95,7 @@ export function PromoCampaignPaymentsPage() {
                     to={`/promo-campaigns/${row.campaignId}`}
                     className="rounded-lg border px-3 py-1.5 text-xs font-medium text-slate-700"
                   >
-                    Open campaign
+                    Open promotion
                   </Link>
                 </div>
               </div>

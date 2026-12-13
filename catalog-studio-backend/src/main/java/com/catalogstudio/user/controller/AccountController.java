@@ -19,15 +19,22 @@ import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import com.catalogstudio.tips.service.TutorialAccessService;
 import com.catalogstudio.user.SupportedLocales;
+import com.catalogstudio.auth.dto.AuthFlowResponse;
+import com.catalogstudio.user.MobileNumbers;
 import com.catalogstudio.user.dto.BillingAddressRequest;
 import com.catalogstudio.user.dto.BillingAddressResponse;
 import com.catalogstudio.user.dto.ChangePasswordRequest;
 import com.catalogstudio.user.dto.MeResponse;
+import com.catalogstudio.user.dto.MobileOtpCapabilitiesResponse;
+import com.catalogstudio.user.dto.MobileOtpSendRequest;
+import com.catalogstudio.user.dto.MobileOtpVerifyRequest;
 import com.catalogstudio.user.dto.UpdateProfileRequest;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
 import com.catalogstudio.user.service.AccountLifecycleService;
+import com.catalogstudio.user.service.MobileVerificationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,6 +44,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -64,6 +72,7 @@ public class AccountController {
     private final FeatureAccessService featureAccessService;
     private final TutorialAccessService tutorialAccessService;
     private final AccountLifecycleService accountLifecycleService;
+    private final MobileVerificationService mobileVerificationService;
 
     @GetMapping("/me")
     @Transactional
@@ -103,8 +112,16 @@ public class AccountController {
         if (request.name() != null) {
             user.setName(request.name());
         }
-        if (request.mobile() != null) {
-            user.setMobile(request.mobile());
+        if (request.mobile() != null && StringUtils.hasText(request.mobile())) {
+            // Mobile changes require OTP — do not silently overwrite a verified number.
+            String next = MobileNumbers.requireIndian10(request.mobile());
+            String current = StringUtils.hasText(user.getMobile())
+                    ? MobileNumbers.digitsOnly(user.getMobile())
+                    : "";
+            if (!next.equals(current) || !user.isMobileVerified()) {
+                throw ApiException.badRequest(
+                        "Verify the mobile number with SMS or WhatsApp OTP (Settings → Mobile) before saving.");
+            }
         }
         if (request.preferredAiProvider() != null) {
             user.setPreferredAiProvider(request.preferredAiProvider());
@@ -127,10 +144,42 @@ public class AccountController {
         return me();
     }
 
+    @GetMapping("/me/mobile/otp/capabilities")
+    public ApiResponse<MobileOtpCapabilitiesResponse> mobileOtpCapabilities() {
+        return ApiResponse.ok(mobileVerificationService.capabilities());
+    }
+
+    @PostMapping("/me/mobile/otp/send")
+    public ApiResponse<AuthFlowResponse.OtpChallengeView> sendMobileOtp(
+            @Valid @RequestBody MobileOtpSendRequest request, HttpServletRequest http
+    ) {
+        return ApiResponse.ok(mobileVerificationService.sendForUser(
+                user(),
+                request.mobile(),
+                request.channel(),
+                clientIp(http),
+                http.getHeader("User-Agent")));
+    }
+
+    @PostMapping("/me/mobile/otp/verify")
+    @Transactional
+    public ApiResponse<MeResponse> verifyMobileOtp(@Valid @RequestBody MobileOtpVerifyRequest request) {
+        mobileVerificationService.verifyAndApply(user(), request.challengeId(), request.otp());
+        return me();
+    }
+
     @GetMapping("/me/billing-address")
     @Transactional(readOnly = true)
     public ApiResponse<BillingAddressResponse> billingAddress() {
         return ApiResponse.ok(toBilling(businessOrCreate(user())));
+    }
+
+    private static String clientIp(HttpServletRequest http) {
+        String forwarded = http.getHeader("X-Forwarded-For");
+        if (StringUtils.hasText(forwarded)) {
+            return forwarded.split(",")[0].trim();
+        }
+        return http.getRemoteAddr();
     }
 
     @PutMapping("/me/billing-address")

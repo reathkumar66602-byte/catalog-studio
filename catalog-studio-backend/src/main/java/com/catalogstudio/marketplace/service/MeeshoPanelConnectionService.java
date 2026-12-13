@@ -52,8 +52,7 @@ public class MeeshoPanelConnectionService {
                         false,
                         false,
                         false,
-                        "Enter the same email + password you use on supplier.meesho.com "
-                                + "(Base-style panel login — not a Meesho App ID).",
+                        null,
                         null,
                         null,
                         null,
@@ -67,10 +66,12 @@ public class MeeshoPanelConnectionService {
         String email = request.email().trim().toLowerCase();
         String password = request.password();
         AuthResult auth = meeshoPanelClient.authenticate(email, password);
-        if (!auth.success()) {
-            throw ApiException.badRequest(auth.message() == null
-                    ? "Meesho panel login failed"
-                    : auth.message());
+
+        // Hard password reject — do not save.
+        if (!auth.success()
+                && auth.message() != null
+                && auth.message().toLowerCase().contains("rejected email/password")) {
+            throw ApiException.badRequest(auth.message());
         }
 
         Map<String, Object> config = new HashMap<>();
@@ -80,10 +81,22 @@ public class MeeshoPanelConnectionService {
                 ? request.accountLabel().trim()
                 : "Meesho main");
         config.put("syncEnabled", true);
-        config.put("liveAuthVerified", auth.verified());
         config.put("lastAuthAt", Instant.now().toString());
-        config.put("syncNote", auth.message());
-        storeSession(config, auth.session());
+
+        if (auth.success() && auth.verified() && auth.session() != null) {
+            config.put("liveAuthVerified", true);
+            config.put("syncNote", auth.message());
+            storeSession(config, auth.session());
+        } else {
+            // Live verify failed (usually missing Indian proxy or WAF). Still store credentials
+            // like Base.com pending connection — admin must set MEESHO_BROWSER_PROXY_URL.
+            String detail = StringUtils.hasText(auth.message()) ? auth.message() : "live login not verified";
+            config.put("liveAuthVerified", false);
+            config.put(
+                    "syncNote",
+                    "Credentials saved, but live Meesho login is not verified yet (" + detail + "). "
+                            + "Ops: set MEESHO_BROWSER_PROXY_URL to an Indian residential/ISP proxy, then Reconnect.");
+        }
 
         MarketplaceConnection connection = connectionRepository.findByUserIdAndMarketplace(userId, MARKETPLACE)
                 .orElseGet(() -> MarketplaceConnection.builder()
@@ -140,26 +153,41 @@ public class MeeshoPanelConnectionService {
         connectionRepository.save(connection);
     }
 
-    public MeeshoPanelSession ensureSession(MarketplaceConnection connection) {
-        PanelCredentials creds = loadCredentials(connection);
-        AuthResult auth = meeshoPanelClient.authenticate(creds.email(), creds.password());
-        if (!auth.success()) {
-            Map<String, Object> cfg = new HashMap<>(creds.config());
-            cfg.put("liveAuthVerified", false);
-            cfg.put("syncNote", auth.message());
-            connection.setStatus(ConnectionStatus.ERROR);
-            saveConfig(connection, cfg);
-            throw ApiException.badRequest(auth.message() == null
-                    ? "Meesho panel session expired — update password"
-                    : auth.message());
+    @Transactional
+    public void persistLiveSession(MarketplaceConnection connection, AuthResult auth) {
+        if (connection == null || auth == null || auth.session() == null) {
+            return;
         }
-        Map<String, Object> cfg = new HashMap<>(creds.config());
+        Map<String, Object> cfg = connection.getConfigurationJson() == null
+                ? new HashMap<>()
+                : new HashMap<>(connection.getConfigurationJson());
         cfg.put("liveAuthVerified", auth.verified());
         cfg.put("lastAuthAt", Instant.now().toString());
         cfg.put("syncNote", auth.message());
         storeSession(cfg, auth.session());
         connection.setStatus(ConnectionStatus.CONNECTED);
         saveConfig(connection, cfg);
+    }
+
+    public MeeshoPanelSession ensureSession(MarketplaceConnection connection) {
+        MeeshoPanelSession stored = loadStoredSession(connection);
+        if (stored != null
+                && (StringUtils.hasText(stored.cookieHeader()) || StringUtils.hasText(stored.accessToken()))) {
+            return stored;
+        }
+        PanelCredentials creds = loadCredentials(connection);
+        AuthResult auth = meeshoPanelClient.authenticate(creds.email(), creds.password());
+        if (!auth.success() || auth.session() == null) {
+            Map<String, Object> cfg = new HashMap<>(creds.config());
+            cfg.put("liveAuthVerified", false);
+            cfg.put("syncNote", auth.message());
+            connection.setStatus(ConnectionStatus.ERROR);
+            saveConfig(connection, cfg);
+            throw ApiException.badRequest(auth.message() == null
+                    ? "Meesho panel session expired — reconnect with Supplier Panel email and password"
+                    : auth.message());
+        }
+        persistLiveSession(connection, auth);
         return auth.session();
     }
 
@@ -188,15 +216,64 @@ public class MeeshoPanelConnectionService {
                 pending);
     }
 
-    private static void storeSession(Map<String, Object> config, MeeshoPanelSession session) {
+    /**
+     * @deprecated Meesho OMS is email/password only (Base.com-style). Extension cookie sync is not a seller path.
+     */
+    @Transactional
+    public MeeshoPanelConnectionResponse acceptExtensionSession(
+            Long userId, String cookieHeader, String accessToken, String emailHint) {
+        throw ApiException.badRequest(
+                "Meesho OMS connects with Supplier Panel email and password in Marketplaces — extension session sync is not supported");
+    }
+
+    /** Prefer a still-valid stored cookie/token session over re-login (cloud IP is WAF-blocked). */
+    public MeeshoPanelSession loadStoredSession(MarketplaceConnection connection) {
+        Map<String, Object> cfg = connection.getConfigurationJson() == null
+                ? Map.of()
+                : connection.getConfigurationJson();
+        Instant expires = instantVal(cfg.get("sessionExpiresAt"));
+        if (expires != null && expires.isBefore(Instant.now().plusSeconds(60))) {
+            return null;
+        }
+        String cookieEnc = stringVal(cfg.get("sessionCookieEnc"));
+        String tokenEnc = stringVal(cfg.get("sessionTokenEnc"));
+        String cookie = null;
+        String token = null;
+        try {
+            if (StringUtils.hasText(cookieEnc)) {
+                cookie = credentialCrypto.decrypt(cookieEnc);
+            }
+            if (StringUtils.hasText(tokenEnc)) {
+                token = credentialCrypto.decrypt(tokenEnc);
+            }
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        if (!StringUtils.hasText(cookie) && !StringUtils.hasText(token)) {
+            return null;
+        }
+        return new MeeshoPanelSession(
+                stringVal(cfg.get("email")),
+                token,
+                cookie,
+                expires != null ? expires : Instant.now().plus(java.time.Duration.ofHours(6)),
+                Map.of("loginPath", stringVal(cfg.get("sessionSource")) == null
+                        ? "stored"
+                        : stringVal(cfg.get("sessionSource"))),
+                boolVal(cfg.get("liveAuthVerified")));
+    }
+
+    private void storeSession(Map<String, Object> config, MeeshoPanelSession session) {
         if (session == null) {
             return;
         }
         if (StringUtils.hasText(session.accessToken())) {
             config.put("sessionTokenPresent", true);
+            config.put("sessionTokenEnc", credentialCrypto.encrypt(session.accessToken()));
         }
         if (StringUtils.hasText(session.cookieHeader())) {
             config.put("sessionCookiePresent", true);
+            config.put("sessionCookieEnc", credentialCrypto.encrypt(session.cookieHeader()));
         }
         if (session.expiresAt() != null) {
             config.put("sessionExpiresAt", session.expiresAt().toString());

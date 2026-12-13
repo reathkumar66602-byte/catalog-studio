@@ -12,6 +12,8 @@ export type UserSummary = {
   email: string;
   role: string;
   emailVerified: boolean;
+  mobile?: string;
+  mobileVerified?: boolean;
   businessName?: string;
   plan?: string;
   planStatus?: string;
@@ -39,6 +41,9 @@ export type AuthFlow = {
   resendAfterSeconds?: number;
   purpose?: string;
   session?: AuthPayload;
+  channel?: string;
+  maskedDestination?: string;
+  deliveryNote?: string;
 };
 
 export type Product = {
@@ -211,6 +216,7 @@ export type AccountProfile = {
   username?: string;
   email?: string;
   mobile?: string;
+  mobileVerified?: boolean;
   role?: string;
   businessName?: string;
   gstNumber?: string;

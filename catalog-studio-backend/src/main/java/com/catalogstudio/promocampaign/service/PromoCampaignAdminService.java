@@ -6,7 +6,6 @@ import com.catalogstudio.promocampaign.dto.PromoCampaignRateCardResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignRateCardUpdateRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignRejectRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignResponse;
-import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.PaymentStatus;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.RequestStatus;
 import com.catalogstudio.promocampaign.entity.PromoCampaignPayment;
 import com.catalogstudio.promocampaign.entity.PromoCampaignRateCard;
@@ -94,7 +93,14 @@ public class PromoCampaignAdminService {
         request.setApprovedBy(admin);
         request.setApprovedAt(Instant.now());
         promoCampaignService.transition(request, RequestStatus.APPROVED_AWAITING_PAYMENT, admin, "Approved");
-        paymentService.createCheckout(request, admin);
+        // Cashfree checkout is created when the seller pays (mobile collected at payment, like subscriptions).
+        paymentService.notifyApprovedAwaitingPayment(request);
+        notificationService.notify(
+                request.getRequester().getId(),
+                "CAMPAIGN",
+                "Promotion approved — pay to send",
+                "Your promotion was approved. Open it and pay to start sending.",
+                "/promo-campaigns/" + request.getUuid());
         return promoCampaignService.toResponse(request);
     }
 
@@ -173,13 +179,18 @@ public class PromoCampaignAdminService {
         }
         User admin = promoCampaignService.requireCurrentUser();
         if (request.getStatus() == RequestStatus.PAYMENT_EXPIRED) {
-            promoCampaignService.transition(request, RequestStatus.APPROVED_AWAITING_PAYMENT, admin, "Payment resent");
+            promoCampaignService.transition(request, RequestStatus.APPROVED_AWAITING_PAYMENT, admin, "Payment reminder sent");
         }
-        PromoCampaignPayment payment = paymentService.createCheckout(request, admin);
-        if (payment.getStatus() == PaymentStatus.SENT) {
-            promoCampaignService.recordEvent(request, request.getStatus(), request.getStatus(), admin,
-                    "Payment link resent · " + payment.getOrderId());
-        }
+        // Do not create Cashfree here — seller enters mobile and starts checkout themselves.
+        paymentService.notifyApprovedAwaitingPayment(request);
+        promoCampaignService.recordEvent(request, request.getStatus(), request.getStatus(), admin,
+                "Payment reminder sent");
+        notificationService.notify(
+                request.getRequester().getId(),
+                "CAMPAIGN",
+                "Complete payment for your promotion",
+                "Open your promotion and pay to start sending.",
+                "/promo-campaigns/" + request.getUuid());
         return promoCampaignService.toResponse(request);
     }
 

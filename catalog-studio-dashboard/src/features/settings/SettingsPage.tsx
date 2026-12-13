@@ -9,6 +9,7 @@ import { useI18n } from "../../i18n/LanguageProvider";
 import { LanguageSelect } from "../../i18n/LanguageSelect";
 import { promoCampaignApi } from "../promocampaigns/api";
 import type { InterestCategory, MarketingConsent, PromoChannel } from "../promocampaigns/types";
+import { MobileOtpPanel } from "../auth/MobileOtpPanel";
 
 function flattenInterests(tree: InterestCategory[], depth = 0): Array<InterestCategory & { depth: number }> {
   return tree.flatMap((item) => [
@@ -45,7 +46,6 @@ export function SettingsPage() {
   });
   const [form, setForm] = useState({
     name: "",
-    mobile: "",
     businessName: "",
     gstNumber: "",
     address: "",
@@ -63,7 +63,6 @@ export function SettingsPage() {
     if (!data) return;
     setForm({
       name: data.name || "",
-      mobile: data.mobile || "",
       businessName: data.businessName || "",
       gstNumber: data.gstNumber || "",
       address: data.address || "",
@@ -84,6 +83,8 @@ export function SettingsPage() {
           ...user,
           name: next.name,
           businessName: next.businessName,
+          mobile: next.mobile ?? user.mobile,
+          mobileVerified: next.mobileVerified ?? user.mobileVerified,
           plan: next.plan ?? user.plan,
           planStatus: next.planStatus ?? user.planStatus,
           accessEntitled: next.accessEntitled ?? user.accessEntitled,
@@ -194,15 +195,30 @@ export function SettingsPage() {
           {t("enq.email")}
           <input value={data.email || ""} readOnly className="mt-1 w-full rounded-xl border bg-slate-50 px-3 py-2 text-slate-500" />
         </label>
-        <label className="block text-sm font-medium text-slate-700">
-          {t("settings.mobile")}
-          <input
-            value={form.mobile}
-            onChange={(event) => setForm((current) => ({ ...current, mobile: event.target.value }))}
-            className="mt-1 w-full rounded-xl border px-3 py-2"
-            placeholder={t("settings.mobile")}
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-slate-700">{t("settings.mobile")}</p>
+          {data.mobileVerified && data.mobile ? (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+              Verified · {data.mobile}
+            </p>
+          ) : data.mobile ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              On file · {data.mobile} (not OTP-verified yet)
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500">No mobile on file yet.</p>
+          )}
+          <MobileOtpPanel
+            mode="account"
+            initialMobile={data.mobile || ""}
+            title={data.mobileVerified ? "Change / re-verify mobile" : "Add & verify mobile"}
+            hint="OTP via SMS or WhatsApp. After verify, subscription recharge will not ask for mobile again."
+            onVerified={async () => {
+              await qc.invalidateQueries({ queryKey: ["me"] });
+              setMessage("Mobile number verified.");
+            }}
           />
-        </label>
+        </div>
         <h2 className="font-medium">{t("settings.business")}</h2>
         <input
           value={form.businessName}
@@ -249,7 +265,7 @@ export function SettingsPage() {
         <div>
           <h2 className="font-medium">Shopping interests</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Choose topics you care about and control which campaign channels may contact you.
+            Choose topics you care about and control which promotion channels may contact you.
           </p>
         </div>
         {interestTree.isLoading || myInterests.isLoading ? (

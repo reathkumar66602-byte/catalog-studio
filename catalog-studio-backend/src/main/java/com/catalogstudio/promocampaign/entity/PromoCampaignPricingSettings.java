@@ -45,6 +45,18 @@ public class PromoCampaignPricingSettings {
     @Column(name = "minimum_charge_inr", nullable = false, precision = 12, scale = 2)
     private BigDecimal minimumChargeInr;
 
+    /** Estimated Email provider cost per delivered message (INR). */
+    @Column(name = "email_provider_cost_inr", nullable = false, precision = 10, scale = 4)
+    private BigDecimal emailProviderCostInr;
+
+    /** Estimated WhatsApp Cloud API cost per marketing conversation (INR). */
+    @Column(name = "whatsapp_provider_cost_inr", nullable = false, precision = 10, scale = 4)
+    private BigDecimal whatsappProviderCostInr;
+
+    /** Estimated SMS DLT cost per promotional SMS (INR). */
+    @Column(name = "sms_provider_cost_inr", nullable = false, precision = 10, scale = 4)
+    private BigDecimal smsProviderCostInr;
+
     @Column(nullable = false, length = 8)
     private String currency;
 
@@ -72,6 +84,15 @@ public class PromoCampaignPricingSettings {
         }
         if (minimumChargeInr == null) {
             minimumChargeInr = BigDecimal.ZERO;
+        }
+        if (emailProviderCostInr == null) {
+            emailProviderCostInr = new BigDecimal("0.0500");
+        }
+        if (whatsappProviderCostInr == null) {
+            whatsappProviderCostInr = new BigDecimal("0.9500");
+        }
+        if (smsProviderCostInr == null) {
+            smsProviderCostInr = new BigDecimal("0.2000");
         }
         if (currency == null || currency.isBlank()) {
             currency = "INR";

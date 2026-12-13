@@ -24,6 +24,8 @@ public record AuthResponse(
             String trialEndsOn,
             long daysRemaining,
             String preferredLocale,
-            List<String> enabledFeatures
+            List<String> enabledFeatures,
+            String mobile,
+            boolean mobileVerified
     ) {}
 }

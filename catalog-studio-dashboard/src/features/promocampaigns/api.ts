@@ -8,9 +8,13 @@ import type {
   MarketingConsent,
   PromoCampaign,
   PromoCampaignAnalytics,
+  PromoCopySuggestResult,
   PromoPaymentRow,
   PromoQuote,
+  PromoSmsPreview,
+  PromoTestSendResult,
   PromoUpsert,
+  SmsTemplateShape,
 } from "./types";
 
 function data<T>(promise: Promise<{ data: { data: T } }>) {
@@ -26,10 +30,31 @@ export const promoCampaignApi = {
     audienceBand: PromoUpsert["audienceBand"];
     recurrenceCount: number;
     intervalClass: string;
+    recipientLimit?: number;
   }) => data(api.post("/promo-campaigns/quote", payload)) as Promise<PromoQuote>,
 
   previewAudience: (payload: AudienceTargeting) =>
     data(api.post("/promo-campaigns/audience/preview", payload)) as Promise<AudiencePreview>,
+
+  testSend: (payload: {
+    channels: PromoUpsert["channels"];
+    description: string;
+    smsTemplateShape?: SmsTemplateShape;
+    smsGreeting?: string;
+  }) => data(api.post("/promo-campaigns/test-send", payload)) as Promise<PromoTestSendResult>,
+
+  previewSms: (payload: { smsTemplateShape?: SmsTemplateShape; smsGreeting?: string }) =>
+    data(api.post("/promo-campaigns/sms/preview", payload)) as Promise<PromoSmsPreview>,
+
+  suggestCopy: (payload: {
+    kind?: string;
+    draftTitle?: string;
+    draftDescription?: string;
+    ctaText?: string;
+    landingPageUrl?: string;
+    hasImage?: boolean;
+    hasLink?: boolean;
+  }) => data(api.post("/promo-campaigns/copy/suggest", payload)) as Promise<PromoCopySuggestResult>,
 
   interests: () => data(api.get("/interests")) as Promise<InterestCategory[]>,
 
@@ -73,6 +98,11 @@ export const promoCampaignApi = {
 
   submit: (id: string) =>
     data(api.post(`/promo-campaigns/${id}/submit`)) as Promise<PromoCampaign>,
+
+  checkout: (
+    id: string,
+    payload?: { customerPhone?: string; couponCode?: string },
+  ) => data(api.post(`/promo-campaigns/${id}/checkout`, payload || {})) as Promise<PromoCampaign>,
 
   cancel: (id: string) =>
     data(api.post(`/promo-campaigns/${id}/cancel`)) as Promise<PromoCampaign>,

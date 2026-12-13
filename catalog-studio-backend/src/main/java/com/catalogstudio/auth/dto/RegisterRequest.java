@@ -15,7 +15,11 @@ public record RegisterRequest(
         @Email(message = "Enter a valid email address")
         @Size(max = 255) String email,
         @Size(max = 255) String confirmEmail,
-        @Pattern(regexp = "^$|^[0-9+]{8,20}$", message = "Enter a valid mobile number") String mobile,
+        @NotBlank(message = "Mobile number is required")
+        @Pattern(regexp = "^[0-9+]{10,15}$", message = "Enter a valid 10-digit Indian mobile number")
+        String mobile,
+        /** SMS or WHATSAPP when OTP templates are ready; server may fall back to EMAIL. */
+        @Size(max = 16) String otpChannel,
         @Size(max = 40) String referralCode,
         @NotBlank(message = "Password is required")
         @Size(min = 8, max = 72, message = "Password must be 8–72 characters")

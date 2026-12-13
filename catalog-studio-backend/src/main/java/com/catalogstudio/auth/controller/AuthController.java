@@ -15,6 +15,8 @@ import com.catalogstudio.auth.service.AuthService;
 import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.security.AuthUser;
 import com.catalogstudio.security.SecurityUtils;
+import com.catalogstudio.user.dto.MobileOtpCapabilitiesResponse;
+import com.catalogstudio.user.service.MobileVerificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final MobileVerificationService mobileVerificationService;
 
     @GetMapping("/providers")
     @Operation(summary = "Public authentication providers configuration")
@@ -42,11 +45,17 @@ public class AuthController {
         return ApiResponse.ok(authService.providers());
     }
 
+    @GetMapping("/mobile-otp/capabilities")
+    @Operation(summary = "Which mobile OTP channels are ready (SMS / WhatsApp templates)")
+    public ApiResponse<MobileOtpCapabilitiesResponse> mobileOtpCapabilities() {
+        return ApiResponse.ok(mobileVerificationService.capabilities());
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Register a seller account")
     public ApiResponse<AuthFlowResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
-        return ApiResponse.ok("Account created. Verify the OTP sent to your email.",
+        return ApiResponse.ok("Account created. Verify the OTP to activate your account.",
                 authService.register(request, clientIp(http), http.getHeader("User-Agent")));
     }
 

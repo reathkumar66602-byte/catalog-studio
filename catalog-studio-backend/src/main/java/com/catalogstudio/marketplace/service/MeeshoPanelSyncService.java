@@ -72,9 +72,9 @@ public class MeeshoPanelSyncService {
             touchConfig(connection, "lastOrdersSyncAt");
             String message = session.verified()
                     ? (ok == 0
-                            ? "Order sync ran. No pending Meesho orders returned (panel route may still need mapping)."
+                            ? "Order sync ran. No pending Meesho orders right now."
                             : "Pulled " + ok + " Meesho order(s).")
-                    : "Session not live-verified yet — orders may be empty. Set MEESHO_PANEL_LIVE_AUTH_REQUIRED=true after credentials work.";
+                    : "Meesho session is not live yet. Reconnect Meesho so Catalog Studio can open a browser login, then sync again.";
             return new SyncCounts(ok, 0, message);
         });
     }

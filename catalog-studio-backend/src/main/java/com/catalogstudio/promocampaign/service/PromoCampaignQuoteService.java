@@ -42,21 +42,67 @@ public class PromoCampaignQuoteService {
             throw ApiException.badRequest("recurrenceCount must be between 1 and 52");
         }
 
+        int recipientCount = resolveRecipientCount(band, request.recipientLimit());
+        boolean customVolume = band == AudienceBand.CUSTOM;
+
         PromoCampaignPricingService.Pricing pricing = pricingService.current();
         BigDecimal gstRate = money(pricing.gstPercent());
 
         List<ChannelLine> lines = new ArrayList<>();
         BigDecimal platformCost = BigDecimal.ZERO.setScale(2, MONEY);
+        BigDecimal providerCost = BigDecimal.ZERO.setScale(2, MONEY);
+
         for (Channel channel : channels) {
-            BigDecimal cost = resolvePlatformCost(channel, band.code(), recurrence, interval);
-            if (cost == null) {
-                lines.add(new ChannelLine(channel.name(), BigDecimal.ZERO.setScale(2, MONEY), false));
+            BigDecimal cardCost = resolvePlatformCost(channel, band.code(), recurrence, interval);
+            if (cardCost == null) {
+                lines.add(new ChannelLine(
+                        channel.name(),
+                        BigDecimal.ZERO.setScale(2, MONEY),
+                        BigDecimal.ZERO.setScale(2, MONEY),
+                        recipientCount,
+                        BigDecimal.ZERO.setScale(2, MONEY),
+                        BigDecimal.ZERO.setScale(2, MONEY),
+                        false,
+                        "No rate card configured"));
                 throw ApiException.badRequest(
                         "No rate card for " + channel.name() + " / " + band.code()
                                 + " / ×" + recurrence + " / " + interval.name());
             }
-            lines.add(new ChannelLine(channel.name(), cost, true));
-            platformCost = platformCost.add(cost);
+
+            BigDecimal unitCost;
+            BigDecimal lineCost;
+            String note;
+            if (customVolume) {
+                // CUSTOM cards store per-recipient unit price.
+                unitCost = money(cardCost);
+                lineCost = unitCost.multiply(BigDecimal.valueOf(recipientCount)).setScale(2, MONEY);
+                note = "₹" + unitCost.toPlainString() + " × " + recipientCount + " people";
+            } else {
+                lineCost = money(cardCost);
+                unitCost = recipientCount > 0
+                        ? lineCost.divide(BigDecimal.valueOf(recipientCount), 4, MONEY)
+                        : lineCost;
+                note = "Fixed " + band.code() + "-person band price";
+            }
+
+            BigDecimal providerUnit = providerUnit(pricing, channel);
+            BigDecimal lineProvider = providerUnit
+                    .multiply(BigDecimal.valueOf(recipientCount))
+                    .multiply(BigDecimal.valueOf(recurrence))
+                    .setScale(2, MONEY);
+            BigDecimal lineMargin = lineCost.subtract(lineProvider).setScale(2, MONEY);
+
+            lines.add(new ChannelLine(
+                    channel.name(),
+                    lineCost,
+                    unitCost,
+                    recipientCount,
+                    lineProvider,
+                    lineMargin,
+                    true,
+                    note));
+            platformCost = platformCost.add(lineCost);
+            providerCost = providerCost.add(lineProvider);
         }
 
         BigDecimal profit = percent(platformCost, pricing.profitPercent());
@@ -65,12 +111,21 @@ public class PromoCampaignQuoteService {
         BigDecimal taxable = subtotalAfterProfit.add(platformFee).setScale(2, MONEY);
         BigDecimal gst = percent(taxable, gstRate);
         BigDecimal payable = taxable.add(gst).max(pricing.minimumCharge()).setScale(2, MONEY);
+        BigDecimal margin = payable.subtract(providerCost).setScale(2, MONEY);
+
+        String pricingNote = customVolume
+                ? "CUSTOM is billed per person so Meta/MSG91/email costs scale with volume. "
+                        + "Top up provider wallets using the estimated provider cost below."
+                : "Band price is fixed for up to " + recipientCount + " people. "
+                        + "Provider cost is an estimate for wallet planning (Meta prepaid / MSG91 / email).";
 
         return new PromoCampaignQuoteResponse(
                 channels.stream().map(Enum::name).toList(),
                 band.code(),
                 recurrence,
                 interval.name(),
+                recipientCount,
+                customVolume,
                 platformCost,
                 profit,
                 subtotalAfterProfit,
@@ -80,11 +135,38 @@ public class PromoCampaignQuoteService {
                 gstRate,
                 gst,
                 payable,
+                providerCost,
+                margin,
                 pricing.currency(),
                 VERSION,
+                pricingNote,
                 lines,
                 channelStatus.capabilities()
         );
+    }
+
+    private static int resolveRecipientCount(AudienceBand band, Integer recipientLimit) {
+        if (band == AudienceBand.CUSTOM) {
+            if (recipientLimit == null || recipientLimit < 1) {
+                throw ApiException.badRequest("recipientLimit is required for CUSTOM audience (how many people to bill)");
+            }
+            if (recipientLimit > 1_000_000) {
+                throw ApiException.badRequest("recipientLimit cannot exceed 1,000,000");
+            }
+            return recipientLimit;
+        }
+        if (band == AudienceBand.MAX) {
+            return recipientLimit != null && recipientLimit > 0 ? recipientLimit : 100_000;
+        }
+        return band.size();
+    }
+
+    private static BigDecimal providerUnit(PromoCampaignPricingService.Pricing pricing, Channel channel) {
+        return switch (channel) {
+            case EMAIL -> money4(pricing.emailProviderCostInr());
+            case WHATSAPP -> money4(pricing.whatsappProviderCostInr());
+            case SMS -> money4(pricing.smsProviderCostInr());
+        };
     }
 
     public BigDecimal resolvePlatformCost(
@@ -96,7 +178,6 @@ public class PromoCampaignQuoteService {
         if (exact.isPresent()) {
             return money(exact.get().getPlatformCostInr());
         }
-        // Interval fallback → SAME_DAY
         if (interval != IntervalClass.SAME_DAY) {
             Optional<PromoCampaignRateCard> sameDay = rateCardRepository
                     .findFirstByChannelAndAudienceBandAndRecurrenceCountAndIntervalClassAndVersionLabelAndActiveTrue(
@@ -105,7 +186,6 @@ public class PromoCampaignQuoteService {
                 return money(sameDay.get().getPlatformCostInr());
             }
         }
-        // Recurrence fallback → scale single-send price
         if (recurrence > 1) {
             Optional<PromoCampaignRateCard> unit = rateCardRepository
                     .findFirstByChannelAndAudienceBandAndRecurrenceCountAndIntervalClassAndVersionLabelAndActiveTrue(
@@ -185,6 +265,13 @@ public class PromoCampaignQuoteService {
             return BigDecimal.ZERO.setScale(2, MONEY);
         }
         return value.setScale(2, MONEY);
+    }
+
+    private static BigDecimal money4(BigDecimal value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(4, MONEY);
+        }
+        return value.setScale(4, MONEY);
     }
 
     private static BigDecimal percent(BigDecimal amount, BigDecimal percent) {

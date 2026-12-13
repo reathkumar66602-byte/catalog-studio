@@ -16,7 +16,10 @@ export function OtpChallengeForm({
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [info, setInfo] = useState(t("otp.sent", { email: challenge.maskedEmail || t("enq.email") }));
+  const destination = challenge.maskedDestination || challenge.maskedEmail || t("enq.email");
+  const [info, setInfo] = useState(
+    challenge.deliveryNote || t("otp.sent", { email: destination }),
+  );
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -38,10 +41,16 @@ export function OtpChallengeForm({
   async function resend() {
     setError("");
     try {
-      const { data } = await api.post<ApiResponse<{ maskedEmail?: string }>>("/auth/otp/resend", {
+      const { data } = await api.post<ApiResponse<{
+        maskedEmail?: string;
+        maskedDestination?: string;
+        deliveryNote?: string;
+        channel?: string;
+      }>>("/auth/otp/resend", {
         challengeId: challenge.challengeId,
       });
-      setInfo(t("otp.sent", { email: data.data.maskedEmail || challenge.maskedEmail || "" }));
+      const dest = data.data.maskedDestination || data.data.maskedEmail || challenge.maskedEmail || "";
+      setInfo(data.data.deliveryNote || t("otp.sent", { email: dest }));
     } catch (err) {
       setError(apiErrorMessage(err, t("enq.fail")));
     }

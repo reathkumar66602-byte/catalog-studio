@@ -16,6 +16,8 @@ import com.catalogstudio.extension.dto.ExtensionActivityRequest;
 
 import com.catalogstudio.extension.dto.FillGapsRequest;
 
+import com.catalogstudio.extension.dto.MeeshoSessionSyncRequest;
+
 import com.catalogstudio.extension.dto.PairRequest;
 
 import com.catalogstudio.extension.dto.VerifyShopRequest;
@@ -289,6 +291,22 @@ public class ExtensionController {
     public ApiResponse<Map<String, Object>> ping(@RequestHeader("X-Extension-Key") String key) {
 
         return ApiResponse.ok(featureService.ping(key));
+
+    }
+
+
+
+    @PostMapping("/meesho-session")
+
+    public ApiResponse<Map<String, Object>> syncMeeshoSession(
+
+            @RequestHeader("X-Extension-Key") String key,
+
+            @Valid @RequestBody MeeshoSessionSyncRequest request
+
+    ) {
+
+        return ApiResponse.ok(featureService.syncMeeshoSession(key, request));
 
     }
 

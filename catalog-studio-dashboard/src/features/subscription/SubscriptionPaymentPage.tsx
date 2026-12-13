@@ -7,6 +7,8 @@ import { useAuth } from "../../store/auth";
 import type { BillingPromoOption, PaymentCheckout, PriceBreakdown, PlanCard, SubscriptionStatus } from "../../types";
 import { openCashfreeCheckout } from "./cashfreeCheckout";
 import { billedPhrase, planTitle } from "./planDisplay";
+import { MobileOtpPanel } from "../auth/MobileOtpPanel";
+import type { AccountProfile } from "../../types";
 
 function inr(value?: number | null) {
   return `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -22,6 +24,10 @@ export function SubscriptionPaymentPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [launchError, setLaunchError] = useState("");
 
+  const { data: profile } = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => (await api.get("/me")).data.data as AccountProfile,
+  });
   const { data: current } = useQuery({
     queryKey: ["sub"],
     queryFn: async () => (await api.get("/subscriptions/current")).data.data as SubscriptionStatus,
@@ -74,7 +80,7 @@ export function SubscriptionPaymentPage() {
       (
         await api.post(`/subscriptions/plans/${planName}/checkout`, {
           promoCode: promoCode || null,
-          customerPhone: customerPhone || null,
+          customerPhone: customerPhone || profile?.mobile || user?.mobile || null,
           returnOrigin: window.location.origin,
         })
       ).data.data as PaymentCheckout,
@@ -110,7 +116,10 @@ export function SubscriptionPaymentPage() {
   }, [planName, navigate]);
 
   const pricing = checkout.data?.pricing || quote.data;
-  const profileMobile = (user as { mobile?: string } | null)?.mobile || "";
+  const profileMobile = (profile?.mobile || user?.mobile || "").replace(/\D/g, "");
+  const hasProfileMobile = profileMobile.length === 10 || profileMobile.length === 12;
+  const mobileVerified = Boolean(profile?.mobileVerified || user?.mobileVerified);
+  const needsMobileGate = !hasProfileMobile;
 
   if (!planName) return null;
 
@@ -181,17 +190,21 @@ export function SubscriptionPaymentPage() {
             </div>
           )}
 
-          {!profileMobile && (
-            <label className="block text-sm font-medium">
-              Mobile number (required for payment)
-              <input
-                value={customerPhone}
-                onChange={(event) => setCustomerPhone(event.target.value.replace(/[^\d+]/g, "").slice(0, 13))}
-                placeholder="10-digit Indian mobile"
-                className="mt-1 w-full rounded-xl border px-3 py-2.5"
-                inputMode="tel"
-              />
-            </label>
+          {hasProfileMobile ? (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+              Mobile on file{mobileVerified ? " (verified)" : ""} · ending{" "}
+              {profileMobile.slice(-4)}. Not asked again at checkout.
+            </p>
+          ) : (
+            <MobileOtpPanel
+              mode="account"
+              title="Verify mobile before payment"
+              hint="Required once. After OTP verify, this field will not show on future recharges."
+              onVerified={(m) => {
+                setCustomerPhone(m);
+                void qc.invalidateQueries({ queryKey: ["me"] });
+              }}
+            />
           )}
 
           {quote.isError && (
@@ -202,11 +215,15 @@ export function SubscriptionPaymentPage() {
 
           <button
             type="button"
-            disabled={checkout.isPending || !planName || quote.isError}
+            disabled={checkout.isPending || !planName || quote.isError || needsMobileGate}
             onClick={() => checkout.mutate()}
             className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
           >
-            {checkout.isPending ? "Opening Cashfree…" : `Pay ${inr(pricing?.totalAmount)} securely`}
+            {checkout.isPending
+              ? "Opening Cashfree…"
+              : needsMobileGate
+                ? "Verify mobile to continue"
+                : `Pay ${inr(pricing?.totalAmount)} securely`}
           </button>
           {checkout.isError && (
             <p className="text-sm text-red-600">{apiErrorMessage(checkout.error, "Could not start payment")}</p>

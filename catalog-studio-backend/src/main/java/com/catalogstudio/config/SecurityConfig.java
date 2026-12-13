@@ -50,7 +50,8 @@ public class SecurityConfig {
                                 "/error"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET,
-                                "/api/v1/auth/providers"
+                                "/api/v1/auth/providers",
+                                "/api/v1/auth/mobile-otp/capabilities"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register",

@@ -24,9 +24,9 @@ export function PromoCampaignHistoryPage() {
           <History className="h-6 w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Campaign history</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Promotion history</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Past and in-flight campaigns.{" "}
+            Past and in-flight promotions.{" "}
             <Link className="text-teal-700 underline" to="/promo-campaigns">
               Create new
             </Link>
@@ -37,7 +37,7 @@ export function PromoCampaignHistoryPage() {
       {list.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
       {!list.isLoading && rows.length === 0 && (
         <p className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
-          No campaign history yet.
+          No promotion history yet.
         </p>
       )}
 

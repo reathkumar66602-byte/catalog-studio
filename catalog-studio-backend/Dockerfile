@@ -5,7 +5,7 @@ COPY platform platform
 COPY catalog-studio-backend catalog-studio-backend
 COPY services services
 COPY gateway gateway
-RUN mvn -pl catalog-studio-backend -am -Dmaven.test.skip=true package
+RUN mvn -pl catalog-studio-backend -am clean -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

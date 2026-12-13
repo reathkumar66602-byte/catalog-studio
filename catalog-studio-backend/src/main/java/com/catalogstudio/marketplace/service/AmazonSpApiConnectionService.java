@@ -53,11 +53,7 @@ public class AmazonSpApiConnectionService {
                         false,
                         properties.oms().amazon().sandbox(),
                         false,
-                        oauthReady()
-                                ? "Click Connect with Amazon and authorize Catalog Studio in Seller Central. "
-                                  + "Seller ID is stored from Allow — required for create/update/delete listings."
-                                : "Amazon OAuth is not live yet. Platform must set AMAZON_OMS_ENABLED, LWA Client ID/Secret, "
-                                  + "and AMAZON_APPLICATION_ID.",
+                        null,
                         null,
                         oauthReady()));
     }

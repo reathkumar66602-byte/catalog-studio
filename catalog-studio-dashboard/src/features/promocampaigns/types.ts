@@ -20,6 +20,8 @@ export type PromoQuote = {
   audienceBand: AudienceBand;
   recurrenceCount: number;
   intervalClass: string;
+  recipientCount: number;
+  customVolumePriced: boolean;
   platformCostInr: number;
   profitInr: number;
   subtotalInr: number;
@@ -29,10 +31,52 @@ export type PromoQuote = {
   gstRate: number;
   gstInr: number;
   payableInr: number;
+  estimatedProviderCostInr: number;
+  estimatedMarginInr: number;
   currency: string;
   rateCardVersion: string;
-  lines: Array<{ channel: PromoChannel; platformCostInr: number; rateFound: boolean }>;
+  pricingNote?: string;
+  lines: Array<{
+    channel: PromoChannel;
+    platformCostInr: number;
+    unitCostInr?: number;
+    recipientCount?: number;
+    estimatedProviderCostInr?: number;
+    estimatedMarginInr?: number;
+    rateFound: boolean;
+    note?: string;
+  }>;
   capabilities: ChannelCapability[];
+};
+
+export type PromoTestSendResult = {
+  note: string;
+  results: Array<{ channel: PromoChannel; sent: boolean; detail: string }>;
+};
+
+export type SmsTemplateShape = "CONTENT" | "LINK";
+
+export type PromoCopySuggestion = {
+  title: string;
+  description: string;
+  ctaText?: string | null;
+};
+
+export type PromoCopySuggestResult = {
+  suggestions: PromoCopySuggestion[];
+  source: string;
+  note: string;
+};
+
+export type PromoSmsPreview = {
+  compatible: boolean;
+  shape: SmsTemplateShape | string;
+  greetingUsed: string;
+  finalSmsBody: string;
+  templateId?: string | null;
+  whitelistUrl: string;
+  note: string;
+  issues: string[];
 };
 
 export type InterestCategory = {
@@ -164,6 +208,8 @@ export type PromoCampaign = {
   objective?: string | null;
   promotionalTitle?: string | null;
   shortDescription?: string | null;
+  smsTemplateShape?: SmsTemplateShape | string | null;
+  smsGreeting?: string | null;
   landingPageUrl?: string | null;
   ctaText?: string | null;
   timezone?: string | null;
@@ -222,6 +268,8 @@ export type PromoUpsert = {
   objective?: string;
   promotionalTitle?: string;
   shortDescription?: string;
+  smsTemplateShape?: SmsTemplateShape;
+  smsGreeting?: string;
   landingPageUrl?: string;
   ctaText?: string;
   timezone?: string;

@@ -4,6 +4,7 @@ import com.catalogstudio.inventory.entity.InventoryLevel;
 import com.catalogstudio.inventory.entity.InventoryMovement;
 import com.catalogstudio.inventory.entity.InventoryMovement.MovementType;
 import com.catalogstudio.inventory.entity.ProductVariant;
+import com.catalogstudio.inventory.event.InventoryStockChangedEvent;
 import com.catalogstudio.inventory.repository.InventoryLevelRepository;
 import com.catalogstudio.inventory.repository.InventoryMovementRepository;
 import com.catalogstudio.inventory.repository.ProductVariantRepository;
@@ -14,12 +15,14 @@ import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
  * Base-style warehouse reservation: import order → reserve; cancel → release; ship → sale.
+ * Publishes stock-changed events so other channels (e.g. Meesho) receive the new available qty.
  */
 @Slf4j
 @Service
@@ -31,6 +34,7 @@ public class ChannelStockReservationService {
     private final InventoryMovementRepository movementRepository;
     private final MarketplaceChannelOrderRepository orderRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public boolean reserveForOrder(Long userId, MarketplaceChannelOrder order) {
@@ -77,6 +81,7 @@ public class ChannelStockReservationService {
                 .build());
         order.setInventoryReserved(true);
         orderRepository.save(order);
+        publishStockChanged(userId, variant, level);
         return true;
     }
 
@@ -120,6 +125,7 @@ public class ChannelStockReservationService {
                 .build());
         order.setInventoryReserved(false);
         orderRepository.save(order);
+        publishStockChanged(userId, variant, level);
         return true;
     }
 
@@ -159,6 +165,7 @@ public class ChannelStockReservationService {
                 .build());
         order.setInventoryReserved(false);
         orderRepository.save(order);
+        publishStockChanged(userId, variant, level);
         return true;
     }
 
@@ -196,7 +203,18 @@ public class ChannelStockReservationService {
                 .note("Return " + order.getMarketplace() + " " + order.getExternalOrderId())
                 .createdBy(userRepository.getReferenceById(userId))
                 .build());
+        publishStockChanged(userId, variant, level);
         return true;
+    }
+
+    private void publishStockChanged(Long userId, ProductVariant variant, InventoryLevel level) {
+        eventPublisher.publishEvent(new InventoryStockChangedEvent(
+                userId,
+                variant.getUuid(),
+                variant.getSku(),
+                level.getOnHand(),
+                level.getReserved(),
+                level.available()));
     }
 
     private ProductVariant findVariant(Long userId, String sku) {

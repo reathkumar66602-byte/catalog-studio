@@ -48,13 +48,13 @@ class AmazonSpApiConnectionServiceTest {
                 new CatalogStudioProperties.Billing("91"),
                 new CatalogStudioProperties.Tingily("https://x", "", "", "", 40),
                 new CatalogStudioProperties.Whatsapp(false, "meta", "", "", "", "", "", "body", "en"),
-                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "", "", "", "", "body", "", ""),
+                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "", "", "", "", "body", "", "", "tpl", "link"),
                 new CatalogStudioProperties.MeeshoPanel("https://supplier.meesho.com", false),
                 new CatalogStudioProperties.Oms(
                         new CatalogStudioProperties.Oms.Flipkart(false, "", "", ""),
                         new CatalogStudioProperties.Oms.Amazon(false, "", "", "", "A21TJRUUN4KGV", "", true, "", "https://www.catalogstudio.in/api/v1/marketplaces/amazon/callback", "https://sellercentral.amazon.in", true),
                         new CatalogStudioProperties.Oms.Meesho(
-                                false, "", "", "https://supplier.meesho.com", false, true, true, 300000L, true, true),
+                                false, "", "", "https://supplier.meesho.com", false, true, true, 300000L, true, true, "http://meesho-browser-worker:8091"),
                         new CatalogStudioProperties.Oms.Myntra(false, "", "", "", "https://apis.myntra.com")),
                 new CatalogStudioProperties.Wholesale(new CatalogStudioProperties.Wholesale.Gst(
                         "mock", "", "", 0.72, "https://www.gstinapi.in", "")),

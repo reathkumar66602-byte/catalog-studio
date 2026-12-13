@@ -198,9 +198,22 @@ public class ListingSyncService {
             }
         } else if ("MYNTRA".equalsIgnoreCase(marketplace)) {
             throw ApiException.badRequest("Myntra delete is not available until partner API credentials are live.");
-        } else {
-            // Flipkart/Meesho: mark deleted locally; remote delist follows their channel APIs later.
-            listing.setLastError("Remote delete not implemented for " + marketplace + "; marked DELETED in Catalog Studio.");
+        } else if ("MEESHO".equalsIgnoreCase(marketplace)) {
+            // Meesho has no public delist API here — push qty 0 so the offer stops selling.
+            try {
+                MeeshoPanelSession session = meeshoCredentialService.requireSession(userId);
+                meeshoPanelClient.pushStock(session, List.of(new MeeshoStockUpdate(sku, 0)));
+                listing.setLastError(null);
+            } catch (Exception ex) {
+                listing.setLastError("Stopped locally; Meesho stock 0 push failed: " + ex.getMessage());
+            }
+        } else if ("FLIPKART".equalsIgnoreCase(marketplace)) {
+            try {
+                flipkartSellerApiClient.pushStock(List.of(new MeeshoStockUpdate(sku, 0)));
+                listing.setLastError(null);
+            } catch (Exception ex) {
+                listing.setLastError("Stopped locally; Flipkart stock 0 push failed: " + ex.getMessage());
+            }
         }
         listing.setStatus("DELETED");
         listing.setStockMirror(0);

@@ -16,6 +16,7 @@ import com.catalogstudio.subscription.payment.PaymentCheckoutCommand;
 import com.catalogstudio.subscription.payment.PaymentGatewayService;
 import com.catalogstudio.subscription.payment.PaymentProvider;
 import com.catalogstudio.user.entity.User;
+import com.catalogstudio.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -45,22 +46,48 @@ public class PromoCampaignPaymentService {
     private final CatalogStudioProperties properties;
     private final MailDispatchService mailDispatchService;
     private final RewardCouponService rewardCouponService;
+    private final UserRepository userRepository;
 
     @Transactional
     public PromoCampaignPayment createCheckout(PromoCampaignRequest request, User actor) {
-        return createCheckout(request, actor, null);
+        return createCheckout(request, actor, null, null);
     }
 
     @Transactional
     public PromoCampaignPayment createCheckout(PromoCampaignRequest request, User actor, String couponCode) {
+        return createCheckout(request, actor, couponCode, null);
+    }
+
+    /**
+     * Creates Cashfree checkout for an approved promotion.
+     * {@code customerPhone} is optional when the payer already has a valid profile mobile
+     * (same pattern as subscription checkout).
+     */
+    @Transactional
+    public PromoCampaignPayment createCheckout(
+            PromoCampaignRequest request, User actor, String couponCode, String customerPhone
+    ) {
         if (request.getPayableInr() == null || request.getPayableInr().signum() <= 0) {
             throw ApiException.badRequest("Quoted payable amount is missing");
         }
         if (!cashfreeProperties.configured()) {
             throw ApiException.badRequest("Cashfree payment gateway is not configured");
         }
+        if (request.getStatus() != RequestStatus.APPROVED_AWAITING_PAYMENT
+                && request.getStatus() != RequestStatus.PAYMENT_EXPIRED) {
+            throw ApiException.badRequest("Promotion is not awaiting payment");
+        }
         User payer = request.getRequester();
-        String phone = resolvePhone(payer);
+        String phone = resolvePhone(payer, customerPhone);
+        // Keep profile in sync when seller enters a number at checkout (for WhatsApp/SMS later).
+        if (StringUtils.hasText(customerPhone) && !phone.equals(normalizeDigits(payer.getMobile()))) {
+            payer.setMobile(phone);
+            userRepository.save(payer);
+        }
+        if (request.getStatus() == RequestStatus.PAYMENT_EXPIRED) {
+            promoCampaignService.transition(
+                    request, RequestStatus.APPROVED_AWAITING_PAYMENT, actor, "Checkout restarted after expiry");
+        }
         String orderId = ORDER_PREFIX
                 + request.getUuid().toString().replace("-", "").substring(0, 12)
                 + "-"
@@ -183,17 +210,38 @@ public class PromoCampaignPaymentService {
         return StringUtils.hasText(orderId) && orderId.startsWith(ORDER_PREFIX);
     }
 
+    /** Email after admin approval — seller will enter mobile and pay in the app. */
+    public void notifyApprovedAwaitingPayment(PromoCampaignRequest request) {
+        User payer = request.getRequester();
+        if (payer == null || !StringUtils.hasText(payer.getEmail())) {
+            return;
+        }
+        String subject = "Pay for your Catalog Studio promotion";
+        String amount = request.getPayableInr() == null ? "-" : request.getPayableInr().toPlainString();
+        String html = """
+                <p>Hi %s,</p>
+                <p>Your promotion was approved. Payable amount: <strong>₹%s</strong>.</p>
+                <p>Open Catalog Studio → Promotions, enter your mobile if asked, and complete payment with Cashfree.</p>
+                <p>Payment must be completed within 48 hours of starting checkout.</p>
+                """.formatted(escape(payer.getName()), amount);
+        try {
+            mailDispatchService.sendHtml(payer.getEmail(), subject, html, null);
+        } catch (Exception ex) {
+            log.warn("Failed to email promo approval notice to {}: {}", payer.getEmail(), ex.toString());
+        }
+    }
+
     private void notifyPayer(PromoCampaignRequest request, PromoCampaignPayment payment, String sessionId) {
         User payer = request.getRequester();
         if (payer == null || !StringUtils.hasText(payer.getEmail())) {
             return;
         }
-        String subject = "Pay for your Catalog Studio promoted campaign";
+        String subject = "Complete Cashfree payment for your Catalog Studio promotion";
         String html = """
                 <p>Hi %s,</p>
-                <p>Your promoted campaign was approved. Payable amount: <strong>₹%s</strong>.</p>
-                <p>Open Catalog Studio → Promoted campaigns and complete payment (order <code>%s</code>).</p>
-                <p>This payment link expires in 48 hours.</p>
+                <p>Your promotion checkout is ready. Payable amount: <strong>₹%s</strong>.</p>
+                <p>Open Catalog Studio → Promotions and finish payment (order <code>%s</code>).</p>
+                <p>This payment session expires in 48 hours.</p>
                 """.formatted(
                 escape(payer.getName()),
                 payment.getAmountInr().toPlainString(),
@@ -309,15 +357,20 @@ public class PromoCampaignPaymentService {
         }
     }
 
-    private static String resolvePhone(User user) {
-        String raw = user.getMobile();
+    private static String resolvePhone(User user, String override) {
+        String raw = StringUtils.hasText(override) ? override : user.getMobile();
+        String digits = normalizeDigits(raw);
+        if (digits.length() != 10) {
+            throw ApiException.badRequest(
+                    "Add a valid 10-digit Indian mobile number before paying (enter it at checkout).");
+        }
+        return digits;
+    }
+
+    private static String normalizeDigits(String raw) {
         String digits = raw == null ? "" : raw.replaceAll("[^0-9]", "");
         if (digits.startsWith("91") && digits.length() == 12) {
             digits = digits.substring(2);
-        }
-        if (digits.length() != 10) {
-            throw ApiException.badRequest(
-                    "Requester must have a valid 10-digit mobile number before payment can be created");
         }
         return digits;
     }

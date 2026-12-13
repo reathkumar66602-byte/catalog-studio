@@ -27,4 +27,23 @@ public interface PromoCampaignScheduleRepository extends JpaRepository<PromoCamp
     List<PromoCampaignSchedule> findDue(
             @Param("status") ScheduleStatus status,
             @Param("now") Instant now);
+
+    /**
+     * Waves published to RabbitMQ but never finalized (listener dropped payload / worker crash).
+     * Safe to re-queue: delivery logs are idempotent per schedule+user+channel.
+     */
+    @Query("""
+            select s from PromoCampaignSchedule s
+            join fetch s.request r
+            where s.status = :status
+              and s.sentCount = 0
+              and s.failedCount = 0
+              and s.lastError like 'queued:%'
+              and s.startedAt is not null
+              and s.startedAt <= :staleBefore
+            order by s.startedAt asc
+            """)
+    List<PromoCampaignSchedule> findStuckQueued(
+            @Param("status") ScheduleStatus status,
+            @Param("staleBefore") Instant staleBefore);
 }

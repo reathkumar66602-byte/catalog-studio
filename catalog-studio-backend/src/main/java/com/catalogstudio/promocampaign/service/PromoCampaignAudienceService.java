@@ -82,12 +82,15 @@ public class PromoCampaignAudienceService {
         String note;
         if (randomFill > 0) {
             note = "Matched " + preferredMatched + " from your date/order filters; "
-                    + randomFill + " more will be filled randomly to reach " + uniqueCount + ".";
+                    + randomFill + " more will be filled randomly to reach " + uniqueCount + ". "
+                    + "Each channel sends only when that contact exists (e.g. email without mobile still gets email).";
         } else if (preferredMatched < requested && requested != Long.MAX_VALUE) {
             note = "Only " + preferredMatched + " people match your filters (requested "
-                    + requested + "). Campaign will send to everyone matched.";
+                    + requested + "). Campaign will send to everyone matched. "
+                    + "Email / WhatsApp / SMS each send only when that contact is on file.";
         } else {
-            note = "Audience ready: " + uniqueCount + " people will be targeted.";
+            note = "Audience ready: " + uniqueCount + " people will be targeted. "
+                    + "Each selected channel sends independently when email or mobile is available.";
         }
 
         return new AudiencePreviewResponse(

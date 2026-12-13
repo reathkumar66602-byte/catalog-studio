@@ -119,7 +119,7 @@ export function CouponsAdminPage() {
               name="checkoutCouponsEnabled"
               defaultChecked={s.checkoutCouponsEnabled}
               title="Checkout Coupon Redemption"
-              hint="Allow applying coupons during Subscriptions, Campaigns, and Wholesale orders."
+              hint="Allow applying coupons during Subscriptions, Promotions, and Wholesale orders."
             />
             <ToggleCheckbox
               name="landingDiscountsEnabled"

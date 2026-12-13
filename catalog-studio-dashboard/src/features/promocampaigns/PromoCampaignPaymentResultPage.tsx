@@ -51,9 +51,9 @@ export function PromoCampaignPaymentResultPage() {
         <>
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
           <h1 className="text-xl font-semibold text-emerald-900">Payment received</h1>
-          <p className="text-sm text-slate-600">Your promoted campaign will be lodged shortly ({row?.status}).</p>
+          <p className="text-sm text-slate-600">Your promotion will be lodged shortly ({row?.status}).</p>
           <Link to={`/promo-campaigns/${row?.id}`} className="font-medium text-teal-700 hover:underline">
-            View campaign
+            View promotion
           </Link>
         </>
       ) : failed ? (
@@ -61,7 +61,7 @@ export function PromoCampaignPaymentResultPage() {
           <XCircle className="mx-auto h-12 w-12 text-rose-600" />
           <h1 className="text-xl font-semibold">Payment not completed</h1>
           <Link to="/promo-campaigns" className="font-medium text-teal-700 hover:underline">
-            Back to campaigns
+            Back to promotions
           </Link>
         </>
       ) : (

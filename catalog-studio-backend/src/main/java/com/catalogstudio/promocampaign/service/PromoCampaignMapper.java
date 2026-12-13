@@ -31,6 +31,8 @@ public final class PromoCampaignMapper {
                 request.getObjective(),
                 request.getPromotionalTitle(),
                 request.getShortDescription(),
+                request.getSmsTemplateShape(),
+                request.getSmsGreeting(),
                 request.getLandingPageUrl(),
                 request.getCtaText(),
                 request.getTimezone(),

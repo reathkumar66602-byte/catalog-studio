@@ -1,0 +1,17 @@
+{
+  "name": "meesho-browser-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Base-style Meesho Supplier Panel browser login worker for Catalog Studio OMS",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "playwright": "1.49.1"
+  }
+}

@@ -96,7 +96,11 @@ public class PromoCampaignLodgeService {
             promoCampaignService.transition(request, RequestStatus.SCHEDULED, null, "Schedules already lodged");
             return;
         }
-        Instant base = Instant.now();
+        // Prefer seller-chosen startAt so waves fire automatically at the scheduled time.
+        // If startAt is missing or already past, lodge from now so paid campaigns still send.
+        Instant now = Instant.now();
+        Instant chosen = request.getStartAt();
+        Instant base = (chosen != null && chosen.isAfter(now)) ? chosen : now;
         int waves = Math.max(1, request.getRecurrenceCount());
         for (int i = 0; i < waves; i++) {
             Instant runAt = waveRunAt(base, request.getIntervalClass(), i);
@@ -114,6 +118,7 @@ public class PromoCampaignLodgeService {
 
     @Transactional
     public int processDueSchedules(int limit) {
+        recoverStuckQueuedWaves();
         List<PromoCampaignSchedule> due = scheduleRepository.findDue(ScheduleStatus.PENDING, Instant.now());
         int processed = 0;
         for (PromoCampaignSchedule schedule : due) {
@@ -124,6 +129,24 @@ public class PromoCampaignLodgeService {
             processed++;
         }
         return processed;
+    }
+
+    /**
+     * Re-arm waves that were marked RUNNING after Rabbit publish but never produced deliveries.
+     * Idempotent delivery-log keys make a second dispatch safe.
+     */
+    private void recoverStuckQueuedWaves() {
+        Instant staleBefore = Instant.now().minus(2, ChronoUnit.MINUTES);
+        List<PromoCampaignSchedule> stuck =
+                scheduleRepository.findStuckQueued(ScheduleStatus.RUNNING, staleBefore);
+        for (PromoCampaignSchedule schedule : stuck) {
+            log.warn("Re-arming stuck promo wave {} (was {})", schedule.getUuid(), schedule.getLastError());
+            schedule.setStatus(ScheduleStatus.PENDING);
+            schedule.setLastError(null);
+            schedule.setStartedAt(null);
+            schedule.setFinishedAt(null);
+            scheduleRepository.save(schedule);
+        }
     }
 
     private void dispatchWave(PromoCampaignSchedule schedule) {
@@ -292,23 +315,33 @@ public class PromoCampaignLodgeService {
             PromoCampaignRecipient recipient = upsertRecipient(schedule, request, user);
             int channelOk = 0;
             int channelFail = 0;
+            int channelSkip = 0;
             for (Channel channel : channels) {
                 String idempotencyKey = schedule.getId() + ":" + user.getId() + ":" + channel.name();
                 if (deliveryLogRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {
                     channelOk++;
                     continue;
                 }
-                String error = sendOnChannel(channel, user, subject, html, text);
+                String skipReason = skipReasonForChannel(channel, user);
                 PromoCampaignDeliveryLog.Status deliveryStatus;
-                if (error == null) {
-                    channelOk++;
-                    deliveryStatus = PromoCampaignDeliveryLog.Status.ACCEPTED;
+                String error = null;
+                if (skipReason != null) {
+                    // Missing contact for this channel only — still send other channels.
+                    channelSkip++;
+                    deliveryStatus = PromoCampaignDeliveryLog.Status.SKIPPED;
+                    error = skipReason;
                 } else {
-                    channelFail++;
-                    deliveryStatus = PromoCampaignDeliveryLog.Status.FAILED;
-                    result.lastError = channel.name() + ": " + error;
-                    log.warn("Promo wave {} {} failed for {}: {}",
-                            schedule.getUuid(), channel, user.getId(), error);
+                    error = sendOnChannel(channel, request, user, subject, html, text);
+                    if (error == null) {
+                        channelOk++;
+                        deliveryStatus = PromoCampaignDeliveryLog.Status.ACCEPTED;
+                    } else {
+                        channelFail++;
+                        deliveryStatus = PromoCampaignDeliveryLog.Status.FAILED;
+                        result.lastError = channel.name() + ": " + error;
+                        log.warn("Promo wave {} {} failed for {}: {}",
+                                schedule.getUuid(), channel, user.getId(), error);
+                    }
                 }
                 try {
                     deliveryLogRepository.save(PromoCampaignDeliveryLog.builder()
@@ -319,7 +352,8 @@ public class PromoCampaignLodgeService {
                             .errorMessage(error)
                             .attemptCount(1)
                             .idempotencyKey(idempotencyKey)
-                            .sentAt(error == null ? Instant.now() : null)
+                            .sentAt(deliveryStatus == PromoCampaignDeliveryLog.Status.ACCEPTED
+                                    ? Instant.now() : null)
                             .build());
                 } catch (DataIntegrityViolationException dup) {
                     channelOk++;
@@ -333,6 +367,8 @@ public class PromoCampaignLodgeService {
                 recipient.setStatus(PromoCampaignRecipient.Status.PARTIAL);
                 result.partial++;
                 result.sent++;
+            } else if (channelFail == 0 && channelSkip > 0) {
+                recipient.setStatus(PromoCampaignRecipient.Status.SKIPPED);
             } else {
                 recipient.setStatus(PromoCampaignRecipient.Status.FAILED);
                 result.failed++;
@@ -398,38 +434,43 @@ public class PromoCampaignLodgeService {
         };
     }
 
+    /** Null when the channel can be attempted; otherwise a skip reason (not a hard failure). */
+    private static String skipReasonForChannel(Channel channel, User recipient) {
+        return switch (channel) {
+            case EMAIL -> StringUtils.hasText(recipient.getEmail()) ? null : "No email on file";
+            case WHATSAPP, SMS -> StringUtils.hasText(recipient.getMobile()) ? null : "No mobile on file";
+        };
+    }
+
     private String sendOnChannel(
-            Channel channel, User recipient, String subject, String html, String text
+            Channel channel,
+            PromoCampaignRequest request,
+            User recipient,
+            String subject,
+            String html,
+            String text
     ) {
         return switch (channel) {
-            case EMAIL -> {
-                if (!StringUtils.hasText(recipient.getEmail())) {
-                    yield "User has no email";
-                }
-                yield mailDispatchService.sendCampaignHtmlOrError(
-                        recipient.getEmail(), subject, html, text);
-            }
+            case EMAIL -> mailDispatchService.sendCampaignHtmlOrError(
+                    recipient.getEmail(), subject, html, text);
             case WHATSAPP -> {
-                if (!StringUtils.hasText(recipient.getMobile())) {
-                    yield "User has no mobile number";
-                }
-                // Any promo kind → Meta {{1}} (dynamic body). Template name from env/DB.
-                String waBody = text == null ? "" : text.replace('\n', ' ').trim();
+                // Meta {{1}} = campaign description only (no image CDN URLs).
+                String waBody = campaignDescriptionOnly(text);
                 if (waBody.length() > 900) {
                     waBody = waBody.substring(0, 900);
                 }
                 yield whatsAppOutboundService.sendText(recipient.getMobile(), waBody);
             }
             case SMS -> {
-                if (!StringUtils.hasText(recipient.getMobile())) {
-                    yield "User has no mobile number";
-                }
-                // SMS: seller message body (landing URL already embedded in text when present).
-                String smsContent = text == null ? "" : text.replace('\n', ' ').trim();
-                if (smsContent.length() > 900) {
-                    smsContent = smsContent.substring(0, 900);
-                }
-                yield smsOutboundService.sendPromo(recipient.getMobile(), smsContent, null, null);
+                // Hot path: use stored DLT shape/greeting only — no heavy validation per recipient.
+                String shape = SmsOutboundService.normalizeShape(request.getSmsTemplateShape());
+                String greeting = StringUtils.hasText(request.getSmsGreeting())
+                        ? request.getSmsGreeting().trim()
+                        : campaignDescriptionOnly(text);
+                String link = SmsOutboundService.SMS_SHAPE_LINK.equals(shape)
+                        ? SmsOutboundService.SMS_WHITELIST_URL
+                        : null;
+                yield smsOutboundService.sendPromo(recipient.getMobile(), greeting, link, null);
             }
         };
     }
@@ -482,6 +523,29 @@ public class PromoCampaignLodgeService {
             }
         }
         return sb.toString();
+    }
+
+    /** Seller description only — drop trailing image CDN lines used by the email plain-text body. */
+    private static String campaignDescriptionOnly(String plainText) {
+        if (plainText == null || plainText.isBlank()) {
+            return "";
+        }
+        String[] lines = plainText.split("\\R");
+        StringBuilder sb = new StringBuilder();
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.contains("/api/v1/files/")) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(trimmed);
+        }
+        return sb.toString().trim();
     }
 
     private static String htmlBody(PromoCampaignRequest request, List<PromoCampaignImage> images, String origin) {

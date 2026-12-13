@@ -224,7 +224,7 @@ export function LandingPage() {
                         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[11px] font-bold text-teal-800">
                           3
                         </span>
-                        <span>Redeem on subscriptions, campaigns, or wholesale</span>
+                        <span>Redeem on subscriptions, promotions, or wholesale</span>
                       </div>
                     </div>
                   </div>

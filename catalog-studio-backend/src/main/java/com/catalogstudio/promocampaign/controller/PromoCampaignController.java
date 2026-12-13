@@ -4,17 +4,26 @@ import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.promocampaign.dto.AudiencePreviewRequest;
 import com.catalogstudio.promocampaign.dto.AudiencePreviewResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignAnalyticsResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignCheckoutRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignPaymentResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignTestSendRequest;
+import com.catalogstudio.promocampaign.dto.PromoCampaignTestSendResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignUpsertRequest;
+import com.catalogstudio.promocampaign.dto.PromoCopySuggestRequest;
+import com.catalogstudio.promocampaign.dto.PromoCopySuggestResponse;
+import com.catalogstudio.promocampaign.dto.PromoSmsPreviewRequest;
+import com.catalogstudio.promocampaign.dto.PromoSmsPreviewResponse;
 import com.catalogstudio.promocampaign.service.PromoCampaignAnalyticsService;
 import com.catalogstudio.promocampaign.service.PromoCampaignChannelStatus;
 import com.catalogstudio.promocampaign.service.PromoCampaignAudienceService;
+import com.catalogstudio.promocampaign.service.PromoCampaignCopySuggestService;
 import com.catalogstudio.promocampaign.service.PromoCampaignInvoiceService;
 import com.catalogstudio.promocampaign.service.PromoCampaignMapper;
 import com.catalogstudio.promocampaign.service.PromoCampaignService;
+import com.catalogstudio.promocampaign.service.PromoCampaignTestSendService;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +53,8 @@ public class PromoCampaignController {
     private final PromoCampaignAnalyticsService analyticsService;
     private final PromoCampaignInvoiceService invoiceService;
     private final PromoCampaignChannelStatus channelStatus;
+    private final PromoCampaignTestSendService testSendService;
+    private final PromoCampaignCopySuggestService copySuggestService;
 
     @GetMapping("/capabilities")
     public ApiResponse<Map<String, Object>> capabilities() {
@@ -62,6 +73,27 @@ public class PromoCampaignController {
             @Valid @RequestBody AudiencePreviewRequest request
     ) {
         return ApiResponse.ok(audienceService.preview(request));
+    }
+
+    @PostMapping("/test-send")
+    public ApiResponse<PromoCampaignTestSendResponse> testSend(
+            @Valid @RequestBody PromoCampaignTestSendRequest request
+    ) {
+        return ApiResponse.ok("Test send completed", testSendService.sendToSelf(request));
+    }
+
+    @PostMapping("/sms/preview")
+    public ApiResponse<PromoSmsPreviewResponse> previewSms(
+            @Valid @RequestBody PromoSmsPreviewRequest request
+    ) {
+        return ApiResponse.ok(promoCampaignService.previewSms(request));
+    }
+
+    @PostMapping("/copy/suggest")
+    public ApiResponse<PromoCopySuggestResponse> suggestCopy(
+            @Valid @RequestBody PromoCopySuggestRequest request
+    ) {
+        return ApiResponse.ok("Professional copy suggestions ready", copySuggestService.suggest(request));
     }
 
     @GetMapping("/analytics")
@@ -123,6 +155,18 @@ public class PromoCampaignController {
     @PostMapping("/{id}/submit")
     public ApiResponse<PromoCampaignResponse> submit(@PathVariable UUID id) {
         return ApiResponse.ok("Submitted for approval", promoCampaignService.submit(id));
+    }
+
+    @PostMapping("/{id}/checkout")
+    public ApiResponse<PromoCampaignResponse> checkout(
+            @PathVariable UUID id,
+            @RequestBody(required = false) PromoCampaignCheckoutRequest body
+    ) {
+        String phone = body == null ? null : body.customerPhone();
+        String coupon = body == null ? null : body.couponCode();
+        return ApiResponse.ok(
+                "Payment session ready",
+                promoCampaignService.checkout(id, phone, coupon));
     }
 
     @PostMapping("/{id}/cancel")

@@ -13,6 +13,8 @@ public record PromoCampaignResponse(
         String objective,
         String promotionalTitle,
         String shortDescription,
+        String smsTemplateShape,
+        String smsGreeting,
         String landingPageUrl,
         String ctaText,
         String timezone,

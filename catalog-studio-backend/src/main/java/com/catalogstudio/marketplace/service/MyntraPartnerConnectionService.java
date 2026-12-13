@@ -75,9 +75,7 @@ public class MyntraPartnerConnectionService {
                 && properties.oms().myntra() != null
                 && properties.oms().myntra().enabled();
         config.put("syncEnabled", omsEnabled);
-        config.put("syncNote", omsEnabled
-                ? "Myntra PPMP credentials saved and MYNTRA_OMS_ENABLED=true. Ready for single-SKU inventory + order test."
-                : "Myntra PPMP credentials saved (encrypted). Enable MYNTRA_OMS_ENABLED=true after Myntra activates API access.");
+        config.put("syncNote", omsEnabled ? "Connected." : "Credentials saved.");
 
         MarketplaceConnection connection = connectionRepository.findByUserIdAndMarketplace(userId, MARKETPLACE)
                 .orElseGet(() -> MarketplaceConnection.builder()
@@ -122,12 +120,7 @@ public class MyntraPartnerConnectionService {
     }
 
     private String defaultNote() {
-        boolean omsEnabled = properties.oms() != null
-                && properties.oms().myntra() != null
-                && properties.oms().myntra().enabled();
-        return omsEnabled
-                ? "MYNTRA_OMS_ENABLED=true. Enter your Merchant ID, Secret Key, and Warehouse ID to connect."
-                : "Waiting on Myntra MMIP partner credentials (Merchant ID + Secret Key + Warehouse ID). Save them here once issued.";
+        return null;
     }
 
     private static String str(Object value) {

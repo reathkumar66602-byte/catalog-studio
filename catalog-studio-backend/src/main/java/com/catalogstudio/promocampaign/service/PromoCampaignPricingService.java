@@ -30,6 +30,12 @@ public class PromoCampaignPricingService {
                 nonNegative(settings.getPlatformFeePercent()),
                 nonNegative(gst),
                 nonNegative(settings.getMinimumChargeInr()),
+                nonNegative(settings.getEmailProviderCostInr() == null
+                        ? new BigDecimal("0.0500") : settings.getEmailProviderCostInr()),
+                nonNegative(settings.getWhatsappProviderCostInr() == null
+                        ? new BigDecimal("0.9500") : settings.getWhatsappProviderCostInr()),
+                nonNegative(settings.getSmsProviderCostInr() == null
+                        ? new BigDecimal("0.2000") : settings.getSmsProviderCostInr()),
                 settings.getCurrency()
         );
     }
@@ -70,6 +76,9 @@ public class PromoCampaignPricingService {
             BigDecimal platformFeePercent,
             BigDecimal gstPercent,
             BigDecimal minimumCharge,
+            BigDecimal emailProviderCostInr,
+            BigDecimal whatsappProviderCostInr,
+            BigDecimal smsProviderCostInr,
             String currency
     ) {}
 }

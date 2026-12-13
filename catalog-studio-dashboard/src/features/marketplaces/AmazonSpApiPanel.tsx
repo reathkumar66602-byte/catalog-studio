@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
+import { ConnectionStatusBadge } from "./ConnectionStatusBadge";
 
 type AmazonConnection = {
   id?: string | null;
@@ -48,7 +49,7 @@ export function AmazonSpApiPanel() {
         window.location.assign(data.authorizeUrl);
         return;
       }
-      setMessage(data.message || "Amazon OAuth is not ready on the server.");
+      setMessage(data.message || "Amazon connect is not ready yet. Try again later.");
     },
   });
 
@@ -64,7 +65,7 @@ export function AmazonSpApiPanel() {
         sandbox,
       }),
     onSuccess: async () => {
-      setMessage("Amazon SP-API credentials saved. OMS can sync orders and stock with these LWA credentials.");
+      setMessage("Amazon connected. Orders and stock sync are ready.");
       setClientSecret("");
       setRefreshToken("");
       await qc.invalidateQueries({ queryKey: ["amazon-sp-api"] });
@@ -75,7 +76,7 @@ export function AmazonSpApiPanel() {
   const disconnect = useMutation({
     mutationFn: () => api.delete("/marketplaces/amazon/sp-api"),
     onSuccess: async () => {
-      setMessage("Amazon SP-API disconnected.");
+      setMessage("Amazon disconnected.");
       await qc.invalidateQueries({ queryKey: ["amazon-sp-api"] });
       await qc.invalidateQueries({ queryKey: ["marketplaces"] });
     },
@@ -85,7 +86,7 @@ export function AmazonSpApiPanel() {
     const amazon = params.get("amazon");
     if (!amazon) return;
     if (amazon === "connected") {
-      setMessage("Amazon Seller Central authorized. OMS can sync orders and stock for this account.");
+      setMessage("Amazon Seller Central authorized.");
       void qc.invalidateQueries({ queryKey: ["amazon-sp-api"] });
       void qc.invalidateQueries({ queryKey: ["marketplaces"] });
     } else if (amazon === "error") {
@@ -98,32 +99,15 @@ export function AmazonSpApiPanel() {
   }, [params, qc, setParams]);
 
   const s = status.data;
+  const connected = s?.status === "CONNECTED";
   const oauthReady = s?.oauthReady === true;
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div>
-        <h2 className="text-lg font-semibold">Amazon SP-API (OMS)</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Connect your Amazon Seller Central account. Catalog Studio uses its approved SP-API app — you authorize once;
-          we store your refresh token securely and sync orders/stock.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2 className="text-lg font-semibold">Amazon</h2>
+        <ConnectionStatusBadge connected={!!connected} detail={connected && s?.sellerId ? `Seller ${s.sellerId}` : null} />
       </div>
-
-      {s && (
-        <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          Status: <strong>{s.status}</strong>
-          {s.clientIdMasked ? ` · Client ${s.clientIdMasked}` : ""}
-          {s.marketplaceId ? ` · Marketplace ${s.marketplaceId}` : ""}
-          {s.sellerId ? ` · Seller ${s.sellerId}` : ""}
-          {s.secretConfigured ? " · Secret saved" : ""}
-          {s.refreshTokenConfigured ? " · Refresh token saved" : ""}
-          {s.syncEnabled ? " · Sync on" : " · Sync off"}
-          {s.sandbox ? " · Sandbox" : " · Production"}
-          {oauthReady ? " · OAuth ready" : " · OAuth not ready"}
-          {s.syncNote ? ` — ${s.syncNote}` : ""}
-        </div>
-      )}
 
       <div className="flex flex-wrap gap-2">
         <button
@@ -137,7 +121,7 @@ export function AmazonSpApiPanel() {
         >
           {oauthStart.isPending ? "Opening Amazon…" : "Connect with Amazon"}
         </button>
-        {s?.status === "CONNECTED" && (
+        {connected && (
           <button
             type="button"
             disabled={disconnect.isPending}
@@ -155,7 +139,7 @@ export function AmazonSpApiPanel() {
           onClick={() => setShowAdvanced((v) => !v)}
           className="rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-600"
         >
-          {showAdvanced ? "Hide advanced" : "Advanced: paste LWA credentials"}
+          {showAdvanced ? "Hide advanced" : "Advanced"}
         </button>
       </div>
 
@@ -167,24 +151,24 @@ export function AmazonSpApiPanel() {
               <input
                 value={accountLabel}
                 onChange={(e) => setAccountLabel(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
               />
             </label>
             <label className="text-sm">
-              <span className="mb-1 block text-slate-500">Marketplace ID (Amazon.in)</span>
+              <span className="mb-1 block text-slate-500">Marketplace ID</span>
               <input
                 value={marketplaceId}
                 onChange={(e) => setMarketplaceId(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
               />
             </label>
             <label className="text-sm md:col-span-2">
-              <span className="mb-1 block text-slate-500">Seller ID (optional)</span>
+              <span className="mb-1 block text-slate-500">Seller ID</span>
               <input
                 value={sellerId}
                 onChange={(e) => setSellerId(e.target.value)}
                 placeholder="Seller Central → Account Info"
-                className="w-full rounded-lg border px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
                 autoComplete="off"
               />
             </label>
@@ -193,7 +177,7 @@ export function AmazonSpApiPanel() {
               <input
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
                 autoComplete="off"
               />
             </label>
@@ -203,7 +187,7 @@ export function AmazonSpApiPanel() {
                 type="password"
                 value={clientSecret}
                 onChange={(e) => setClientSecret(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
                 autoComplete="new-password"
               />
             </label>
@@ -213,7 +197,7 @@ export function AmazonSpApiPanel() {
                 type="password"
                 value={refreshToken}
                 onChange={(e) => setRefreshToken(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
                 autoComplete="new-password"
               />
             </label>
@@ -221,7 +205,7 @@ export function AmazonSpApiPanel() {
 
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={sandbox} onChange={(e) => setSandbox(e.target.checked)} />
-            Sandbox API endpoint
+            Use sandbox endpoint
           </label>
 
           <button
@@ -233,7 +217,7 @@ export function AmazonSpApiPanel() {
             }}
             className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {connect.isPending ? "Saving…" : "Save Amazon SP-API credentials"}
+            {connect.isPending ? "Saving…" : "Save credentials"}
           </button>
         </>
       )}
@@ -244,17 +228,6 @@ export function AmazonSpApiPanel() {
           {apiErrorMessage(oauthStart.error || connect.error || disconnect.error)}
         </p>
       )}
-
-      <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-500">
-        <li>Sign in to Catalog Studio with your seller account.</li>
-        <li>Click Connect with Amazon and allow Catalog Studio in Seller Central (India).</li>
-        <li>
-          Save your <strong>Seller ID</strong> (Merchant token from Seller Central → Account Info) — required for create /
-          update / delete listings.
-        </li>
-        <li>Sync listings from Order Manager — Catalog Studio calls Amazon Listings Items (PUT/PATCH/DELETE) on production.</li>
-        <li>Draft SP-API apps use Amazon&apos;s beta consent URL only for Allow; APIs stay production after authorize.</li>
-      </ol>
     </section>
   );
 }

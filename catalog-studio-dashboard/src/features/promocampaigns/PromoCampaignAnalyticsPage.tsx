@@ -31,9 +31,9 @@ export function PromoCampaignAnalyticsPage() {
           <BarChart3 className="h-6 w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Campaign reports & analytics</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Promotion reports & analytics</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Delivery and spend summary for your campaigns.{" "}
+            Delivery and spend summary for your promotions.{" "}
             <Link className="text-teal-700 underline" to="/promo-campaigns/history">
               History
             </Link>
@@ -45,7 +45,7 @@ export function PromoCampaignAnalyticsPage() {
       {data && (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Metric label="Total campaigns" value={data.totalCampaigns} />
+            <Metric label="Total promotions" value={data.totalCampaigns} />
             <Metric label="Completed" value={data.completedCampaigns} />
             <Metric label="Running / scheduled" value={data.runningCampaigns} />
             <Metric label="Failed" value={data.failedCampaigns} />

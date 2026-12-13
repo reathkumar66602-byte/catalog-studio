@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, apiErrorMessage } from "../../api/client";
+import { ConnectionStatusBadge } from "./ConnectionStatusBadge";
 
 type SellerConnection = {
   id?: string | null;
@@ -34,7 +35,7 @@ export function FlipkartSellerApiPanel() {
         accountLabel: accountLabel || undefined,
       }),
     onSuccess: async () => {
-      setMessage("Credentials saved in Catalog Studio. Stock sync stays off until Flipkart API client is turned on.");
+      setMessage("Flipkart credentials saved.");
       setAppSecret("");
       await qc.invalidateQueries({ queryKey: ["flipkart-seller-api"] });
       await qc.invalidateQueries({ queryKey: ["marketplaces"] });
@@ -44,34 +45,21 @@ export function FlipkartSellerApiPanel() {
   const disconnect = useMutation({
     mutationFn: () => api.delete("/marketplaces/flipkart/seller-api"),
     onSuccess: async () => {
-      setMessage("Flipkart Seller API disconnected.");
+      setMessage("Flipkart disconnected.");
       await qc.invalidateQueries({ queryKey: ["flipkart-seller-api"] });
       await qc.invalidateQueries({ queryKey: ["marketplaces"] });
     },
   });
 
   const s = status.data;
+  const connected = s?.status === "CONNECTED";
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-      <div>
-        <h2 className="text-lg font-semibold">Flipkart Seller API (OMS)</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          This is <strong>not</strong> your Flipkart seller login password. Create an API app in Flipkart Seller Hub /
-          developer API settings, then paste <strong>App ID</strong> and <strong>Secret</strong> here. Location ID is
-          your warehouse/fulfillment location from Flipkart.
-        </p>
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2 className="text-lg font-semibold">Flipkart</h2>
+        <ConnectionStatusBadge connected={!!connected} detail={connected && s?.appIdMasked ? `App ${s.appIdMasked}` : null} />
       </div>
-
-      {s && (
-        <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          Status: <strong>{s.status}</strong>
-          {s.appIdMasked ? ` · App ID ${s.appIdMasked}` : ""}
-          {s.locationId ? ` · Location ${s.locationId}` : ""}
-          {s.secretConfigured ? " · Secret saved" : ""}
-          {s.syncNote ? ` — ${s.syncNote}` : ""}
-        </div>
-      )}
 
       <div className="grid gap-3 md:grid-cols-2">
         <label className="text-sm">
@@ -79,16 +67,16 @@ export function FlipkartSellerApiPanel() {
           <input
             value={accountLabel}
             onChange={(e) => setAccountLabel(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
           />
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-slate-500">Location ID (optional for now)</span>
+          <span className="mb-1 block text-slate-500">Location ID</span>
           <input
             value={locationId}
             onChange={(e) => setLocationId(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
-            placeholder="From Flipkart locations list"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
+            placeholder="Optional warehouse ID"
           />
         </label>
         <label className="text-sm">
@@ -96,7 +84,7 @@ export function FlipkartSellerApiPanel() {
           <input
             value={appId}
             onChange={(e) => setAppId(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
             autoComplete="off"
           />
         </label>
@@ -106,7 +94,7 @@ export function FlipkartSellerApiPanel() {
             type="password"
             value={appSecret}
             onChange={(e) => setAppSecret(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
             autoComplete="new-password"
           />
         </label>
@@ -122,9 +110,9 @@ export function FlipkartSellerApiPanel() {
           }}
           className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
         >
-          {connect.isPending ? "Saving…" : "Save Flipkart API credentials"}
+          {connect.isPending ? "Saving…" : "Save Flipkart credentials"}
         </button>
-        {s?.status === "CONNECTED" && (
+        {connected && (
           <button
             type="button"
             disabled={disconnect.isPending}
@@ -143,14 +131,6 @@ export function FlipkartSellerApiPanel() {
       {(connect.isError || disconnect.isError) && (
         <p className="text-sm text-red-600">{apiErrorMessage(connect.error || disconnect.error)}</p>
       )}
-
-      <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-500">
-        <li>Log in to Flipkart Seller Hub with your supplier account.</li>
-        <li>Open Seller API / developer / integrations (wording varies) and create an application.</li>
-        <li>Copy App ID + Secret into the form above and save.</li>
-        <li>Download / note your Location ID when Flipkart shows warehouse locations.</li>
-        <li>After we enable sync, Catalog Studio stock will push to Flipkart from Inventory.</li>
-      </ol>
     </section>
   );
 }

@@ -4,6 +4,7 @@ import com.catalogstudio.analysis.repository.ProductAnalysisRepository;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.extension.dto.CompetitorAnalyzeRequest;
 import com.catalogstudio.extension.dto.FillGapsRequest;
+import com.catalogstudio.extension.dto.MeeshoSessionSyncRequest;
 import com.catalogstudio.extension.dto.VerifyShopRequest;
 import com.catalogstudio.extension.entity.ExtensionInventoryPhoto;
 import com.catalogstudio.extension.entity.ExtensionUserSettings;
@@ -63,6 +64,12 @@ public class ExtensionFeatureService {
     private final SubscriptionAccessService subscriptionAccessService;
     private final UserRepository userRepository;
     private final StorageService storageService;
+
+    @Transactional
+    public Map<String, Object> syncMeeshoSession(String pairingKey, MeeshoSessionSyncRequest request) {
+        throw ApiException.badRequest(
+                "Meesho OMS connects with Supplier Panel email and password in Marketplaces — extension session sync is not supported");
+    }
 
     @Transactional
     public Map<String, Object> ping(String pairingKey) {

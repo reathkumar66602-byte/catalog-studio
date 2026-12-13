@@ -1,5 +1,6 @@
 package com.catalogstudio.promocampaign.repository;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -121,16 +122,16 @@ public class PromoCampaignAudienceRepository {
         }
         if (query.registeredFrom() != null) {
             statement.append(" and u.created_at >= :registeredFrom");
-            parameters.addValue("registeredFrom", query.registeredFrom());
+            parameters.addValue("registeredFrom", toTimestamp(query.registeredFrom()));
         }
         if (query.registeredTo() != null) {
             statement.append(" and u.created_at <= :registeredTo");
-            parameters.addValue("registeredTo", query.registeredTo());
+            parameters.addValue("registeredTo", toTimestamp(query.registeredTo()));
         }
         if (query.midJoinDate() != null
                 && "MID_FROM_DATE".equalsIgnoreCase(query.registrationSort())) {
             // Mid date is used for ordering; keep it bound for ORDER BY.
-            parameters.addValue("midJoinDate", query.midJoinDate());
+            parameters.addValue("midJoinDate", toTimestamp(query.midJoinDate()));
         }
         if (!query.states().isEmpty() || !query.cities().isEmpty() || !query.countries().isEmpty()) {
             statement.append(" and exists (select 1 from businesses b where b.user_id = u.id");
@@ -155,18 +156,38 @@ public class PromoCampaignAudienceRepository {
             }
         }
         if (!query.channels().isEmpty()) {
-            parameters.addValue("channels", query.channels());
-            statement.append("""
-                     and not exists (select 1 from marketing_consents mc
-                                     where mc.user_id = u.id
-                                       and mc.channel in (:channels)
-                                       and mc.status = 'OPTED_OUT')
-                    """);
+            // Reachable on ANY selected channel (not AND). Example: EMAIL+WHATSAPP
+            // includes people with email only; WhatsApp is skipped at send time.
+            List<String> reachable = new ArrayList<>();
             if (query.channels().contains("EMAIL")) {
-                statement.append(" and u.email is not null and length(trim(u.email)) > 0");
+                reachable.add("""
+                        (u.email is not null and length(trim(u.email)) > 0
+                         and not exists (select 1 from marketing_consents mc
+                                         where mc.user_id = u.id
+                                           and mc.channel = 'EMAIL'
+                                           and mc.status = 'OPTED_OUT'))
+                        """);
             }
-            if (query.channels().contains("WHATSAPP") || query.channels().contains("SMS")) {
-                statement.append(" and u.mobile is not null and length(trim(u.mobile)) > 0");
+            if (query.channels().contains("WHATSAPP")) {
+                reachable.add("""
+                        (u.mobile is not null and length(trim(u.mobile)) > 0
+                         and not exists (select 1 from marketing_consents mc
+                                         where mc.user_id = u.id
+                                           and mc.channel = 'WHATSAPP'
+                                           and mc.status = 'OPTED_OUT'))
+                        """);
+            }
+            if (query.channels().contains("SMS")) {
+                reachable.add("""
+                        (u.mobile is not null and length(trim(u.mobile)) > 0
+                         and not exists (select 1 from marketing_consents mc
+                                         where mc.user_id = u.id
+                                           and mc.channel = 'SMS'
+                                           and mc.status = 'OPTED_OUT'))
+                        """);
+            }
+            if (!reachable.isEmpty()) {
+                statement.append(" and (").append(String.join(" or ", reachable)).append(")");
             }
         }
         return new Sql(statement.toString(), parameters);
@@ -183,6 +204,11 @@ public class PromoCampaignAudienceRepository {
             statement.append(" and lower(").append(column).append(") in (:").append(name).append(")");
             parameters.addValue(name, values);
         }
+    }
+
+    /** NamedParameterJdbcTemplate + PG cannot bind bare Instant — use Timestamp. */
+    private static Timestamp toTimestamp(Instant instant) {
+        return Timestamp.from(instant);
     }
 
     private record Sql(String statement, MapSqlParameterSource parameters) {}

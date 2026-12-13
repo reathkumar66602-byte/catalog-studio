@@ -1,11 +1,14 @@
 package com.catalogstudio.otp.service;
 
+import com.catalogstudio.campaign.service.SmsOutboundService;
+import com.catalogstudio.campaign.service.WhatsAppOutboundService;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.common.util.TokenHasher;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.email.service.TemplatedEmailService;
 import com.catalogstudio.otp.entity.OtpChallenge;
 import com.catalogstudio.otp.repository.OtpChallengeRepository;
+import com.catalogstudio.user.MobileNumbers;
 import com.catalogstudio.user.entity.User;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 @Slf4j
 @Service
@@ -30,21 +34,34 @@ public class OtpService {
 
     private final OtpChallengeRepository challengeRepository;
     private final TemplatedEmailService templatedEmailService;
+    private final SmsOutboundService smsOutboundService;
+    private final WhatsAppOutboundService whatsAppOutboundService;
     private final CatalogStudioProperties properties;
     private final PlatformTransactionManager transactionManager;
 
-    /**
-     * Creates the OTP challenge and sends email after the DB work commits when used from
-     * {@link #issueOutsideTransaction}. Prefer that for registration so mail latency cannot roll back signup.
-     */
     @Transactional
-    public IssuedOtp createChallenge(User user, OtpChallenge.Purpose purpose, boolean rememberDevice, String deviceName,
-                                     String ip, String userAgent) {
+    public IssuedOtp createChallenge(
+            User user,
+            OtpChallenge.Purpose purpose,
+            OtpChallenge.Channel channel,
+            String mobile,
+            boolean rememberDevice,
+            String deviceName,
+            String ip,
+            String userAgent
+    ) {
         CatalogStudioProperties.Otp otp = properties.otp();
         String code = generateCode(otp.length());
+        OtpChallenge.Channel resolved = channel == null ? OtpChallenge.Channel.EMAIL : channel;
+        String normalizedMobile = StringUtils.hasText(mobile) ? MobileNumbers.requireIndian10(mobile) : null;
+        if (resolved != OtpChallenge.Channel.EMAIL && !StringUtils.hasText(normalizedMobile)) {
+            throw ApiException.badRequest("Mobile number is required for SMS / WhatsApp OTP");
+        }
         OtpChallenge challenge = challengeRepository.save(OtpChallenge.builder()
                 .user(user)
                 .email(user.getEmail())
+                .mobile(normalizedMobile)
+                .channel(resolved)
                 .purpose(purpose)
                 .codeHash(TokenHasher.sha256(code))
                 .expiresAt(Instant.now().plus(otp.ttlMinutes(), ChronoUnit.MINUTES))
@@ -59,23 +76,29 @@ public class OtpService {
         return new IssuedOtp(challenge, user, code);
     }
 
-    public void deliverEmail(IssuedOtp issued) {
+    /** Back-compat: email OTP challenge. */
+    @Transactional
+    public IssuedOtp createChallenge(User user, OtpChallenge.Purpose purpose, boolean rememberDevice, String deviceName,
+                                     String ip, String userAgent) {
+        return createChallenge(user, purpose, OtpChallenge.Channel.EMAIL, null, rememberDevice, deviceName, ip, userAgent);
+    }
+
+    public void deliver(IssuedOtp issued) {
         send(issued.challenge(), issued.user(), issued.code());
     }
 
-    /** Challenge + email in one call (email still runs inside the caller's transaction if any). */
+    public void deliverEmail(IssuedOtp issued) {
+        deliver(issued);
+    }
+
     @Transactional
     public IssuedOtp issue(User user, OtpChallenge.Purpose purpose, boolean rememberDevice, String deviceName,
                               String ip, String userAgent) {
         IssuedOtp issued = createChallenge(user, purpose, rememberDevice, deviceName, ip, userAgent);
-        deliverEmail(issued);
+        deliver(issued);
         return issued;
     }
 
-    /**
-     * Persist challenge in its own transaction, then send mail outside so provider delays/failures
-     * do not roll back the user row created by registration.
-     */
     public IssuedOtp issueOutsideTransaction(User user, OtpChallenge.Purpose purpose, boolean rememberDevice,
                                              String deviceName, String ip, String userAgent) {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
@@ -84,7 +107,7 @@ public class OtpService {
         if (issued == null) {
             throw ApiException.unavailable("Could not create verification challenge");
         }
-        deliverEmail(issued);
+        deliver(issued);
         return issued;
     }
 
@@ -104,7 +127,6 @@ public class OtpService {
             challenge.setAttempts(0);
             challenge.setLastSentAt(Instant.now());
             User user = challenge.getUser();
-            // Touch fields while session is open
             if (user != null) {
                 user.getEmail();
                 user.getName();
@@ -115,7 +137,7 @@ public class OtpService {
         if (issued == null) {
             throw ApiException.unavailable("Could not resend verification code");
         }
-        deliverEmail(issued);
+        deliver(issued);
         return issued;
     }
 
@@ -151,9 +173,36 @@ public class OtpService {
     }
 
     private void send(OtpChallenge challenge, User user, String code) {
+        OtpChallenge.Channel channel = challenge.getChannel() == null
+                ? OtpChallenge.Channel.EMAIL
+                : challenge.getChannel();
         if (properties.otp().logCode()) {
-            log.info("OTP for {} [{}] is {}", challenge.getEmail(), challenge.getPurpose(), code);
+            log.info("OTP for {} [{}]/{}] is {}",
+                    challenge.getEmail(), channel, challenge.getPurpose(), code);
         }
+        switch (channel) {
+            case SMS -> {
+                String err = smsOutboundService.sendOtp(
+                        challenge.getMobile(), code, properties.otp().ttlMinutes());
+                if (err != null) {
+                    log.error("OTP SMS failed for {}: {}", challenge.getMobile(), err);
+                    throw ApiException.unavailable(err);
+                }
+                log.info("OTP SMS queued for {} [{}]", challenge.getMobile(), challenge.getPurpose());
+            }
+            case WHATSAPP -> {
+                String err = whatsAppOutboundService.sendOtp(challenge.getMobile(), code);
+                if (err != null) {
+                    log.error("OTP WhatsApp failed for {}: {}", challenge.getMobile(), err);
+                    throw ApiException.unavailable(err);
+                }
+                log.info("OTP WhatsApp queued for {} [{}]", challenge.getMobile(), challenge.getPurpose());
+            }
+            case EMAIL -> sendEmail(challenge, user, code);
+        }
+    }
+
+    private void sendEmail(OtpChallenge challenge, User user, String code) {
         if (properties.mail() != null && !properties.mail().enabled()) {
             log.error("OTP email skipped: mail is disabled (MAIL_ENABLED=false)");
             throw ApiException.unavailable("Email sending is disabled. Contact support or try again later.");
@@ -166,7 +215,7 @@ public class OtpService {
         vars.put("appName", "Catalog Studio");
         vars.put("expiresMinutes", String.valueOf(properties.otp().ttlMinutes()));
         String slug = switch (challenge.getPurpose()) {
-            case REGISTER -> "otp-register";
+            case REGISTER, VERIFY_MOBILE, UPDATE_MOBILE -> "otp-register";
             case LOGIN -> "otp-login";
             case VERIFY_EMAIL -> "otp-verify-email";
         };

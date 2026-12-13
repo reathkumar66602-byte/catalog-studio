@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, apiErrorMessage } from "../../api/client";
+import { ConnectionStatusBadge } from "./ConnectionStatusBadge";
 
 type MeeshoConnection = {
   id?: string | null;
@@ -39,6 +40,10 @@ type ChannelOrder = {
   labelUrl?: string | null;
 };
 
+function formatWhen(iso?: string | null) {
+  return iso ? new Date(iso).toLocaleString() : "Never";
+}
+
 export function MeeshoPanelConnectPanel() {
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
@@ -66,7 +71,7 @@ export function MeeshoPanelConnectPanel() {
       }),
     onSuccess: async (res) => {
       const note = (res.data?.data as MeeshoConnection | undefined)?.syncNote;
-      setMessage(note || "Meesho Supplier Panel connected. You can sync orders, stock, and labels.");
+      setMessage(note || "Meesho connected. You can sync orders and push stock.");
       setPassword("");
       await qc.invalidateQueries({ queryKey: ["meesho-panel"] });
       await qc.invalidateQueries({ queryKey: ["marketplaces"] });
@@ -76,7 +81,7 @@ export function MeeshoPanelConnectPanel() {
   const disconnect = useMutation({
     mutationFn: () => api.delete("/marketplaces/meesho/panel"),
     onSuccess: async () => {
-      setMessage("Meesho Supplier Panel disconnected.");
+      setMessage("Meesho disconnected.");
       await qc.invalidateQueries({ queryKey: ["meesho-panel"] });
       await qc.invalidateQueries({ queryKey: ["meesho-panel-orders"] });
       await qc.invalidateQueries({ queryKey: ["marketplaces"] });
@@ -87,7 +92,7 @@ export function MeeshoPanelConnectPanel() {
     mutationFn: async (kind: "orders" | "stock" | "labels" | "full") =>
       (await api.post(`/marketplaces/meesho/panel/sync/${kind}`)).data.data as SyncResult,
     onSuccess: async (result) => {
-      setMessage(`${result.syncType}: ${result.status} — ${result.message || ""}`);
+      setMessage(result.message || `${result.syncType}: ${result.status}`);
       await qc.invalidateQueries({ queryKey: ["meesho-panel"] });
       await qc.invalidateQueries({ queryKey: ["meesho-panel-orders"] });
     },
@@ -97,26 +102,24 @@ export function MeeshoPanelConnectPanel() {
   const connected = s?.status === "CONNECTED";
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-      <div>
-        <h2 className="text-lg font-semibold">Meesho Supplier Panel (OMS)</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Same flow as Base.com: connect with your <strong>supplier.meesho.com</strong> email + password, then sync
-          orders, push Catalog Studio stock, and fetch shipping labels. This is <strong>not</strong> a Meesho partner
-          App ID.
-        </p>
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2 className="text-lg font-semibold">Meesho</h2>
+        <ConnectionStatusBadge
+          connected={!!connected}
+          detail={
+            connected
+              ? s?.liveAuthVerified
+                ? `${s?.emailMasked || "Connected"} · live`
+                : `${s?.emailMasked || "Connected"} · pending live login`
+              : null
+          }
+        />
       </div>
-
-      {s && (
-        <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          Status: <strong>{s.status}</strong>
-          {s.emailMasked ? ` · ${s.emailMasked}` : ""}
-          {s.passwordConfigured ? " · Password saved" : ""}
-          {s.liveAuthVerified ? " · Live login verified" : " · Live login pending"}
-          {typeof s.pendingOrders === "number" ? ` · Pending orders ${s.pendingOrders}` : ""}
-          {s.syncNote ? ` — ${s.syncNote}` : ""}
-        </div>
-      )}
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        Same as Base.com: enter your Meesho Supplier Panel email and password. Catalog Studio verifies login and
+        syncs orders, stock, and labels.
+      </p>
 
       <div className="grid gap-3 md:grid-cols-2">
         <label className="text-sm">
@@ -124,7 +127,7 @@ export function MeeshoPanelConnectPanel() {
           <input
             value={accountLabel}
             onChange={(e) => setAccountLabel(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
           />
         </label>
         <label className="text-sm">
@@ -133,7 +136,7 @@ export function MeeshoPanelConnectPanel() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
             autoComplete="username"
             placeholder="seller@example.com"
           />
@@ -144,7 +147,7 @@ export function MeeshoPanelConnectPanel() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
             autoComplete="current-password"
           />
         </label>
@@ -160,7 +163,7 @@ export function MeeshoPanelConnectPanel() {
           }}
           className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
         >
-          {connect.isPending ? "Connecting…" : "Connect Meesho panel"}
+          {connect.isPending ? "Connecting…" : connected ? "Reconnect" : "Connect Meesho"}
         </button>
         {connected && (
           <button
@@ -179,7 +182,7 @@ export function MeeshoPanelConnectPanel() {
 
       {connected && (
         <div className="space-y-3 border-t border-slate-100 pt-4">
-          <p className="text-sm font-medium text-slate-700">Sync (CS inventory is source of truth)</p>
+          <p className="text-sm font-medium text-slate-700">Sync</p>
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -204,9 +207,9 @@ export function MeeshoPanelConnectPanel() {
             ))}
           </div>
           <div className="grid gap-2 text-xs text-slate-500 md:grid-cols-3">
-            <div>Orders sync: {s?.lastOrdersSyncAt ? new Date(s.lastOrdersSyncAt).toLocaleString() : "—"}</div>
-            <div>Stock sync: {s?.lastStockSyncAt ? new Date(s.lastStockSyncAt).toLocaleString() : "—"}</div>
-            <div>Labels sync: {s?.lastLabelsSyncAt ? new Date(s.lastLabelsSyncAt).toLocaleString() : "—"}</div>
+            <div>Orders: {formatWhen(s?.lastOrdersSyncAt)}</div>
+            <div>Stock: {formatWhen(s?.lastStockSyncAt)}</div>
+            <div>Labels: {formatWhen(s?.lastLabelsSyncAt)}</div>
           </div>
 
           {(orders.data || []).length > 0 && (
@@ -252,13 +255,6 @@ export function MeeshoPanelConnectPanel() {
           {apiErrorMessage(connect.error || disconnect.error || runSync.error)}
         </p>
       )}
-
-      <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-500">
-        <li>Use the exact email/password for supplier.meesho.com (not Flipkart/Amazon keys).</li>
-        <li>If you change the Meesho password later, reconnect here or sync will fail.</li>
-        <li>Keep stock accurate under Inventory — Push stock sends available qty to Meesho.</li>
-        <li>Sync orders, then Fetch labels for AWB / PDF when Meesho session routes are live.</li>
-      </ol>
     </section>
   );
 }

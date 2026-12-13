@@ -8,6 +8,8 @@ public record PromoCampaignQuoteResponse(
         String audienceBand,
         int recurrenceCount,
         String intervalClass,
+        int recipientCount,
+        boolean customVolumePriced,
         BigDecimal platformCostInr,
         BigDecimal profitInr,
         BigDecimal subtotalInr,
@@ -17,15 +19,23 @@ public record PromoCampaignQuoteResponse(
         BigDecimal gstRate,
         BigDecimal gstInr,
         BigDecimal payableInr,
+        BigDecimal estimatedProviderCostInr,
+        BigDecimal estimatedMarginInr,
         String currency,
         String rateCardVersion,
+        String pricingNote,
         List<ChannelLine> lines,
         List<ChannelCapability> capabilities
 ) {
     public record ChannelLine(
             String channel,
             BigDecimal platformCostInr,
-            boolean rateFound
+            BigDecimal unitCostInr,
+            int recipientCount,
+            BigDecimal estimatedProviderCostInr,
+            BigDecimal estimatedMarginInr,
+            boolean rateFound,
+            String note
     ) {}
 
     public record ChannelCapability(

@@ -1,6 +1,5 @@
 package com.catalogstudio.marketplace.service;
 
-import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.inventory.entity.InventoryLevel;
 import com.catalogstudio.inventory.event.InventoryStockChangedEvent;
 import com.catalogstudio.inventory.repository.InventoryLevelRepository;
@@ -33,32 +32,20 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class MeeshoStockPushService {
 
-    private final CatalogStudioProperties properties;
     private final MeeshoCredentialService credentialService;
     private final MeeshoPanelClient meeshoPanelClient;
     private final MarketplaceListingRepository listingRepository;
     private final InventoryLevelRepository inventoryLevelRepository;
     private final com.catalogstudio.user.repository.UserRepository userRepository;
 
+    /**
+     * Auto stock push on inventory change is handled by {@link MarketplaceStockFanoutService}
+     * so Meesho, Amazon, Flipkart, and Myntra stay in sync from one warehouse qty.
+     * This listener is kept as a no-op to avoid double Meesho pushes.
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onStockChanged(InventoryStockChangedEvent event) {
-        if (!properties.oms().meesho().enabled() || !properties.oms().meesho().pushStockOnChange()) {
-            return;
-        }
-        if (event == null || !StringUtils.hasText(event.sku())) {
-            return;
-        }
-        // Only push to THIS seller's Meesho account (never a shared property-file shop).
-        if (!credentialService.hasUserConnection(event.userId())
-                && !properties.oms().meesho().preferPropertyCredentials()) {
-            return;
-        }
-        try {
-            pushSku(event.userId(), event.sku(), event.available(), null);
-        } catch (Exception ex) {
-            log.warn("Meesho auto stock push failed for user {} sku {}: {}",
-                    event.userId(), event.sku(), ex.toString());
-        }
+        // no-op — MarketplaceStockFanoutService owns cross-channel fan-out
     }
 
     @Transactional

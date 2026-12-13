@@ -244,7 +244,13 @@ public record CatalogStudioProperties(
             @DefaultValue("") String templateAlias,
             @DefaultValue("") String templateKey,
             @DefaultValue("body") String mergeBodyField,
-            @DefaultValue("en") String templateLanguage
+            @DefaultValue("en") String templateLanguage,
+            /**
+             * Meta Authentication / utility template for OTP (body {{1}} = code).
+             * When blank, OTP WhatsApp is treated as pending approval.
+             */
+            @DefaultValue("") String otpTemplateAlias,
+            @DefaultValue("en") String otpTemplateLanguage
     ) {}
 
     /**
@@ -271,7 +277,29 @@ public record CatalogStudioProperties(
             @DefaultValue("") String templateKeyBoth,
             @DefaultValue("body") String mergeBodyField,
             @DefaultValue("") String peId,
-            @DefaultValue("") String contentPrefix
+            @DefaultValue("") String contentPrefix,
+            /**
+             * DLT body after content-prefix. Use {@code {greeting}} and {@code {product}}.
+             * Must match the approved TrueConnect/MSG91 template exactly.
+             */
+            @DefaultValue("Hello {greeting}, new wholesale {product} deals are live today. Check your catalogue for rates. Reply STOP to opt out.")
+            String contentBodyTemplate,
+            /**
+             * DLT link body after content-prefix. Use {@code {greeting}}, {@code {product}}, and {@code {url}}.
+             * Must match the approved TrueConnect/MSG91 template exactly.
+             */
+            @DefaultValue("Hello {greeting}, new wholesale {product} deals are live today. View the catalogue at {url} Reply STOP to opt out.")
+            String linkBodyTemplate,
+            /**
+             * DLT TE id for transactional OTP SMS. When blank, OTP SMS is pending approval.
+             * Register Exact body with TrueConnect / MSG91, then set env — no code change needed.
+             */
+            @DefaultValue("") String templateKeyOtp,
+            /**
+             * Must match the approved OTP DLT template. Placeholders: {@code {otp}}, {@code {minutes}}.
+             */
+            @DefaultValue("Your Catalog Studio verification code is {otp}. Valid for {minutes} minutes. Do not share with anyone.")
+            String otpBodyTemplate
     ) {}
 
     /** Wholesale marketplace (Live Stock) settings. */
@@ -405,10 +433,19 @@ public record CatalogStudioProperties(
                 /** Push stock to Meesho whenever CS inventory changes. */
                 @DefaultValue("true") boolean pushStockOnChange,
                 /** Reserve warehouse stock when a Meesho order is imported. */
-                @DefaultValue("true") boolean reserveOnOrderImport
+                @DefaultValue("true") boolean reserveOnOrderImport,
+                /**
+                 * Base-style browser login worker (Playwright). Empty = disabled.
+                 * Example: http://meesho-browser-worker:8091
+                 */
+                @DefaultValue("http://meesho-browser-worker:8091") String browserWorkerUrl
         ) {
             public boolean configured() {
                 return notBlank(email) && notBlank(password);
+            }
+
+            public boolean browserWorkerConfigured() {
+                return notBlank(browserWorkerUrl);
             }
         }
 

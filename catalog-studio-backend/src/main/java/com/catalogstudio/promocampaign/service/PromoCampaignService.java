@@ -4,7 +4,10 @@ import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignResponse;
+import com.catalogstudio.campaign.service.SmsOutboundService;
 import com.catalogstudio.promocampaign.dto.PromoCampaignUpsertRequest;
+import com.catalogstudio.promocampaign.dto.PromoSmsPreviewRequest;
+import com.catalogstudio.promocampaign.dto.PromoSmsPreviewResponse;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.AudienceBand;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.Channel;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.IntervalClass;
@@ -66,9 +69,25 @@ public class PromoCampaignService {
     private final PromoCampaignStatusEventRepository statusEventRepository;
     private final PromoCampaignQuoteService quoteService;
     private final PromoCampaignChannelStatus channelStatus;
+    private final SmsOutboundService smsOutboundService;
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final ObjectProvider<PromoCampaignPaymentService> paymentServiceProvider;
+
+    @Transactional(readOnly = true)
+    public PromoSmsPreviewResponse previewSms(PromoSmsPreviewRequest request) {
+        SmsOutboundService.SmsPreview preview = smsOutboundService.preview(
+                request.smsTemplateShape(), request.smsGreeting());
+        return new PromoSmsPreviewResponse(
+                preview.compatible(),
+                preview.shape(),
+                preview.greetingUsed(),
+                preview.finalSmsBody(),
+                preview.templateId(),
+                preview.whitelistUrl(),
+                preview.note(),
+                preview.issues());
+    }
 
     @Transactional(readOnly = true)
     public PromoCampaignQuoteResponse quote(PromoCampaignQuoteRequest request) {
@@ -126,6 +145,15 @@ public class PromoCampaignService {
     @Transactional
     public PromoCampaignResponse submit(UUID id) {
         return submitInternal(requireOwned(id));
+    }
+
+    /** Seller starts Cashfree checkout (mobile collected here, same as subscription pay). */
+    @Transactional
+    public PromoCampaignResponse checkout(UUID id, String customerPhone, String couponCode) {
+        PromoCampaignRequest request = requireOwned(id);
+        paymentServiceProvider.getObject().createCheckout(
+                request, requireCurrentUser(), couponCode, customerPhone);
+        return toResponse(request);
     }
 
     @Transactional
@@ -224,6 +252,15 @@ public class PromoCampaignService {
                 throw ApiException.badRequest(channelStatus.blockerMessage(channel));
             }
         }
+        if (channels.contains(Channel.SMS)) {
+            SmsOutboundService.SmsPreview sms = smsOutboundService.preview(
+                    request.getSmsTemplateShape(), request.getSmsGreeting());
+            if (!sms.compatible()) {
+                throw ApiException.badRequest(sms.issues().isEmpty()
+                        ? "SMS template fields are not compatible with the approved DLT shell"
+                        : sms.issues().get(0));
+            }
+        }
         // Intentionally no image requirement: photos are optional for every campaign kind.
         // Cap is enforced only in uploadImage() (MAX_IMAGES).
     }
@@ -233,7 +270,8 @@ public class PromoCampaignService {
                 body.channels(),
                 body.audienceBand(),
                 body.recurrenceCount(),
-                body.intervalClass()
+                body.intervalClass(),
+                body.recipientLimit()
         ));
         applyQuote(request, quote);
     }
@@ -243,7 +281,8 @@ public class PromoCampaignService {
                 PromoCampaignQuoteService.channelsFromCsv(request.getChannelsCsv()),
                 request.getAudienceBand(),
                 request.getRecurrenceCount(),
-                request.getIntervalClass().name()
+                request.getIntervalClass().name(),
+                request.getRecipientLimit()
         ));
         applyQuote(request, quote);
     }
@@ -283,6 +322,22 @@ public class PromoCampaignService {
         request.setObjective(trimToNull(body.objective()));
         request.setPromotionalTitle(trimToNull(body.promotionalTitle()));
         request.setShortDescription(trimToNull(body.shortDescription()));
+        boolean includesSms = channels.contains(Channel.SMS);
+        if (includesSms) {
+            String shape = SmsOutboundService.normalizeShape(body.smsTemplateShape());
+            request.setSmsTemplateShape(shape);
+            String productName = body.smsGreeting() == null ? "" : body.smsGreeting().trim();
+            SmsOutboundService.SmsPreview sms = smsOutboundService.preview(shape, productName);
+            if (!sms.compatible() && Boolean.TRUE.equals(body.submit())) {
+                throw ApiException.badRequest(sms.issues().isEmpty()
+                        ? "SMS product name is not DLT-compatible"
+                        : sms.issues().get(0));
+            }
+            request.setSmsGreeting(trimToNull(productName));
+        } else {
+            request.setSmsTemplateShape(null);
+            request.setSmsGreeting(null);
+        }
         request.setLandingPageUrl(trimToNull(body.landingPageUrl()));
         request.setCtaText(trimToNull(body.ctaText()));
         request.setTimezone(defaultText(body.timezone(), "Asia/Kolkata"));

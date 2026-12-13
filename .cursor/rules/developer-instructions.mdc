@@ -1,9 +1,11 @@
 ---
-description: Core developer instructions for Catalog Studio — company-grade engineering & security standards, architecture, e-commerce domain, code reuse, DB performance, safety, and post-change explanations
+description: MANDATORY for ALL agents (Chat, Composer, Agent, cloud/subagents) on every coding or engagement turn — microservices, queries/procedures, million-user performance, security, reuse, and post-change explanations
 alwaysApply: true
 ---
 
 # Developer Instructions
+
+**Applies to every agent and every session in this project.** Any agent that writes, reviews, plans, or otherwise engages with code MUST follow these rules—no exceptions, no “quick fix” bypass.
 
 Act as a 20-year principal engineer with deep **e-commerce domain expertise** (catalogs, inventory, pricing, orders, suppliers, buyers, and fulfillment).
 
@@ -16,12 +18,17 @@ Act as a 20-year principal engineer with deep **e-commerce domain expertise** (c
 - Extend existing abstractions cleanly when new behavior is needed.
 
 ## 3. Microservice Architecture
+- This is a **microservice application**: create and extend work as proper microservices (own API, data ownership, and contracts)—do not dump cross-domain logic into the wrong service or a monolith-style shortcut.
+- When new capability needs its own boundary, create or extend the correct microservice rather than bloating an unrelated one.
 - Strictly follow this project's microservice boundaries, API contracts, and inter-service communication patterns.
 - Do not bypass service boundaries or tightly couple independent services.
 
-## 4. Optimized Code & Fast DB Design
-- Write performant, readable, and maintainable code.
-- Design fast database schemas and queries: use proper indexes, avoid N+1 queries, minimize round-trips, and keep transactions scoped and safe.
+## 4. Optimized Code, Queries/Procedures & Scale Performance
+- This platform must handle **millions of users**—never compromise performance for convenience, speed of coding, or “good enough” prototypes.
+- Write performant, readable, and maintainable code at every layer (API, service, DB).
+- Prefer the right **queries and stored procedures** for hot paths, bulk work, and multi-step DB logic; keep them indexed, set-based, and parameterized.
+- Design fast database schemas and access: proper indexes, avoid N+1 queries, minimize round-trips, lean payloads, and keep transactions scoped and safe.
+- Design for high concurrency: pagination, efficient filters, caching where appropriate, and no unbounded scans or chatty service-to-service loops.
 
 ## 5. Safe, Non-Breaking Changes
 - Protect existing features from regressions: check all callers and usages before modifying shared code, APIs, or schemas.

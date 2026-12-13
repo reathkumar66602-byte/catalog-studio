@@ -234,25 +234,35 @@ FLIPKART_LOCATION_ID=<seller location id when required for inventory>
 
 ---
 
-## C) Meesho — Supplier panel + partner API path
+## C) Meesho — Supplier panel (Base.com-style)
 
-Meesho does **not** use the same public “create app in a portal” flow as Amazon SPP / Flipkart Partner Dashboard.
+Meesho does **not** offer a public, self-serve seller OMS API (no developer console / API key page for suppliers).
 
-### What Catalog Studio supports today
+Large OMS partners (Uniware, EasyEcom, Fynd) use a **private, Meesho-provisioned** partner API that Meesho issues only after invite — Catalog Studio cannot self-serve that today.
 
-Meesho OMS is wired for **Supplier Panel** credentials:
+### What Catalog Studio supports today (Option A — like Base.com)
+
+**Seller UX (same as Base.com):** account label + Meesho Supplier Panel **email + password** → live test login → orders / stock / labels. Sellers never use a Chrome extension for Meesho OMS.
+
+**How live login works:** Playwright worker (`meesho-browser-worker`) opens `supplier.meesho.com` and logs in. Meesho/Akamai blocks our **GCP datacenter IP**, so the worker must exit through an **Indian residential or ISP proxy** (home/broadband-style India IP). That is the invisible infra Base-style OMS tools use so sellers never see an extra step.
 
 ```env
 MEESHO_OMS_ENABLED=true
-MEESHO_PANEL_EMAIL=support@catalogstudio.in
-MEESHO_PANEL_PASSWORD=<Meesho supplier panel password — set only in secrets>
+MEESHO_BROWSER_WORKER_URL=http://meesho-browser-worker:8091
+# Required for Base-style live login (Indian residential/ISP — NOT a datacenter proxy)
+MEESHO_BROWSER_PROXY_URL=http://USER:PASSWORD@indian-proxy-host:PORT
 MEESHO_PANEL_BASE_URL=https://supplier.meesho.com
 MEESHO_PANEL_LIVE_AUTH_REQUIRED=false
 ```
 
-1. Create / use a Meesho **Supplier** account at https://supplier.meesho.com with `support@catalogstudio.in` and mobile `9560111849`.  
-2. Put panel email/password only in deployment secrets.  
-3. Enable `MEESHO_OMS_ENABLED=true` when ready to sync.
+1. Buy/rent a **static Indian residential or ISP proxy** (provider gives `host:port` + user/pass).  
+2. Put `MEESHO_BROWSER_PROXY_URL` only in `.env.gcp` (never commit).  
+3. Redeploy `meesho-browser-worker`. Health should show `"proxyConfigured": true`.  
+4. Seller connects with panel email/password in Marketplaces → Meesho only (Base.com-style). Extension cookie sync is **not** a supported seller path for Meesho OMS.
+
+**What an Indian proxy is:** a paid network exit in India that makes our server’s HTTPS requests look like they come from a normal Indian home/office IP, not Google Cloud. Meesho’s CDN then allows the login page instead of returning Access Denied.
+
+**Parallel long-term track:** apply for Meesho **partner/invite OMS API** (below). Until approved, proxy + panel login is the production path.
 
 ### Official partner / OMS API (for multi-seller SaaS scale)
 

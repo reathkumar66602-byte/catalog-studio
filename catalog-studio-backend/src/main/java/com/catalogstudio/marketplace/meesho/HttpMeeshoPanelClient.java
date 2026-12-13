@@ -80,11 +80,16 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
             "/api/v1/orders/ship");
 
     private final ObjectMapper objectMapper;
+    private final MeeshoBrowserWorkerClient browserWorkerClient;
     private final String baseUrl;
     private final boolean liveAuthRequired;
 
-    public HttpMeeshoPanelClient(CatalogStudioProperties properties, ObjectMapper objectMapper) {
+    public HttpMeeshoPanelClient(
+            CatalogStudioProperties properties,
+            ObjectMapper objectMapper,
+            MeeshoBrowserWorkerClient browserWorkerClient) {
         this.objectMapper = objectMapper;
+        this.browserWorkerClient = browserWorkerClient;
         String fromOms = properties.oms() != null && properties.oms().meesho() != null
                 ? properties.oms().meesho().baseUrl()
                 : null;
@@ -103,9 +108,28 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
 
     @Override
     public AuthResult authenticate(String email, String password) {
+        // Base.com path: real browser login first (survives Meesho CDN/WAF).
+        // When the worker is configured it is authoritative — do not soft-connect after WAF fallback.
+        if (browserWorkerClient != null && browserWorkerClient.enabled()) {
+            AuthResult browser = browserWorkerClient.login(email, password);
+            if (browser.success()) {
+                return browser;
+            }
+            log.warn("Meesho browser worker login failed: {}", browser.message());
+            return browser;
+        }
+
         CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         HttpClient http = client(cookies);
         String lastError = "Meesho panel login endpoints did not accept the request";
+        boolean sawCredentialReject = false;
+        boolean sawWafBlock = false;
+        // Warm browser-like session cookies before login probes (Akamai often requires this).
+        try {
+            get(http, "/", null);
+        } catch (Exception ignored) {
+            // best-effort warm-up
+        }
         for (String path : LOGIN_PATHS) {
             try {
                 ObjectNode body = objectMapper.createObjectNode()
@@ -115,8 +139,19 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
                 HttpResponse<String> response = post(http, path, body.toString(), null);
                 int code = response.statusCode();
                 String responseBody = response.body() == null ? "" : response.body();
-                if (code == 401 || code == 403) {
-                    return AuthResult.failed("Meesho rejected email/password. Check Supplier Panel login.");
+                if (isWafBlock(code, responseBody)) {
+                    sawWafBlock = true;
+                    lastError = "Meesho security (CDN/WAF) blocked automated login HTTP " + code + " at " + path;
+                    log.warn("Meesho login WAF/CDN block at {} HTTP {} bodySnippet={}",
+                            path, code, truncate(responseBody, 160));
+                    continue;
+                }
+                if (code == 401 || isCredentialReject(code, responseBody)) {
+                    sawCredentialReject = true;
+                    lastError = "Meesho rejected email/password. Check Supplier Panel login.";
+                    log.info("Meesho login credential reject at {} HTTP {}", path, code);
+                    // Keep probing other routes — some paths return 401 for wrong shape, not wrong password.
+                    continue;
                 }
                 if (code >= 200 && code < 300 && looksAuthenticated(responseBody)) {
                     String token = extractToken(responseBody);
@@ -133,10 +168,9 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
                     lastError = "Meesho login route unavailable (" + code + ") at " + path;
                     continue;
                 }
-                if (StringUtils.hasText(responseBody) && responseBody.toLowerCase().contains("invalid")) {
-                    return AuthResult.failed("Meesho rejected email/password. Check Supplier Panel login.");
-                }
                 lastError = "Unexpected Meesho login response HTTP " + code;
+                log.info("Meesho login unexpected at {} HTTP {} snippet={}",
+                        path, code, truncate(responseBody, 160));
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return AuthResult.failed("Meesho login interrupted");
@@ -145,12 +179,22 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
                 log.warn("Meesho panel login probe failed at {}: {}", path, ex.toString());
             }
         }
+        if (sawCredentialReject && !sawWafBlock) {
+            return AuthResult.failed("Meesho rejected email/password. Check Supplier Panel login.");
+        }
         if (liveAuthRequired) {
+            if (sawWafBlock) {
+                return AuthResult.failed(
+                        "Meesho blocked Catalog Studio login from our servers (security/CDN). "
+                                + "Credentials may be correct — Meesho must allowlist our OMS IP, or use a supported partner API.");
+            }
             return AuthResult.failed(lastError);
         }
-        return AuthResult.ok(
-                MeeshoPanelSession.unverified(email.trim()),
-                "Credentials accepted from property file. Live Meesho session pending (" + lastError + ").");
+        // Soft-connect: store credentials so sellers are not blocked by Meesho WAF/CDN.
+        String note = sawWafBlock
+                ? "Credentials saved. Meesho CDN blocked live login check from our servers — sync starts once Meesho allows the session."
+                : "Credentials saved. Live Meesho session pending (" + lastError + ").";
+        return AuthResult.ok(MeeshoPanelSession.unverified(email.trim()), note);
     }
 
     @Override
@@ -480,6 +524,10 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
                 .build();
     }
 
+    private static final String BROWSER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                    + "Chrome/120.0.0.0 Safari/537.36";
+
     private HttpResponse<String> post(HttpClient http, String path, String body, MeeshoPanelSession session)
             throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl + path))
@@ -487,7 +535,8 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
                 .header("Accept", "application/json, text/plain, */*")
                 .header("Content-Type", "application/json")
                 .header("Origin", baseUrl)
-                .header("User-Agent", "CatalogStudio-OMS/1.0")
+                .header("Referer", baseUrl + "/")
+                .header("User-Agent", BROWSER_UA)
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         applyAuth(b, session);
         return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
@@ -496,11 +545,51 @@ public class HttpMeeshoPanelClient implements MeeshoPanelClient {
     private HttpResponse<String> get(HttpClient http, String path, MeeshoPanelSession session) throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofSeconds(25))
-                .header("Accept", "application/json")
-                .header("User-Agent", "CatalogStudio-OMS/1.0")
+                .header("Accept", "text/html,application/json,application/xhtml+xml;q=0.9,*/*;q=0.8")
+                .header("User-Agent", BROWSER_UA)
+                .header("Referer", baseUrl + "/")
                 .GET();
         applyAuth(b, session);
         return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Akamai/CDN bot wall — not the same as wrong password. */
+    static boolean isWafBlock(int code, String body) {
+        if (code != 403 && code != 429 && code != 503) {
+            return false;
+        }
+        String lower = body == null ? "" : body.toLowerCase();
+        return lower.contains("access denied")
+                || lower.contains("edgesuite")
+                || lower.contains("akamai")
+                || lower.contains("reference&#32;")
+                || lower.contains("errors.edgesuite")
+                || lower.contains("<html>");
+    }
+
+    /** Real credential rejection from Meesho JSON APIs. */
+    static boolean isCredentialReject(int code, String body) {
+        if (code == 401) {
+            return true;
+        }
+        String lower = body == null ? "" : body.toLowerCase();
+        if (!StringUtils.hasText(lower) || lower.contains("<html>")) {
+            return false;
+        }
+        return lower.contains("invalid password")
+                || lower.contains("invalid credentials")
+                || lower.contains("incorrect password")
+                || lower.contains("\"invalid_credentials\"")
+                || (lower.contains("invalid") && (lower.contains("password") || lower.contains("credential")
+                        || lower.contains("email") || lower.contains("username")));
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        String compact = value.replaceAll("\\s+", " ").trim();
+        return compact.length() <= max ? compact : compact.substring(0, max);
     }
 
     private static void applyAuth(HttpRequest.Builder b, MeeshoPanelSession session) {

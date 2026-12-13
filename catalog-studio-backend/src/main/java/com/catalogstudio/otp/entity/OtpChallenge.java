@@ -44,6 +44,14 @@ public class OtpChallenge {
     @Column(nullable = false)
     private String email;
 
+    @Column(length = 20)
+    private String mobile;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private Channel channel = Channel.EMAIL;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private Purpose purpose;
@@ -100,6 +108,10 @@ public class OtpChallenge {
     }
 
     public enum Purpose {
-        REGISTER, LOGIN, VERIFY_EMAIL
+        REGISTER, LOGIN, VERIFY_EMAIL, VERIFY_MOBILE, UPDATE_MOBILE
+    }
+
+    public enum Channel {
+        EMAIL, SMS, WHATSAPP
     }
 }

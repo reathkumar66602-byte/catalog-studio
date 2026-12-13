@@ -47,7 +47,7 @@ class MeeshoCredentialServiceTest {
                 new CatalogStudioProperties.Billing("91"),
                 new CatalogStudioProperties.Tingily("https://x", "", "", "", 40),
                 new CatalogStudioProperties.Whatsapp(false, "meta", "", "", "", "", "", "body", "en"),
-                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "", "", "", "", "body", "", ""),
+                new CatalogStudioProperties.Sms(false, "zoho", "https://cpaas.zoho.in/v1.1/sms", "", "", "", "", "", "", "", "", "body", "", "", "tpl", "link"),
                 new CatalogStudioProperties.MeeshoPanel("https://supplier.meesho.com", false),
                 new CatalogStudioProperties.Oms(
                         new CatalogStudioProperties.Oms.Flipkart(false, "", "", ""),
@@ -62,7 +62,8 @@ class MeeshoCredentialServiceTest {
                                 true,
                                 300000L,
                                 true,
-                                true),
+                                true,
+                                "http://meesho-browser-worker:8091"),
                         new CatalogStudioProperties.Oms.Myntra(false, "", "", "", "https://apis.myntra.com")),
                 new CatalogStudioProperties.Wholesale(new CatalogStudioProperties.Wholesale.Gst(
                         "mock", "", "", 0.72, "https://www.gstinapi.in", "")),

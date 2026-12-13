@@ -31,6 +31,7 @@ public class MeeshoCredentialService {
     private final MarketplaceConnectionRepository connectionRepository;
     private final MeeshoPanelClient meeshoPanelClient;
     private final CredentialCrypto credentialCrypto;
+    private final MeeshoPanelConnectionService panelConnectionService;
 
     public record ResolvedCredentials(String email, String password, String source) {}
 
@@ -63,9 +64,21 @@ public class MeeshoCredentialService {
     }
 
     public MeeshoPanelSession requireSession(Long userId) {
+        MarketplaceConnection connection = findUserConnection(userId).orElse(null);
+        if (connection != null) {
+            MeeshoPanelSession stored = panelConnectionService.loadStoredSession(connection);
+            if (stored != null
+                    && (StringUtils.hasText(stored.cookieHeader())
+                            || StringUtils.hasText(stored.accessToken()))) {
+                return stored;
+            }
+        }
         AuthResult auth = authenticate(userId);
-        if (!auth.success()) {
+        if (!auth.success() || auth.session() == null) {
             throw ApiException.badRequest(auth.message() == null ? "Meesho login failed" : auth.message());
+        }
+        if (connection != null) {
+            panelConnectionService.persistLiveSession(connection, auth);
         }
         return auth.session();
     }

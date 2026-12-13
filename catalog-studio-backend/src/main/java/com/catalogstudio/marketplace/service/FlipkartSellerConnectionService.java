@@ -44,8 +44,7 @@ public class FlipkartSellerConnectionService {
                         null,
                         null,
                         false,
-                        "Paste Flipkart Seller API App ID + Secret after you create an API app. "
-                                + "Seller panel login alone is not enough.",
+                        null,
                         null));
     }
 
@@ -67,7 +66,7 @@ public class FlipkartSellerConnectionService {
             config.put("accountLabel", request.accountLabel().trim());
         }
         config.put("syncEnabled", false);
-        config.put("syncNote", "Credentials saved. Stock/order sync will turn on after Flipkart API client is enabled.");
+        config.put("syncNote", "Credentials saved.");
 
         MarketplaceConnection connection = connectionRepository.findByUserIdAndMarketplace(userId, MARKETPLACE)
                 .orElseGet(() -> MarketplaceConnection.builder()

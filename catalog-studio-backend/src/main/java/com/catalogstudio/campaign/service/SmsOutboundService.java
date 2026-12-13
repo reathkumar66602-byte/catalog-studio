@@ -71,11 +71,76 @@ public class SmsOutboundService {
         return sendPromo(mobile, body, null, null);
     }
 
+    /** True when SMS provider is on and an OTP DLT template id is configured. */
+    public boolean otpConfigured() {
+        CatalogStudioProperties.Sms sms = properties.sms();
+        return configured() && sms != null && StringUtils.hasText(sms.templateKeyOtp());
+    }
+
+    public String otpCapabilityMessage() {
+        if (otpConfigured()) {
+            return "SMS OTP is ready.";
+        }
+        if (!configured()) {
+            return capabilityMessage();
+        }
+        return "SMS OTP template pending approval. Register a transactional DLT template matching "
+                + "otp-body-template, then set CATALOGSTUDIO_SMS_TEMPLATE_KEY_OTP — sends work automatically.";
+    }
+
     /**
-     * Promo SMS for India DLT campaign shapes:
-     * content-only, link-only, phone-only, content+link, content+phone, link+phone, or all three.
-     * Content uses consecutive DLT {@code {#alphanumeric#}} tags (up to 120 chars content-only,
-     * 80 when URL and/or phone tags are also present).
+     * Transactional OTP SMS. Returns null on success.
+     * Body/TE id come from env so approval does not need a code change.
+     */
+    public String sendOtp(String mobile, String code, int expiresMinutes) {
+        if (!otpConfigured()) {
+            return otpCapabilityMessage();
+        }
+        String digits = digitsOnly(mobile);
+        if (digits.length() < 10) {
+            return "User has no valid mobile number";
+        }
+        CatalogStudioProperties.Sms sms = properties.sms();
+        String tmpl = StringUtils.hasText(sms.otpBodyTemplate())
+                ? sms.otpBodyTemplate().trim()
+                : "Your Catalog Studio verification code is {otp}. Valid for {minutes} minutes. Do not share with anyone.";
+        String body = tmpl
+                .replace("{otp}", code == null ? "" : code)
+                .replace("{minutes}", String.valueOf(Math.max(1, expiresMinutes)));
+        String te = sms.templateKeyOtp().trim();
+        try {
+            return switch (providerKey(sms)) {
+                case "msg91" -> sendMsg91(sms, digits, body, te);
+                case "zoho" -> sendZoho(sms, digits, body);
+                default -> "Unsupported SMS provider: " + providerKey(sms);
+            };
+        } catch (Exception ex) {
+            log.warn("SMS OTP send failed to {}: {}", mobile, ex.toString());
+            return "SMS OTP send failed";
+        }
+    }
+
+    public static final int SMS_PRODUCT_MAX = 30;
+    /** @deprecated use {@link #SMS_PRODUCT_MAX} */
+    public static final int SMS_GREETING_MAX = SMS_PRODUCT_MAX;
+    public static final String SMS_SHAPE_CONTENT = "CONTENT";
+    public static final String SMS_SHAPE_LINK = "LINK";
+    public static final String SMS_WHITELIST_URL = "https://catalogstudio.in";
+    /** Fills the Hello {#var#} slot when seller only sets product name. */
+    public static final String DEFAULT_GREETING = "Partner";
+    public static final String DEFAULT_CONTENT_BODY =
+            "Hello {greeting}, new wholesale {product} deals are live today. Check your catalogue for rates. Reply STOP to opt out.";
+    public static final String DEFAULT_LINK_BODY =
+            "Hello {greeting}, new wholesale {product} deals are live today. View the catalogue at {url} Reply STOP to opt out.";
+
+    /**
+     * Promo SMS for India DLT (header CTLGST). Live shapes today:
+     * <ul>
+     *   <li>CONTENT — Hello {greeting} + wholesale {product} (no URL)</li>
+     *   <li>LINK — Hello {greeting} + wholesale {product} + whitelisted catalogue {url}</li>
+     * </ul>
+     * Phone / Call-number shapes are intentionally not used: seller callback numbers are not
+     * CTA-whitelisted under the PE, and sharing store numbers in SMS is a weak product path.
      */
     public String sendPromo(String mobile, String content, String link, String supplierPhone) {
         if (!configured()) {
@@ -88,7 +153,8 @@ public class SmsOutboundService {
         CatalogStudioProperties.Sms sms = properties.sms();
         String provider = providerKey(sms);
         try {
-            SmsPayload payload = buildPromoPayload(sms, content, link, supplierPhone);
+            // supplierPhone ignored for DLT go-live (no approved {#cbn#} phone template).
+            SmsPayload payload = buildPromoPayload(sms, content, link, null);
             return switch (provider) {
                 case "msg91" -> sendMsg91(sms, digits, payload.body(), payload.templateId());
                 case "zoho" -> sendZoho(sms, digits, payload.body());
@@ -100,60 +166,156 @@ public class SmsOutboundService {
         }
     }
 
-    private record SmsPayload(String body, String templateId) {}
+    /**
+     * Cheap preview/validate for seller UI + submit. Not used on the per-recipient send hot path.
+     */
+    public SmsPreview preview(String shape, String productName) {
+        CatalogStudioProperties.Sms sms = properties.sms();
+        String normalizedShape = normalizeShape(shape);
+        java.util.List<String> issues = new java.util.ArrayList<>();
+        String cleanedProduct = productName == null ? "" : productName.replace('\n', ' ').trim();
 
-    private static SmsPayload buildPromoPayload(
-            CatalogStudioProperties.Sms sms, String content, String link, String supplierPhone) {
-        String text = content == null ? "" : content.replace('\n', ' ').trim();
-        String phone = normalizeIndiaMobile(supplierPhone);
-        if (!StringUtils.hasText(phone)) {
-            phone = extractIndiaMobile(text);
-            if (StringUtils.hasText(phone)) {
-                text = stripPhone(text, phone).trim();
+        if (!StringUtils.hasText(cleanedProduct)) {
+            issues.add("Enter the product name (max " + SMS_PRODUCT_MAX + " characters). Example: saree, shoes, electronics.");
+        } else {
+            if (cleanedProduct.length() > SMS_PRODUCT_MAX) {
+                issues.add("Product name must be " + SMS_PRODUCT_MAX + " characters or less.");
+            }
+            if (StringUtils.hasText(extractIndiaMobile(cleanedProduct))) {
+                issues.add("Do not put phone numbers in SMS. Put them on your landing page.");
+            }
+            if (StringUtils.hasText(extractHttpUrl(cleanedProduct))) {
+                issues.add("Do not put links in the product name. Use Catalogue link SMS for the approved URL.");
+            }
+            if (!isAlphanumericSlot(cleanedProduct)) {
+                issues.add("Product name may only use letters, numbers, and spaces (DLT alphanumeric slot).");
             }
         }
+
+        SmsPayload payload = buildPromoPayload(
+                sms,
+                cleanedProduct,
+                SMS_SHAPE_LINK.equals(normalizedShape) ? SMS_WHITELIST_URL : null,
+                normalizedShape);
+        boolean compatible = issues.isEmpty();
+        String note = compatible
+                ? "Compatible with India DLT template (" + normalizedShape + "). Product name replaces the wholesale slot."
+                : "Not compatible yet — fix the issues below before submit.";
+        return new SmsPreview(
+                compatible,
+                normalizedShape,
+                payload.greetingUsed(),
+                payload.body(),
+                payload.templateId(),
+                SMS_WHITELIST_URL,
+                note,
+                issues);
+    }
+
+    public record SmsPreview(
+            boolean compatible,
+            String shape,
+            String greetingUsed,
+            String finalSmsBody,
+            String templateId,
+            String whitelistUrl,
+            String note,
+            java.util.List<String> issues
+    ) {}
+
+    private record SmsPayload(String body, String templateId, String greetingUsed) {}
+
+    /**
+     * Builds a body that matches TrueConnect-approved CONTENT / LINK wording exactly
+     * (DLT scrubbing rejects free-form campaign text).
+     * TrueConnect register texts (vars):
+     * CONTENT — Hello {#var#}, new wholesale {#var#} deals are live today. Check your catalogue for rates. Reply STOP to opt out.
+     * LINK — Hello {#var#}, new wholesale {#var#} deals are live today. View the catalogue at {#url#} Reply STOP to opt out.
+     */
+    private static SmsPayload buildPromoPayload(
+            CatalogStudioProperties.Sms sms, String content, String link, String forcedShape) {
+        String text = content == null ? "" : content.replace('\n', ' ').trim();
+        // Never keep phones in SMS body — strip if seller typed one into the description.
+        String phoneInText = extractIndiaMobile(text);
+        if (StringUtils.hasText(phoneInText)) {
+            text = stripPhone(text, phoneInText).trim();
+        }
+
         String url = StringUtils.hasText(link) ? link.trim() : extractHttpUrl(text);
         if (StringUtils.hasText(url) && !StringUtils.hasText(link)) {
             text = stripUrl(text, url).trim();
         }
-        boolean hasUrl = StringUtils.hasText(url);
-        boolean hasPhone = StringUtils.hasText(phone);
-        if (!StringUtils.hasText(text)) {
-            if (hasUrl && hasPhone) {
-                text = "Catalog Studio offer";
-            } else if (hasUrl) {
-                text = "View Catalog Studio offer details here";
-            } else if (hasPhone) {
-                text = "Contact Catalog Studio seller for this offer";
-            } else {
-                text = "Catalog Studio campaign update";
+        // Only allow CTA-whitelisted Catalog Studio URLs on the LINK template.
+        url = whitelistCampaignUrl(url);
+
+        boolean useLink = SMS_SHAPE_LINK.equalsIgnoreCase(forcedShape)
+                || (forcedShape == null && StringUtils.hasText(url));
+        if (SMS_SHAPE_CONTENT.equalsIgnoreCase(forcedShape)) {
+            useLink = false;
+            url = null;
+        }
+
+        String fallback = sms == null
+                ? ""
+                : (StringUtils.hasText(sms.templateKey())
+                        ? sms.templateKey().trim()
+                        : (sms.templateAlias() == null ? "" : sms.templateAlias().trim()));
+
+        String product = truncateAlphanumeric(
+                StringUtils.hasText(text) ? text : "product", SMS_PRODUCT_MAX);
+        String greeting = DEFAULT_GREETING;
+
+        if (useLink) {
+            String finalUrl = StringUtils.hasText(url) ? url : SMS_WHITELIST_URL;
+            String te = sms == null ? "" : firstNonBlank(sms.templateKeyLink(), fallback);
+            String tmpl = sms == null || !StringUtils.hasText(sms.linkBodyTemplate())
+                    ? DEFAULT_LINK_BODY
+                    : sms.linkBodyTemplate().trim();
+            return new SmsPayload(applyBodyTemplate(tmpl, greeting, product, finalUrl), te, product);
+        }
+
+        String te = sms == null ? "" : firstNonBlank(sms.templateKeyContent(), fallback);
+        String tmpl = sms == null || !StringUtils.hasText(sms.contentBodyTemplate())
+                ? DEFAULT_CONTENT_BODY
+                : sms.contentBodyTemplate().trim();
+        return new SmsPayload(applyBodyTemplate(tmpl, greeting, product, null), te, product);
+    }
+
+    private static String applyBodyTemplate(String template, String greeting, String product, String url) {
+        String out = template == null ? "" : template;
+        out = out.replace("{greeting}", greeting == null ? "" : greeting);
+        out = out.replace("{product}", product == null ? "" : product);
+        out = out.replace("{url}", url == null ? "" : url);
+        return out;
+    }
+
+    public static String normalizeShape(String shape) {
+        if (!StringUtils.hasText(shape)) {
+            return SMS_SHAPE_CONTENT;
+        }
+        String value = shape.trim().toUpperCase();
+        return SMS_SHAPE_LINK.equals(value) ? SMS_SHAPE_LINK : SMS_SHAPE_CONTENT;
+    }
+
+    private static boolean isAlphanumericSlot(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!(Character.isLetterOrDigit(c) || Character.isWhitespace(c))) {
+                return false;
             }
         }
+        return true;
+    }
 
-        String fallback = StringUtils.hasText(sms.templateKey())
-                ? sms.templateKey().trim()
-                : (sms.templateAlias() == null ? "" : sms.templateAlias().trim());
-
-        // DLT shapes (TrueConnect header CTLGST) — consecutive {#alphanumeric#} so multi-word
-        // campaign text is valid (spaced tags only allow one word each):
-        // CONTENT: ... {#alphanumeric#}{#alphanumeric#}{#alphanumeric#}   (~120 chars)
-        // LINK:    ... {#alphanumeric#}{#alphanumeric#} {#url#}           (~80 + URL)
-        // PHONE:   ... {#alphanumeric#}{#alphanumeric#} Call {#number#}   (~80 + phone)
-        // BOTH:    ... {#alphanumeric#}{#alphanumeric#} {#url#} Call {#number#}
-        if (hasUrl && hasPhone) {
-            String te = firstNonBlank(sms.templateKeyBoth(), firstNonBlank(sms.templateKeyLink(), fallback));
-            return new SmsPayload(truncateAlphanumeric(text, 80) + " " + url + " Call " + phone, te);
+    /**
+     * CTA whitelist today is {@code https://catalogstudio.in}. Any other host/path (including
+     * file CDN URLs) is rewritten to that registered landing so DLT does not scrub the SMS.
+     */
+    private static String whitelistCampaignUrl(String url) {
+        if (!StringUtils.hasText(url)) {
+            return null;
         }
-        if (hasUrl) {
-            String te = firstNonBlank(sms.templateKeyLink(), fallback);
-            return new SmsPayload(truncateAlphanumeric(text, 80) + " " + url, te);
-        }
-        if (hasPhone) {
-            String te = firstNonBlank(sms.templateKeyPhone(), fallback);
-            return new SmsPayload(truncateAlphanumeric(text, 80) + " Call " + phone, te);
-        }
-        String te = firstNonBlank(sms.templateKeyContent(), fallback);
-        return new SmsPayload(truncateAlphanumeric(text, 120), te);
+        return SMS_WHITELIST_URL;
     }
 
     private String sendMsg91(CatalogStudioProperties.Sms sms, String digits, String body, String templateId)

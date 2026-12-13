@@ -61,7 +61,7 @@ export function ReferralsPage() {
         <p className="mt-1 text-sm text-slate-500">
           Share your personal referral code. When a new seller signs up and verifies their account using your code, you receive a{" "}
           <span className="font-semibold text-teal-700 dark:text-teal-400">1-time {rewardText}</span> coupon usable on any payment
-          (Subscriptions, Promo Campaigns, or Wholesale Store orders).
+          (Subscriptions, Promotions, or Wholesale Store orders).
         </p>
       </div>
 

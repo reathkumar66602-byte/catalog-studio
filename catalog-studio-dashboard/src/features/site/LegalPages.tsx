@@ -59,7 +59,7 @@ export function RefundPolicyPage() {
         <h1 className="text-3xl font-semibold text-slate-900">Refund &amp; cancellation policy</h1>
         <p>Last updated: 8 December 2026</p>
         <p>
-          Subscription and campaign payments are processed by Cashfree. Card data is not stored on Catalog Studio
+          Subscription and promotion payments are processed by Cashfree. Card data is not stored on Catalog Studio
           servers.
         </p>
         <h2 className="text-lg font-semibold text-slate-900">Subscriptions</h2>
@@ -68,9 +68,9 @@ export function RefundPolicyPage() {
           <li>Unused AI quotas or plan days are generally non-refundable once the period has started.</li>
           <li>Duplicate or failed charges confirmed by Cashfree may be refunded after verification.</li>
         </ul>
-        <h2 className="text-lg font-semibold text-slate-900">Promo campaigns</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Promotions</h2>
         <p>
-          Campaign advertising payments follow the campaign invoice and refund dry-run rules. Approved refunds are
+          Promotion advertising payments follow the promotion invoice and refund dry-run rules. Approved refunds are
           processed to the original payment method where Cashfree supports it.
         </p>
         <h2 className="text-lg font-semibold text-slate-900">How to request</h2>

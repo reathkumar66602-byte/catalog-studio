@@ -87,6 +87,9 @@ services:
       ZOHO_MAIL_FROM: ${ZOHO_MAIL_FROM:-support@catalogstudio.in}
       ZOHO_MAIL_FROM_NAME: ${ZOHO_MAIL_FROM_NAME:-Catalog Studio}
       LOG_DIR: /var/catalog-studio/logs
+      MEESHO_OMS_ENABLED: ${MEESHO_OMS_ENABLED:-true}
+      MEESHO_BROWSER_WORKER_URL: ${MEESHO_BROWSER_WORKER_URL:-http://meesho-browser-worker:8091}
+      MEESHO_PANEL_BASE_URL: ${MEESHO_PANEL_BASE_URL:-https://supplier.meesho.com}
     ports:
       - "127.0.0.1:8082:8082"
     volumes:
@@ -99,6 +102,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      meesho-browser-worker:
+        condition: service_started
 
   supplier-service:
     restart: unless-stopped
@@ -259,6 +264,22 @@ services:
       - "80:80"
     depends_on:
       - api-gateway
+
+  # Base.com-style Meesho Supplier Panel browser login (Playwright)
+  meesho-browser-worker:
+    restart: unless-stopped
+    build:
+      context: ./services/meesho-browser-worker
+    environment:
+      PORT: "8091"
+      MEESHO_PANEL_BASE_URL: ${MEESHO_PANEL_BASE_URL:-https://supplier.meesho.com}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-catalog-studio-internal}
+      # Indian residential/ISP proxy — required for Base-style live Meesho panel login
+      # Example: http://user:pass@in-residential.example.com:10000
+      MEESHO_BROWSER_PROXY_URL: ${MEESHO_BROWSER_PROXY_URL:-}
+      MEESHO_LOGIN_TIMEOUT_MS: ${MEESHO_LOGIN_TIMEOUT_MS:-90000}
+    ports:
+      - "127.0.0.1:8091:8091"
 
 
 volumes:

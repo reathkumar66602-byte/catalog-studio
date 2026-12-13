@@ -51,7 +51,7 @@ public class PromoCampaignAdminController {
 
     @PostMapping("/{id}/approve")
     public ApiResponse<PromoCampaignResponse> approve(@PathVariable UUID id) {
-        return ApiResponse.ok("Approved — payment link created", adminService.approve(id));
+        return ApiResponse.ok("Approved — seller can pay now", adminService.approve(id));
     }
 
     @PostMapping("/{id}/reject")

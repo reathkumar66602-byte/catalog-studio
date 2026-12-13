@@ -31,8 +31,10 @@ import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import com.catalogstudio.email.service.TemplatedEmailService;
 import com.catalogstudio.otp.entity.OtpChallenge;
 import com.catalogstudio.otp.service.OtpService;
+import com.catalogstudio.user.MobileNumbers;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
+import com.catalogstudio.user.service.MobileVerificationService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -64,6 +66,7 @@ public class AuthService {
     private final CatalogStudioProperties properties;
     private final AuditService auditService;
     private final OtpService otpService;
+    private final MobileVerificationService mobileVerificationService;
     private final TemplatedEmailService templatedEmailService;
     private final FeatureAccessService featureAccessService;
     private final SessionCacheService sessionCacheService;
@@ -121,7 +124,9 @@ public class AuthService {
             String businessName = StringUtils.hasText(request.businessName())
                     ? request.businessName().trim()
                     : displayName;
-            String mobile = StringUtils.hasText(request.mobile()) ? request.mobile().trim() : null;
+            String mobile = MobileNumbers.requireIndian10(request.mobile());
+            OtpChallenge.Channel otpChannel = mobileVerificationService.resolveRegisterChannel(
+                    request.otpChannel(), mobile);
 
             User user;
             Instant termsAt = Instant.now();
@@ -133,6 +138,7 @@ public class AuthService {
                 }
                 user.setName(displayName);
                 user.setMobile(mobile);
+                user.setMobileVerified(false);
                 user.setPasswordHash(passwordEncoder.encode(request.password()));
                 user.setTermsAcceptedAt(termsAt);
                 user.setTermsVersion(termsVersion);
@@ -142,6 +148,7 @@ public class AuthService {
                         .username(username)
                         .email(email)
                         .mobile(mobile)
+                        .mobileVerified(false)
                         .passwordHash(passwordEncoder.encode(request.password()))
                         .authProvider("LOCAL")
                         .role(User.Role.SELLER)
@@ -166,23 +173,33 @@ public class AuthService {
             log.info("Email verification token created for {}", user.getEmail());
             auditService.log(user, "USER_REGISTERED", "USER", user.getUuid().toString(), ip, Map.of(
                     "email", user.getEmail(),
+                    "mobile", mobile,
+                    "otpChannel", otpChannel.name(),
                     "termsAccepted", true,
                     "termsVersion", termsVersion));
             if (properties.otp().enabled()) {
                 hold.issued = otpService.createChallenge(
-                        user, OtpChallenge.Purpose.REGISTER, false, "Registration", ip, userAgent);
+                        user,
+                        OtpChallenge.Purpose.REGISTER,
+                        otpChannel,
+                        mobile,
+                        false,
+                        "Registration",
+                        ip,
+                        userAgent);
             } else {
                 user.setStatus(User.UserStatus.ACTIVE);
                 user.setEmailVerified(true);
+                user.setMobileVerified(true);
                 referralService.unlockRewardIfVerified(user);
                 hold.session = issueTokens(user, false, "Registration", ip, userAgent);
             }
         });
 
         if (hold.issued != null) {
-            // Mail after DB commit — provider latency/failure no longer rolls back the new account.
-            otpService.deliverEmail(hold.issued);
-            return AuthFlowResponse.otp(toOtpView(hold.issued));
+            // Deliver after DB commit — provider latency/failure no longer rolls back the new account.
+            otpService.deliver(hold.issued);
+            return AuthFlowResponse.otp(mobileVerificationService.toView(hold.issued));
         }
         return AuthFlowResponse.session(hold.session);
     }
@@ -297,9 +314,18 @@ public class AuthService {
         }
         user.setStatus(User.UserStatus.ACTIVE);
         user.setEmailVerified(true);
+        if (challenge.getChannel() == OtpChallenge.Channel.SMS
+                || challenge.getChannel() == OtpChallenge.Channel.WHATSAPP) {
+            if (StringUtils.hasText(challenge.getMobile())) {
+                user.setMobile(MobileNumbers.requireIndian10(challenge.getMobile()));
+            }
+            user.setMobileVerified(true);
+        }
         referralService.unlockRewardIfVerified(user);
         auditService.log(user, "OTP_VERIFIED", "USER", user.getUuid().toString(), ip,
-                Map.of("purpose", challenge.getPurpose().name()));
+                Map.of(
+                        "purpose", challenge.getPurpose().name(),
+                        "channel", challenge.getChannel() == null ? "EMAIL" : challenge.getChannel().name()));
         String device = StringUtils.hasText(challenge.getDeviceName()) ? challenge.getDeviceName() : userAgent;
         return AuthFlowResponse.session(issueTokens(
                 user, challenge.isRememberDevice(), device, challenge.getIpAddress() == null ? ip : challenge.getIpAddress(),
@@ -308,7 +334,7 @@ public class AuthService {
 
     @Transactional
     public AuthFlowResponse.OtpChallengeView resendOtp(OtpResendRequest request) {
-        return toOtpView(otpService.resendIssued(request.challengeId()));
+        return mobileVerificationService.toView(otpService.resendIssued(request.challengeId()));
     }
 
     @Transactional
@@ -447,26 +473,6 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.unauthorized("Invalid email or password"));
     }
 
-    private AuthFlowResponse.OtpChallengeView toOtpView(OtpService.IssuedOtp issued) {
-        OtpChallenge challenge = issued.challenge();
-        int expires = (int) Math.max(1, Duration.between(Instant.now(), challenge.getExpiresAt()).toSeconds());
-        return new AuthFlowResponse.OtpChallengeView(
-                challenge.getUuid(),
-                maskEmail(challenge.getEmail()),
-                expires,
-                properties.otp().resendSeconds(),
-                challenge.getPurpose().name()
-        );
-    }
-
-    static String maskEmail(String email) {
-        int at = email.indexOf('@');
-        if (at <= 1) {
-            return "***" + email.substring(Math.max(at, 0));
-        }
-        return email.charAt(0) + "***" + email.substring(at);
-    }
-
     private AuthResponse issueTokens(User user, boolean remember, String deviceName, String ip, String userAgent) {
         String refresh = TokenHasher.randomToken(48);
         String hash = TokenHasher.sha256(refresh);
@@ -515,7 +521,9 @@ public class AuthService {
                         user.getPreferredLocale() == null || user.getPreferredLocale().isBlank()
                                 ? "en"
                                 : com.catalogstudio.user.SupportedLocales.normalize(user.getPreferredLocale()),
-                        featureAccessService.enabledKeys(user)
+                        featureAccessService.enabledKeys(user),
+                        user.getMobile(),
+                        user.isMobileVerified()
                 )
         );
     }

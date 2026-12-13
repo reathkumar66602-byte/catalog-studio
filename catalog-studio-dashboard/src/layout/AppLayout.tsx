@@ -117,6 +117,8 @@ export function AppLayout() {
       name: me.name || user.name,
       email: me.email || user.email,
       role: me.role || user.role,
+      mobile: me.mobile ?? user.mobile,
+      mobileVerified: me.mobileVerified ?? user.mobileVerified,
       plan: me.plan ?? user.plan,
       planStatus: me.planStatus ?? user.planStatus,
       accessEntitled: me.accessEntitled ?? user.accessEntitled,
@@ -126,6 +128,8 @@ export function AppLayout() {
     if (
       next.role === user.role &&
       next.name === user.name &&
+      next.mobile === user.mobile &&
+      next.mobileVerified === user.mobileVerified &&
       JSON.stringify(next.enabledFeatures || []) === JSON.stringify(user.enabledFeatures || [])
     ) {
       return;

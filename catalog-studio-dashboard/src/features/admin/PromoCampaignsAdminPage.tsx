@@ -23,13 +23,17 @@ export function PromoCampaignsAdminPage() {
 
   const approve = useMutation({
     mutationFn: (id: string) => promoCampaignApi.approve(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-promo-campaigns"] }),
+    onSuccess: () => {
+      setError("");
+      qc.invalidateQueries({ queryKey: ["admin-promo-campaigns"] });
+    },
     onError: (err) => setError(apiErrorMessage(err, "Approve failed")),
   });
 
   const reject = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => promoCampaignApi.reject(id, reason),
     onSuccess: () => {
+      setError("");
       setRejectId(null);
       setReason("");
       qc.invalidateQueries({ queryKey: ["admin-promo-campaigns"] });
@@ -41,6 +45,7 @@ export function PromoCampaignsAdminPage() {
     mutationFn: ({ id, comment }: { id: string; comment: string }) =>
       promoCampaignApi.requestChanges(id, comment),
     onSuccess: () => {
+      setError("");
       setChangesId(null);
       setComment("");
       qc.invalidateQueries({ queryKey: ["admin-promo-campaigns"] });
@@ -50,21 +55,27 @@ export function PromoCampaignsAdminPage() {
 
   const resend = useMutation({
     mutationFn: (id: string) => promoCampaignApi.resendPayment(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-promo-campaigns"] }),
+    onSuccess: () => {
+      setError("");
+      qc.invalidateQueries({ queryKey: ["admin-promo-campaigns"] });
+    },
     onError: (err) => setError(apiErrorMessage(err, "Resend failed")),
   });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Promoted campaigns</h1>
+        <h1 className="text-2xl font-semibold">Promotions</h1>
         <p className="text-sm text-slate-600">Approve seller outreach requests and send Cashfree payment links.</p>
       </div>
 
       <select
         className="rounded-xl border px-3 py-2 text-sm"
         value={status}
-        onChange={(e) => setStatus(e.target.value)}
+        onChange={(e) => {
+          setError("");
+          setStatus(e.target.value);
+        }}
       >
         <option value="PENDING_APPROVAL">Pending approval</option>
         <option value="CHANGES_REQUESTED">Changes requested</option>
@@ -114,13 +125,14 @@ export function PromoCampaignsAdminPage() {
                 <>
                   <button
                     type="button"
-                    className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white"
+                    className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                    disabled={approve.isPending}
                     onClick={() => {
                       setError("");
                       approve.mutate(row.id);
                     }}
                   >
-                    Approve + Cashfree
+                    {approve.isPending ? "Approving…" : "Approve"}
                   </button>
                   <button
                     type="button"

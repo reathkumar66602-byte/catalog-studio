@@ -300,9 +300,18 @@ public class SubscriptionAccessService {
         if (digits.startsWith("91") && digits.length() == 12) {
             digits = digits.substring(2);
         }
-        if (digits.length() != 10) {
+        if (digits.length() != 10 || digits.charAt(0) < '6') {
             throw ApiException.badRequest(
-                    "Add a valid 10-digit Indian mobile number before paying (Settings → profile, or enter it at checkout).");
+                    "Add and verify a valid 10-digit Indian mobile number before paying (Settings → Mobile).");
+        }
+        // Persist onto profile so later recharges can hide the phone field.
+        String current = user.getMobile() == null ? "" : user.getMobile().replaceAll("[^0-9]", "");
+        if (current.startsWith("91") && current.length() == 12) {
+            current = current.substring(2);
+        }
+        if (!digits.equals(current)) {
+            user.setMobile(digits);
+            userRepository.save(user);
         }
         return digits;
     }

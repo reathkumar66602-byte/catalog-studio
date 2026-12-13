@@ -99,6 +99,38 @@ public class WhatsAppOutboundService {
         return sendTemplate(mobile, WhatsAppTemplateSend.singleBody(templateName, language, body));
     }
 
+    /** True when WhatsApp is on and an OTP template alias is configured. */
+    public boolean otpConfigured() {
+        CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
+        return configured() && wa != null && StringUtils.hasText(wa.otpTemplateAlias());
+    }
+
+    public String otpCapabilityMessage() {
+        if (otpConfigured()) {
+            return "WhatsApp OTP is ready.";
+        }
+        if (!configured()) {
+            return capabilityMessage();
+        }
+        return "WhatsApp OTP template pending approval. Create a Meta Authentication/utility template "
+                + "with body variable {{1}} = code, then set CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS — "
+                + "sends work automatically.";
+    }
+
+    /** OTP via dedicated Meta/Zoho template. Returns null on success. */
+    public String sendOtp(String mobile, String code) {
+        if (!otpConfigured()) {
+            return otpCapabilityMessage();
+        }
+        CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
+        String language = StringUtils.hasText(wa.otpTemplateLanguage())
+                ? wa.otpTemplateLanguage().trim()
+                : (StringUtils.hasText(wa.templateLanguage()) ? wa.templateLanguage().trim() : "en");
+        return sendTemplate(
+                mobile,
+                WhatsAppTemplateSend.singleBody(wa.otpTemplateAlias().trim(), language, code));
+    }
+
     /**
      * Dynamic template send: Meta name/language/body params come from the campaign DB row (or caller).
      * Returns null on success, otherwise a skip/error reason.

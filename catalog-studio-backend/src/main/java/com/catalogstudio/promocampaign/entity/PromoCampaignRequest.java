@@ -65,6 +65,14 @@ public class PromoCampaignRequest {
     @Column(name = "short_description", length = 500)
     private String shortDescription;
 
+    /** CONTENT or LINK — India DLT approved promo shell when SMS channel is selected. */
+    @Column(name = "sms_template_shape", length = 16)
+    private String smsTemplateShape;
+
+    /** Product name for CONTENT/LINK DLT shell wholesale {#var#} slot (max 30). */
+    @Column(name = "sms_greeting", length = 30)
+    private String smsGreeting;
+
     @Column(name = "landing_page_url", length = 1000)
     private String landingPageUrl;
 

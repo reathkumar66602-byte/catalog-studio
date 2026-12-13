@@ -148,6 +148,9 @@ catalogstudio:
     template-key: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_KEY:}
     merge-body-field: ${CATALOGSTUDIO_WHATSAPP_MERGE_BODY_FIELD:body}
     template-language: ${CATALOGSTUDIO_WHATSAPP_TEMPLATE_LANGUAGE:en}
+    # Authentication OTP template (body {{1}} = code). Set after Meta approves it.
+    otp-template-alias: ${CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS:}
+    otp-template-language: ${CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_LANGUAGE:en}
   # Outbound SMS. MSG91 Flow or DLT v2 (PE_ID + DLT_TE_ID); Zoho CPaaS optional.
   sms:
     send-enabled: ${CATALOGSTUDIO_SMS_SEND_ENABLED:false}
@@ -164,6 +167,12 @@ catalogstudio:
     merge-body-field: ${CATALOGSTUDIO_SMS_MERGE_BODY_FIELD:body}
     pe-id: ${CATALOGSTUDIO_SMS_PE_ID:}
     content-prefix: ${CATALOGSTUDIO_SMS_CONTENT_PREFIX:}
+    # Must match DLT-approved wording. {greeting}/{product} = alphanumeric slots, {url} = whitelisted catalogue link.
+    content-body-template: ${CATALOGSTUDIO_SMS_CONTENT_BODY_TEMPLATE:Hello {greeting}, new wholesale {product} deals are live today. Check your catalogue for rates. Reply STOP to opt out.}
+    link-body-template: ${CATALOGSTUDIO_SMS_LINK_BODY_TEMPLATE:Hello {greeting}, new wholesale {product} deals are live today. View the catalogue at {url} Reply STOP to opt out.}
+    # Transactional OTP DLT TE id + exact body. Set after TrueConnect/MSG91 approval.
+    template-key-otp: ${CATALOGSTUDIO_SMS_TEMPLATE_KEY_OTP:}
+    otp-body-template: ${CATALOGSTUDIO_SMS_OTP_BODY_TEMPLATE:Your Catalog Studio verification code is {otp}. Valid for {minutes} minutes. Do not share with anyone.}
   cashfree:
     enabled: ${CASHFREE_ENABLED:true}
     env: ${CASHFREE_ENV:PROD}
@@ -249,6 +258,8 @@ catalogstudio:
       order-poll-ms: ${MEESHO_ORDER_POLL_MS:300000}
       push-stock-on-change: ${MEESHO_PUSH_STOCK_ON_CHANGE:true}
       reserve-on-order-import: ${MEESHO_RESERVE_ON_ORDER_IMPORT:true}
+      # Base-style Playwright login worker (empty disables)
+      browser-worker-url: ${MEESHO_BROWSER_WORKER_URL:http://meesho-browser-worker:8091}
     myntra:
       # Partner API via MMIP ticket — not open self-serve registration.
       enabled: ${MYNTRA_OMS_ENABLED:false}
