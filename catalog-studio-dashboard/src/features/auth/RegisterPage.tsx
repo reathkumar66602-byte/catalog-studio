@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Eye, EyeOff, TicketPercent } from "lucide-react";
@@ -11,6 +11,13 @@ import { OtpChallengeForm } from "./OtpChallengeForm";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 import { useI18n } from "../../i18n/LanguageProvider";
 import type { MobileOtpCapabilities } from "./MobileOtpPanel";
+import { PhoneNumberField } from "./PhoneNumberField";
+import {
+  DEFAULT_PHONE_COUNTRY,
+  toApiMobile,
+  validateNationalNumber,
+  type PhoneCountry,
+} from "./phoneCountries";
 
 export function RegisterPage() {
   const [params] = useSearchParams();
@@ -22,8 +29,11 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [otp, setOtp] = useState<AuthFlow | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>(DEFAULT_PHONE_COUNTRY);
   const [mobile, setMobile] = useState("");
-  const [otpChannel, setOtpChannel] = useState<"SMS" | "WHATSAPP">("SMS");
+  // WhatsApp is the working OTP channel; SMS remains available as fallback.
+  const [otpChannel, setOtpChannel] = useState<"SMS" | "WHATSAPP">("WHATSAPP");
+  const [channelSeeded, setChannelSeeded] = useState(false);
   const [referralCode, setReferralCode] = useState(() => (params.get("ref") || "").trim().toUpperCase());
   const [referralStatus, setReferralStatus] = useState<{ valid: boolean; message: string } | null>(null);
 
@@ -41,6 +51,12 @@ export function RegisterPage() {
   });
   const smsReady = Boolean(otpCaps?.smsReady);
   const waReady = Boolean(otpCaps?.whatsappReady);
+
+  useEffect(() => {
+    if (!otpCaps || channelSeeded) return;
+    setOtpChannel(otpCaps.whatsappReady ? "WHATSAPP" : otpCaps.smsReady ? "SMS" : "WHATSAPP");
+    setChannelSeeded(true);
+  }, [otpCaps, channelSeeded]);
 
   const showSignupCoupon = Boolean(
     couponConfig ? couponConfig.referralProgramEnabled && couponConfig.signupCouponEnabled : true,
@@ -105,27 +121,35 @@ export function RegisterPage() {
       setError("Please accept the Terms of Service and Privacy Policy.");
       return;
     }
-    if (mobile.replace(/\D/g, "").length !== 10) {
-      setError("Enter a valid 10-digit Indian mobile number.");
+    const mobileError = validateNationalNumber(phoneCountry, mobile);
+    if (mobileError) {
+      setError(mobileError);
+      return;
+    }
+    if (phoneCountry.iso !== "IN" && otpChannel === "SMS" && !waReady) {
+      setError("SMS OTP is available for India (+91). Choose WhatsApp, or switch country to India.");
       return;
     }
     setLoading(true);
     setError("");
     try {
       const effectiveRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
-      const preferredChannel = otpChannel === "WHATSAPP" && waReady
-        ? "WHATSAPP"
-        : otpChannel === "SMS" && smsReady
-          ? "SMS"
-          : waReady
+      const preferredChannel =
+        phoneCountry.iso !== "IN" && waReady
+          ? "WHATSAPP"
+          : otpChannel === "WHATSAPP" && waReady
             ? "WHATSAPP"
-            : smsReady
+            : otpChannel === "SMS" && smsReady
               ? "SMS"
-              : "SMS";
+              : waReady
+                ? "WHATSAPP"
+                : smsReady
+                  ? "SMS"
+                  : "WHATSAPP";
       const { data } = await api.post<ApiResponse<AuthFlow>>("/auth/register", {
         email,
         confirmEmail,
-        mobile: mobile.replace(/\D/g, "").slice(-10),
+        mobile: toApiMobile(phoneCountry, mobile),
         otpChannel: preferredChannel,
         password,
         confirmPassword,
@@ -145,7 +169,12 @@ export function RegisterPage() {
   return (
     <AccountShell>
       {otp ? (
-        <OtpChallengeForm challenge={otp} onVerified={finish} onBack={() => setOtp(null)} />
+        <OtpChallengeForm
+          key={otp.challengeId || "otp"}
+          challenge={otp}
+          onVerified={finish}
+          onBack={() => setOtp(null)}
+        />
       ) : (
         <>
           <h2 className="text-xl font-semibold text-slate-900">{t("login.title")}</h2>
@@ -158,41 +187,57 @@ export function RegisterPage() {
             <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <label className="block text-sm font-medium text-slate-800">
                 Mobile number <span className="text-rose-700">*</span>
-                <input
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  inputMode="numeric"
-                  required
-                  placeholder="10-digit Indian mobile"
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 outline-none focus:border-teal-700"
+                <PhoneNumberField
+                  countryIso={phoneCountry.iso}
+                  national={mobile}
+                  onCountryChange={(c) => {
+                    setPhoneCountry(c);
+                    setError("");
+                    if (c.iso !== "IN" && waReady) {
+                      setOtpChannel("WHATSAPP");
+                    }
+                  }}
+                  onNationalChange={(n) => {
+                    setMobile(n);
+                    if (error) setError("");
+                  }}
                 />
               </label>
-              {(smsReady || waReady) && (
+              <p className="text-xs text-slate-500">
+                {phoneCountry.iso === "IN"
+                  ? `${mobile.length}/10 digits · Do not type 0 or +91 again.`
+                  : `${mobile.length} digits · International numbers use WhatsApp when available.`}
+              </p>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-700">Mobile OTP channel (step 2)</p>
                 <div className="flex flex-wrap gap-2">
-                  {smsReady && (
-                    <button
-                      type="button"
-                      onClick={() => setOtpChannel("SMS")}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                        otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
-                      }`}
-                    >
-                      OTP via SMS
-                    </button>
-                  )}
-                  {waReady && (
-                    <button
-                      type="button"
-                      onClick={() => setOtpChannel("WHATSAPP")}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                        otpChannel === "WHATSAPP" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
-                      }`}
-                    >
-                      OTP via WhatsApp
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={!waReady}
+                    onClick={() => setOtpChannel("WHATSAPP")}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                      otpChannel === "WHATSAPP" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
+                    } disabled:opacity-40`}
+                  >
+                    WhatsApp{waReady ? "" : " (unavailable)"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={phoneCountry.iso !== "IN" || !smsReady}
+                    onClick={() => setOtpChannel("SMS")}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                      otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
+                    } disabled:opacity-40`}
+                  >
+                    SMS{smsReady ? "" : " (unavailable)"}
+                  </button>
                 </div>
-              )}
+                <p className="text-[11px] leading-4 text-slate-500">
+                  {waReady
+                    ? "WhatsApp is selected by default. Switch to SMS only if needed. Email verification is always included."
+                    : "WhatsApp OTP is unavailable right now. Choose SMS if it is ready, or continue with email."}
+                </p>
+              </div>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm font-medium text-slate-800">

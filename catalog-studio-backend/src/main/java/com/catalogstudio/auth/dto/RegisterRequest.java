@@ -16,7 +16,7 @@ public record RegisterRequest(
         @Size(max = 255) String email,
         @Size(max = 255) String confirmEmail,
         @NotBlank(message = "Mobile number is required")
-        @Pattern(regexp = "^[0-9+]{10,15}$", message = "Enter a valid 10-digit Indian mobile number")
+        @Pattern(regexp = "^[0-9+]{10,15}$", message = "Enter a valid mobile number")
         String mobile,
         /** SMS or WHATSAPP when OTP templates are ready; server may fall back to EMAIL. */
         @Size(max = 16) String otpChannel,

@@ -36,13 +36,20 @@ export function DashboardPage() {
     enabled: user != null && user.role !== "ADMIN" && user.role !== "SUPERADMIN",
   });
 
-  const needsRecharge = Boolean(data?.requiresRecharge || sub?.requiresRecharge || user?.requiresRecharge);
+  const awaitingFirstPlan = Boolean(sub?.awaitingFirstPlan);
+  const needsRecharge = Boolean(
+    !awaitingFirstPlan && (data?.requiresRecharge || sub?.requiresRecharge || user?.requiresRecharge),
+  );
 
   const cards = [
     { label: t("dash.aiThisMonth"), value: data?.aiAnalysesThisMonth ?? 0 },
     {
       label: t("dash.currentPlan"),
-      value: needsRecharge ? `${data?.currentPlan ?? "FREE"} (Expired)` : (data?.currentPlan ?? "FREE"),
+      value: awaitingFirstPlan
+        ? t("sub.choosePlan")
+        : needsRecharge
+          ? `${data?.currentPlan ?? "FREE"} (Expired)`
+          : (data?.currentPlan ?? "FREE"),
     },
     { label: "Products", value: data?.totalProducts ?? 0 },
     { label: "30d revenue", value: sales.isLoading ? "—" : formatInr(sales.data?.revenue) },

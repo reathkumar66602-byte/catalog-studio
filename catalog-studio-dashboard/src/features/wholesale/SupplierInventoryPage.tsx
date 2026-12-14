@@ -71,6 +71,10 @@ export function SupplierInventoryPage() {
     mutationFn: (id: string) => api.post(`/wholesale/supplier/products/${id}/publish`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ws-my-products"] }),
   });
+  const unpublish = useMutation({
+    mutationFn: (id: string) => api.post(`/wholesale/supplier/products/${id}/unpublish`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ws-my-products"] }),
+  });
   const archive = useMutation({
     mutationFn: (id: string) => api.delete(`/wholesale/supplier/products/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ws-my-products"] }),
@@ -114,6 +118,10 @@ export function SupplierInventoryPage() {
         <div>
           <h1 className="text-2xl font-semibold">{t("supplierInv.title")}</h1>
           <p className="text-sm text-slate-500">{t("supplierInv.subtitle")}</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            Save to inventory to sell offline (Manual bill). Publish when you want it on Live Stock online. Remove from Live
+            Stock keeps offline sales. Archive stops both.
+          </p>
           {store.data?.storeName && (
             <p className="mt-1 text-sm font-medium text-teal-800 dark:text-teal-300">Store: {store.data.storeName}</p>
           )}
@@ -172,8 +180,10 @@ export function SupplierInventoryPage() {
 
       {products.isLoading && <p className="text-sm text-slate-500">{t("supplierInv.loading")}</p>}
       {products.isError && <p className="text-sm text-red-600">{apiErrorMessage(products.error)}</p>}
-      {(publish.isError || archive.isError || remove.isError) && (
-        <p className="text-sm text-red-600">{apiErrorMessage(publish.error || archive.error || remove.error)}</p>
+      {(publish.isError || unpublish.isError || archive.isError || remove.isError) && (
+        <p className="text-sm text-red-600">
+          {apiErrorMessage(publish.error || unpublish.error || archive.error || remove.error)}
+        </p>
       )}
 
       {!products.isLoading && items.length === 0 && !showForm && !showManualBill && !editingId && (
@@ -201,7 +211,7 @@ export function SupplierInventoryPage() {
                 {product.status}
               </span>
               <div className="flex items-center gap-2">
-                {product.status === "ACTIVE" && (
+                {product.status !== "ARCHIVED" && (
                   <button
                     type="button"
                     onClick={() => openManualBill(product.id)}
@@ -232,6 +242,24 @@ export function SupplierInventoryPage() {
                     {t("supplierInv.publish")}
                   </button>
                 )}
+                {product.status === "ACTIVE" && (
+                  <button
+                    type="button"
+                    disabled={unpublish.isPending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Remove from Live Stock? Buyers will not see it online. You can still sell it with Manual bill.",
+                        )
+                      ) {
+                        unpublish.mutate(product.id);
+                      }
+                    }}
+                    className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50"
+                  >
+                    Remove from Live Stock
+                  </button>
+                )}
                 {product.status !== "ARCHIVED" && (
                   <button
                     type="button"
@@ -239,7 +267,7 @@ export function SupplierInventoryPage() {
                     onClick={() => {
                       if (
                         window.confirm(
-                          "Archive this product? It will leave Live Stock but stay in your inventory so you can Publish it again later.",
+                          "Archive this product? It leaves Live Stock and cannot be billed offline until you Publish again.",
                         )
                       ) {
                         archive.mutate(product.id);
@@ -543,7 +571,8 @@ function EditProductPanel({
         <textarea rows={3} maxLength={8000} value={details} onChange={(e) => setDetails(e.target.value)} className={inputClass} />
       </label>
       <p className="text-xs text-slate-500">
-        Stock, sizes, and photos stay in the expand row under each product. Use Archive to hide from Live Stock (Publish to restore). Use Delete to permanently remove the product and free photo storage.
+        Stock, sizes, and photos stay in the expand row under each product. Remove from Live Stock keeps offline Manual bill.
+        Archive stops online and offline until you Publish again. Delete permanently removes the product and frees photo storage.
       </p>
       {save.isError && <p className="text-sm text-red-600">{apiErrorMessage(save.error)}</p>}
       <div className="flex flex-wrap gap-2">
@@ -572,7 +601,7 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
   const [details, setDetails] = useState("");
   const [variants, setVariants] = useState<VariantRow[]>([blankVariant()]);
   const [files, setFiles] = useState<File[]>([]);
-  const [publishNow, setPublishNow] = useState(true);
+  const [publishNow, setPublishNow] = useState(false);
   const [aiAutofill, setAiAutofill] = useState(true);
   const [progress, setProgress] = useState("");
   const [aiMessage, setAiMessage] = useState("");
@@ -894,9 +923,17 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
             {aiError}
           </p>
         )}
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={publishNow} onChange={(e) => setPublishNow(e.target.checked)} />
-          Publish to Live Stock right away (needs at least one photo)
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={publishNow}
+            onChange={(e) => setPublishNow(e.target.checked)}
+          />
+          <span>
+            Publish to Live Stock online now (needs at least one photo). Leave unchecked to save in inventory and sell
+            offline with Manual bill first.
+          </span>
         </label>
       </div>
 

@@ -99,7 +99,11 @@ public class WhatsAppOutboundService {
         return sendTemplate(mobile, WhatsAppTemplateSend.singleBody(templateName, language, body));
     }
 
-    /** True when WhatsApp is on and an OTP template alias is configured. */
+    /**
+     * WhatsApp OTP requires a dedicated Meta Authentication template
+     * ({@code CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS}). Promo/marketing templates must not be reused —
+     * Meta returns HTTP 400 Invalid parameter for OTP codes in marketing templates.
+     */
     public boolean otpConfigured() {
         CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
         return configured() && wa != null && StringUtils.hasText(wa.otpTemplateAlias());
@@ -112,12 +116,12 @@ public class WhatsAppOutboundService {
         if (!configured()) {
             return capabilityMessage();
         }
-        return "WhatsApp OTP template pending approval. Create a Meta Authentication/utility template "
-                + "with body variable {{1}} = code, then set CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS — "
-                + "sends work automatically.";
+        return "WhatsApp OTP needs a Meta Authentication template. Set "
+                + "CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS (do not reuse the promo template). "
+                + "Until then use SMS or email OTP.";
     }
 
-    /** OTP via dedicated Meta/Zoho template. Returns null on success. */
+    /** OTP via dedicated Meta Authentication / Zoho OTP template. Returns null on success. */
     public String sendOtp(String mobile, String code) {
         if (!otpConfigured()) {
             return otpCapabilityMessage();
@@ -126,9 +130,64 @@ public class WhatsAppOutboundService {
         String language = StringUtils.hasText(wa.otpTemplateLanguage())
                 ? wa.otpTemplateLanguage().trim()
                 : (StringUtils.hasText(wa.templateLanguage()) ? wa.templateLanguage().trim() : "en");
-        return sendTemplate(
-                mobile,
-                WhatsAppTemplateSend.singleBody(wa.otpTemplateAlias().trim(), language, code));
+        String digits = digitsOnly(mobile);
+        if (digits.length() < 10) {
+            return "User has no valid mobile number";
+        }
+        try {
+            String err = "meta".equals(providerKey(wa))
+                    ? sendMetaAuthOtp(wa, digits, wa.otpTemplateAlias().trim(), language, code)
+                    : sendTemplate(mobile, WhatsAppTemplateSend.singleBody(wa.otpTemplateAlias().trim(), language, code));
+            if (err != null && err.contains("HTTP 400")) {
+                return "WhatsApp could not send the OTP (template rejected). Use SMS or email OTP instead.";
+            }
+            return err;
+        } catch (Exception ex) {
+            log.warn("WhatsApp OTP send failed to {}: {}", mobile, ex.toString());
+            return "WhatsApp OTP send failed";
+        }
+    }
+
+    /**
+     * Meta Authentication templates require the OTP in both body and button (copy-code / URL) params.
+     */
+    private String sendMetaAuthOtp(
+            CatalogStudioProperties.Whatsapp wa,
+            String digits,
+            String templateName,
+            String language,
+            String code
+    ) throws Exception {
+        if (!StringUtils.hasText(wa.fromNumber())) {
+            return "WhatsApp phone number id not configured";
+        }
+        String to = digits.startsWith("91") && digits.length() >= 12 ? digits : indianDigits(digits);
+        String safeCode = code == null ? "" : code.trim();
+        StringBuilder json = new StringBuilder(720);
+        json.append("{\"messaging_product\":\"whatsapp\",\"to\":").append(toJsonString(to))
+                .append(",\"type\":\"template\",\"template\":{")
+                .append("\"name\":").append(toJsonString(templateName))
+                .append(",\"language\":{\"code\":").append(toJsonString(language)).append('}')
+                .append(",\"components\":[")
+                .append("{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":")
+                .append(toJsonString(safeCode)).append("}]}")
+                .append(",{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",\"parameters\":[{\"type\":\"text\",\"text\":")
+                .append(toJsonString(safeCode)).append("}]}")
+                .append("]}}");
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(metaMessagesUrl(wa)))
+                .timeout(Duration.ofSeconds(30))
+                .header("Authorization", "Bearer " + wa.apiToken().trim())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(json.toString().getBytes(StandardCharsets.UTF_8)))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 400) {
+            String detail = truncate(response.body());
+            log.warn("Meta WhatsApp OTP HTTP {}: {}", response.statusCode(), detail);
+            return "WhatsApp provider returned HTTP " + response.statusCode() + ": " + detail;
+        }
+        return null;
     }
 
     /**

@@ -182,6 +182,28 @@ public class WholesaleProductService {
         return mapper.productDetail(reload(product.getId()), true);
     }
 
+    /**
+     * Take a product off Live Stock while keeping it in inventory for offline Manual Bill.
+     * ACTIVE → DRAFT. Idempotent if already DRAFT. Archived products must be Published again.
+     */
+    @Transactional
+    public ProductDetailResponse unpublish(Long userId, UUID productId) {
+        accessService.requireSupplier(userId);
+        WholesaleProduct product = ownedProduct(userId, productId);
+        if (product.getStatus() == WholesaleProduct.Status.DRAFT) {
+            return mapper.productDetail(product, true);
+        }
+        if (product.getStatus() == WholesaleProduct.Status.ARCHIVED) {
+            throw ApiException.badRequest("Archived products cannot be unpublished — Publish them to Live Stock first");
+        }
+        product.setStatus(WholesaleProduct.Status.DRAFT);
+        productRepository.saveAndFlush(product);
+        categoryRepository.adjustProductCount(product.getCategoryId(), -1);
+        storeRepository.adjustProductCount(product.getStoreId(), -1);
+        productRepository.refreshAggregates(product.getId());
+        return mapper.productDetail(reload(product.getId()), true);
+    }
+
     @Transactional
     public ProductDetailResponse archive(Long userId, UUID productId) {
         accessService.requireSupplier(userId);

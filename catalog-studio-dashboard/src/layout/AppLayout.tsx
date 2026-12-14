@@ -387,9 +387,11 @@ export function AppLayout() {
                     ? roleLabel(role, locale)
                     : access?.trialActive
                       ? t("header.trialLeft", { days: access.daysRemaining })
-                      : access?.requiresRecharge
-                        ? `${user?.plan || access?.plan || "Plan"} · Expired`
-                        : t("header.plan", { plan: user?.plan || access?.plan || "FREE" })}
+                      : access?.awaitingFirstPlan
+                        ? t("header.choosePlan")
+                        : access?.requiresRecharge
+                          ? `${user?.plan || access?.plan || "Plan"} · Expired`
+                          : t("header.plan", { plan: user?.plan || access?.plan || "FREE" })}
                 </p>
               </div>
             </div>
@@ -403,7 +405,7 @@ export function AppLayout() {
                 {t("trial.rechargeAfter")}
               </div>
             )}
-            {access?.requiresRecharge && (
+            {access?.requiresRecharge && !access?.awaitingFirstPlan && (
               <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                 {t("recharge.banner", {
                   headline: access.rechargeHeadline,

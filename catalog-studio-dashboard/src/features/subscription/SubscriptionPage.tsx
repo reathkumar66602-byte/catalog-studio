@@ -39,7 +39,7 @@ export function SubscriptionPage() {
     queryFn: async () => (await api.get("/subscriptions/plans")).data.data as PlanCard[],
   });
 
-  const locked = Boolean(current?.requiresRecharge);
+  const locked = Boolean(current?.requiresRecharge && !current?.awaitingFirstPlan);
   const grouped = useMemo(() => {
     const rows = (plans || []).filter((plan) => plan.purchasable && planGroup(plan) !== "tutorial");
     const by = (group: "seller" | "supplier" | "pro_plus") =>
@@ -67,6 +67,7 @@ export function SubscriptionPage() {
     }
     if (current.accessEntitled) return t("sub.planActive", { plan: current.plan });
     if (current.effectiveStatus === "PAYMENT_PENDING") return t("sub.pending");
+    if (current.awaitingFirstPlan) return t("sub.choosePlan");
     return t("sub.ended");
   }, [current, t]);
 

@@ -68,9 +68,15 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
 
   const products = useQuery({
     queryKey: ["ws-my-products", "manual-bill"],
-    queryFn: async () =>
-      (await api.get("/wholesale/supplier/products", { params: { status: "ACTIVE", page: 0, size: 100 } })).data
-        .data as PageResult<ProductCard>,
+    queryFn: async () => {
+      const page = (await api.get("/wholesale/supplier/products", { params: { page: 0, size: 100 } })).data
+        .data as PageResult<ProductCard>;
+      // DRAFT (inventory) + ACTIVE (live) can be billed offline; ARCHIVED cannot.
+      return {
+        ...page,
+        items: (page.items || []).filter((p) => p.status !== "ARCHIVED"),
+      };
+    },
   });
 
   const parties = useQuery({
@@ -397,7 +403,7 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
           </div>
         ) : (
           <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700">
-            Add at least one colour/size from your published inventory.
+            Add at least one colour/size from your inventory (saved or live).
           </p>
         )}
       </section>

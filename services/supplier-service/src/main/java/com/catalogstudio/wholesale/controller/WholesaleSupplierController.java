@@ -185,6 +185,12 @@ public class WholesaleSupplierController {
         return ApiResponse.ok("Product published", productService.publish(SecurityUtils.currentUserId(), id));
     }
 
+    @PostMapping("/products/{id}/unpublish")
+    public ApiResponse<ProductDetailResponse> unpublish(@PathVariable UUID id) {
+        return ApiResponse.ok(
+                "Removed from Live Stock", productService.unpublish(SecurityUtils.currentUserId(), id));
+    }
+
     @PostMapping("/products/{id}/variants")
     public ApiResponse<VariantCell> addVariant(@PathVariable UUID id, @Valid @RequestBody VariantInput request) {
         return ApiResponse.ok("Variant added", productService.addVariant(SecurityUtils.currentUserId(), id, request));

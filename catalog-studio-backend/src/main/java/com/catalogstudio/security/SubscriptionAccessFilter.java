@@ -66,9 +66,12 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
         }
         response.setStatus(HttpServletResponse.SC_PAYMENT_REQUIRED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        String fallback = access.awaitingFirstPlan()
+                ? "Choose a plan and complete payment to unlock Catalog Studio."
+                : "Your trial has ended. Recharge a plan to continue.";
         objectMapper.writeValue(response.getOutputStream(), ApiResponse.error(
-                access.rechargeHeadline() == null
-                        ? "Your trial has ended. Recharge a plan to continue."
+                access.awaitingFirstPlan() || access.rechargeHeadline() == null
+                        ? fallback
                         : access.rechargeHeadline()));
     }
 

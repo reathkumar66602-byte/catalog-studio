@@ -124,9 +124,10 @@ public class AuthService {
             String businessName = StringUtils.hasText(request.businessName())
                     ? request.businessName().trim()
                     : displayName;
-            String mobile = MobileNumbers.requireIndian10(request.mobile());
-            OtpChallenge.Channel otpChannel = mobileVerificationService.resolveRegisterChannel(
-                    request.otpChannel(), mobile);
+            String mobile = MobileNumbers.requireMobile(request.mobile());
+            // Mobile OTP channel after email verify. Never use WhatsApp promo templates for OTP.
+            OtpChallenge.Channel preferredMobile =
+                    mobileVerificationService.resolveRegisterMobileChannel(request.otpChannel());
 
             User user;
             Instant termsAt = Instant.now();
@@ -174,17 +175,18 @@ public class AuthService {
             auditService.log(user, "USER_REGISTERED", "USER", user.getUuid().toString(), ip, Map.of(
                     "email", user.getEmail(),
                     "mobile", mobile,
-                    "otpChannel", otpChannel.name(),
+                    "otpChannel", preferredMobile.name(),
                     "termsAccepted", true,
                     "termsVersion", termsVersion));
             if (properties.otp().enabled()) {
+                // Always verify email first; deviceName carries preferred mobile OTP channel.
                 hold.issued = otpService.createChallenge(
                         user,
                         OtpChallenge.Purpose.REGISTER,
-                        otpChannel,
+                        OtpChallenge.Channel.EMAIL,
                         mobile,
                         false,
-                        "Registration",
+                        "Registration|nextMobile=" + preferredMobile.name(),
                         ip,
                         userAgent);
             } else {
@@ -304,32 +306,132 @@ public class AuthService {
         return local.isEmpty() ? "Seller" : local;
     }
 
-    @Transactional
     public AuthFlowResponse verifyOtp(OtpVerifyRequest request, String ip, String userAgent) {
-        OtpChallenge challenge = otpService.consume(request.challengeId(), request.otp());
-        User user = challenge.getUser();
-        if (user.getStatus() == User.UserStatus.DISABLED) {
-            throw ApiException.forbidden(
-                    "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        class VerifyHold {
+            OtpService.IssuedOtp nextOtp;
+            AuthResponse session;
         }
-        user.setStatus(User.UserStatus.ACTIVE);
-        user.setEmailVerified(true);
-        if (challenge.getChannel() == OtpChallenge.Channel.SMS
-                || challenge.getChannel() == OtpChallenge.Channel.WHATSAPP) {
-            if (StringUtils.hasText(challenge.getMobile())) {
-                user.setMobile(MobileNumbers.requireIndian10(challenge.getMobile()));
+        VerifyHold hold = new VerifyHold();
+        tx.executeWithoutResult(status -> {
+            OtpChallenge challenge = otpService.consume(request.challengeId(), request.otp());
+            User user = challenge.getUser();
+            if (user.getStatus() == User.UserStatus.DISABLED) {
+                throw ApiException.forbidden(
+                        "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
             }
-            user.setMobileVerified(true);
+
+            OtpChallenge.Channel channel = challenge.getChannel() == null
+                    ? OtpChallenge.Channel.EMAIL
+                    : challenge.getChannel();
+            String challengeIp = challenge.getIpAddress() == null ? ip : challenge.getIpAddress();
+            String challengeUa = challenge.getUserAgent() == null ? userAgent : challenge.getUserAgent();
+
+            if (challenge.getPurpose() == OtpChallenge.Purpose.REGISTER
+                    && channel == OtpChallenge.Channel.EMAIL) {
+                user.setEmailVerified(true);
+                auditService.log(user, "OTP_VERIFIED", "USER", user.getUuid().toString(), ip,
+                        Map.of("purpose", "REGISTER", "channel", "EMAIL", "step", "email"));
+                if (StringUtils.hasText(challenge.getMobile()) && !user.isMobileVerified()) {
+                    OtpChallenge.Channel mobileChannel = parseNextMobileChannel(challenge.getDeviceName());
+                    mobileChannel = mobileVerificationService.resolveRegisterMobileChannel(mobileChannel.name());
+                    if (mobileChannel == OtpChallenge.Channel.SMS
+                            || mobileChannel == OtpChallenge.Channel.WHATSAPP) {
+                        hold.nextOtp = otpService.createChallenge(
+                                user,
+                                OtpChallenge.Purpose.REGISTER,
+                                mobileChannel,
+                                challenge.getMobile(),
+                                challenge.isRememberDevice(),
+                                "Registration|mobileStep",
+                                challengeIp,
+                                challengeUa);
+                        return;
+                    }
+                }
+                user.setStatus(User.UserStatus.ACTIVE);
+                referralService.unlockRewardIfVerified(user);
+                hold.session = issueTokens(user, challenge.isRememberDevice(), "Registration", challengeIp, challengeUa);
+                return;
+            }
+
+            if (challenge.getPurpose() == OtpChallenge.Purpose.REGISTER
+                    && (channel == OtpChallenge.Channel.SMS || channel == OtpChallenge.Channel.WHATSAPP)) {
+                if (StringUtils.hasText(challenge.getMobile())) {
+                    user.setMobile(MobileNumbers.requireMobile(challenge.getMobile()));
+                }
+                user.setMobileVerified(true);
+                user.setStatus(User.UserStatus.ACTIVE);
+                referralService.unlockRewardIfVerified(user);
+                auditService.log(user, "OTP_VERIFIED", "USER", user.getUuid().toString(), ip,
+                        Map.of("purpose", "REGISTER", "channel", channel.name(), "step", "mobile"));
+                hold.session = issueTokens(user, challenge.isRememberDevice(), "Registration", challengeIp, challengeUa);
+                return;
+            }
+
+            user.setStatus(User.UserStatus.ACTIVE);
+            user.setEmailVerified(true);
+            if (channel == OtpChallenge.Channel.SMS || channel == OtpChallenge.Channel.WHATSAPP) {
+                if (StringUtils.hasText(challenge.getMobile())) {
+                    user.setMobile(MobileNumbers.requireMobile(challenge.getMobile()));
+                }
+                user.setMobileVerified(true);
+            }
+            referralService.unlockRewardIfVerified(user);
+            auditService.log(user, "OTP_VERIFIED", "USER", user.getUuid().toString(), ip,
+                    Map.of("purpose", challenge.getPurpose().name(), "channel", channel.name()));
+            String device = StringUtils.hasText(challenge.getDeviceName()) ? challenge.getDeviceName() : userAgent;
+            hold.session = issueTokens(user, challenge.isRememberDevice(), device, challengeIp, challengeUa);
+        });
+
+        if (hold.nextOtp != null) {
+            String deliveryFail = null;
+            try {
+                otpService.deliver(hold.nextOtp);
+            } catch (ApiException ex) {
+                deliveryFail = ex.getMessage();
+                log.warn("Register mobile OTP deliver failed after email verify: {}", deliveryFail);
+            }
+            var base = mobileVerificationService.toView(hold.nextOtp);
+            if (deliveryFail != null) {
+                return AuthFlowResponse.otp(new AuthFlowResponse.OtpChallengeView(
+                        base.challengeId(),
+                        base.maskedEmail(),
+                        base.otpExpiresInSeconds(),
+                        base.resendAfterSeconds(),
+                        base.purpose(),
+                        base.channel(),
+                        base.maskedDestination(),
+                        "Mobile code not delivered yet — " + deliveryFail + " Tap Resend."));
+            }
+            return AuthFlowResponse.otp(base);
         }
-        referralService.unlockRewardIfVerified(user);
-        auditService.log(user, "OTP_VERIFIED", "USER", user.getUuid().toString(), ip,
-                Map.of(
-                        "purpose", challenge.getPurpose().name(),
-                        "channel", challenge.getChannel() == null ? "EMAIL" : challenge.getChannel().name()));
-        String device = StringUtils.hasText(challenge.getDeviceName()) ? challenge.getDeviceName() : userAgent;
-        return AuthFlowResponse.session(issueTokens(
-                user, challenge.isRememberDevice(), device, challenge.getIpAddress() == null ? ip : challenge.getIpAddress(),
-                challenge.getUserAgent() == null ? userAgent : challenge.getUserAgent()));
+        return AuthFlowResponse.session(hold.session);
+    }
+
+    private static OtpChallenge.Channel parseNextMobileChannel(String deviceName) {
+        if (!StringUtils.hasText(deviceName)) {
+            return OtpChallenge.Channel.SMS;
+        }
+        String marker = "nextMobile=";
+        int idx = deviceName.indexOf(marker);
+        if (idx < 0) {
+            return OtpChallenge.Channel.SMS;
+        }
+        String raw = deviceName.substring(idx + marker.length()).trim();
+        int end = raw.indexOf('|');
+        if (end > 0) {
+            raw = raw.substring(0, end);
+        }
+        try {
+            OtpChallenge.Channel channel = OtpChallenge.Channel.valueOf(raw.toUpperCase());
+            if (channel == OtpChallenge.Channel.EMAIL) {
+                return OtpChallenge.Channel.SMS;
+            }
+            return channel;
+        } catch (RuntimeException ex) {
+            return OtpChallenge.Channel.SMS;
+        }
     }
 
     @Transactional

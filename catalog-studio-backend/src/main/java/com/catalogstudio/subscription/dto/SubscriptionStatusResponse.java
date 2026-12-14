@@ -10,6 +10,8 @@ public record SubscriptionStatusResponse(
         String endDate,
         boolean accessEntitled,
         boolean requiresRecharge,
+        /** True when the seller never received trial/paid access (e.g. trialDays=0 signup). */
+        boolean awaitingFirstPlan,
         boolean trialActive,
         long daysRemaining,
         Map<String, Object> features,

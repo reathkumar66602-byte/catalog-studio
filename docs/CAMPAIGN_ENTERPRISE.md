@@ -100,7 +100,7 @@ Reject before payment only cancels open checkouts (nothing to refund).
 | 1L / 10L load performance test report | Pending |
 | Dedicated Customers/Retailers/Wholesalers roles | Proxied via existing USER/SELLER |
 | Wishlist / search-history interest inference | Not in schema yet |
-| SMS go-live | Blocked on Jio TrueConnect PE ID + MSG91 DLT sender/Flow |
+| SMS go-live | Live — TrueConnect CONTENT/LINK/OTP TE ids + MSG91 DLT v2 |
 | Local JDK | Use `scripts/use-jdk21.ps1` (JDK 21 at `D:\software\jdk-21-tmp\...`) |
 
 ## 6. Deployment / rollback
@@ -122,7 +122,7 @@ Reject before payment only cancels open checkouts (nothing to refund).
 ## 7. Pending provider configuration
 
 - **WhatsApp (Meta):** token + `catalog_studio_promo` APPROVED; SEND enabled in prior work.
-- **SMS (MSG91):** awaiting TrueConnect PE ID + 6-char DLT header + Flow `template_id`.
+- **SMS (MSG91 DLT v2):** PE `1201179605605533525`, header `CTLGST`, TE ids CONTENT `…15212` / LINK `…76627` / OTP `…54970`.
 - **Email (Zepto):** already preferred for campaigns when token present.
 - **Cashfree:** existing subscription/promo checkout; no refund API yet.
 

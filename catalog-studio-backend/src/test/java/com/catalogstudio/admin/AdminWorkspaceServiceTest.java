@@ -263,7 +263,7 @@ class AdminWorkspaceServiceTest {
         return new SubscriptionStatusResponse(
                 plan, entitled ? "ACTIVE" : "EXPIRED", entitled ? "ACTIVE" : "EXPIRED",
                 LocalDate.now().toString(), LocalDate.now().plusMonths(1).toString(),
-                entitled, !entitled, false, entitled ? 20 : 0, Map.of(),
+                entitled, !entitled, !entitled, false, entitled ? 20 : 0, Map.of(),
                 "seller@example.com", 2, "Recharge", "Body", null, null);
     }
 }

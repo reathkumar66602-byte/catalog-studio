@@ -114,7 +114,7 @@ public class AccountController {
         }
         if (request.mobile() != null && StringUtils.hasText(request.mobile())) {
             // Mobile changes require OTP — do not silently overwrite a verified number.
-            String next = MobileNumbers.requireIndian10(request.mobile());
+            String next = MobileNumbers.requireMobile(request.mobile());
             String current = StringUtils.hasText(user.getMobile())
                     ? MobileNumbers.digitsOnly(user.getMobile())
                     : "";

@@ -53,7 +53,7 @@ public class OtpService {
         CatalogStudioProperties.Otp otp = properties.otp();
         String code = generateCode(otp.length());
         OtpChallenge.Channel resolved = channel == null ? OtpChallenge.Channel.EMAIL : channel;
-        String normalizedMobile = StringUtils.hasText(mobile) ? MobileNumbers.requireIndian10(mobile) : null;
+        String normalizedMobile = StringUtils.hasText(mobile) ? MobileNumbers.requireMobile(mobile) : null;
         if (resolved != OtpChallenge.Channel.EMAIL && !StringUtils.hasText(normalizedMobile)) {
             throw ApiException.badRequest("Mobile number is required for SMS / WhatsApp OTP");
         }
@@ -186,7 +186,7 @@ public class OtpService {
                         challenge.getMobile(), code, properties.otp().ttlMinutes());
                 if (err != null) {
                     log.error("OTP SMS failed for {}: {}", challenge.getMobile(), err);
-                    throw ApiException.unavailable(err);
+                    throw ApiException.unavailable(sanitizeProviderError("SMS", err));
                 }
                 log.info("OTP SMS queued for {} [{}]", challenge.getMobile(), challenge.getPurpose());
             }
@@ -194,7 +194,7 @@ public class OtpService {
                 String err = whatsAppOutboundService.sendOtp(challenge.getMobile(), code);
                 if (err != null) {
                     log.error("OTP WhatsApp failed for {}: {}", challenge.getMobile(), err);
-                    throw ApiException.unavailable(err);
+                    throw ApiException.unavailable(sanitizeProviderError("WhatsApp", err));
                 }
                 log.info("OTP WhatsApp queued for {} [{}]", challenge.getMobile(), challenge.getPurpose());
             }
@@ -233,6 +233,25 @@ public class OtpService {
         int bound = (int) Math.pow(10, digits);
         int min = (int) Math.pow(10, digits - 1);
         return String.valueOf(min + RANDOM.nextInt(bound - min));
+    }
+
+    private static String sanitizeProviderError(String channel, String err) {
+        if (err == null || err.isBlank()) {
+            return channel + " OTP could not be sent. Please try again.";
+        }
+        String lower = err.toLowerCase();
+        if (lower.contains("oauthexception")
+                || lower.contains("invalid parameter")
+                || lower.contains("fbtrace")
+                || lower.contains("http 400")) {
+            return channel
+                    + " could not send the OTP (provider rejected the template). "
+                    + "Use SMS for mobile OTP, or continue with email.";
+        }
+        if (err.length() > 220) {
+            return channel + " OTP send failed. Please try Resend in a minute.";
+        }
+        return err;
     }
 
     public record IssuedOtp(OtpChallenge challenge, User user, String code) {}

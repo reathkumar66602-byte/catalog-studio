@@ -1,7 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, apiErrorMessage } from "../../api/client";
 import type { ApiResponse } from "../../types";
+import { PhoneNumberField } from "./PhoneNumberField";
+import {
+  DEFAULT_PHONE_COUNTRY,
+  normalizeNationalNumber,
+  toApiMobile,
+  validateNationalNumber,
+  type PhoneCountry,
+} from "./phoneCountries";
 
 export type MobileOtpCapabilities = {
   smsReady: boolean;
@@ -39,8 +47,12 @@ export function MobileOtpPanel({
   title = "Verify mobile number",
   hint,
 }: Props) {
-  const [mobile, setMobile] = useState(initialMobile.replace(/\D/g, "").slice(-10));
-  const [channel, setChannel] = useState<"SMS" | "WHATSAPP">("SMS");
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>(DEFAULT_PHONE_COUNTRY);
+  const [mobile, setMobile] = useState(() =>
+    normalizeNationalNumber(initialMobile.replace(/\D/g, "").slice(-10), DEFAULT_PHONE_COUNTRY),
+  );
+  const [channel, setChannel] = useState<"SMS" | "WHATSAPP">("WHATSAPP");
+  const [channelSeeded, setChannelSeeded] = useState(false);
   const [otp, setOtp] = useState("");
   const [challenge, setChallenge] = useState<MobileOtpChallenge | null>(null);
   const [error, setError] = useState("");
@@ -59,14 +71,24 @@ export function MobileOtpPanel({
   const waReady = Boolean(caps.data?.whatsappReady);
   const anyReady = smsReady || waReady;
 
+  useEffect(() => {
+    if (!caps.data || channelSeeded) return;
+    setChannel(caps.data.whatsappReady ? "WHATSAPP" : caps.data.smsReady ? "SMS" : "WHATSAPP");
+    setChannelSeeded(true);
+  }, [caps.data, channelSeeded]);
+
   const send = useMutation({
     mutationFn: async () => {
       if (mode !== "account") {
         throw new Error("Send OTP from Settings after sign-in when templates are ready.");
       }
+      const mobileError = validateNationalNumber(phoneCountry, mobile);
+      if (mobileError) {
+        throw new Error(mobileError);
+      }
       const { data } = await api.post<ApiResponse<MobileOtpChallenge>>("/me/mobile/otp/send", {
-        mobile,
-        channel,
+        mobile: toApiMobile(phoneCountry, mobile),
+        channel: phoneCountry.iso !== "IN" && waReady ? "WHATSAPP" : channel,
       });
       return data.data;
     },
@@ -111,27 +133,25 @@ export function MobileOtpPanel({
 
       <label className="block text-sm font-medium text-slate-800">
         Mobile number <span className="text-rose-700">*</span>
-        <input
-          value={mobile}
-          onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-          inputMode="numeric"
-          placeholder="10-digit Indian mobile"
-          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5"
+        <PhoneNumberField
+          countryIso={phoneCountry.iso}
+          national={mobile}
           disabled={Boolean(challenge)}
+          onCountryChange={(c) => {
+            setPhoneCountry(c);
+            if (c.iso !== "IN" && waReady) setChannel("WHATSAPP");
+          }}
+          onNationalChange={setMobile}
+          className="rounded-xl"
         />
       </label>
+      <p className="text-xs text-slate-500">
+        {phoneCountry.iso === "IN"
+          ? `${mobile.length}/10 · Do not type 0 or +91 in the number field.`
+          : `${mobile.length} digits · Use WhatsApp for non-India numbers.`}
+      </p>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={!smsReady}
-          onClick={() => setChannel("SMS")}
-          className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-            channel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white/70 text-slate-700"
-          } disabled:opacity-40`}
-        >
-          SMS {smsReady ? "" : "(pending template)"}
-        </button>
         <button
           type="button"
           disabled={!waReady}
@@ -142,6 +162,16 @@ export function MobileOtpPanel({
         >
           WhatsApp {waReady ? "" : "(pending template)"}
         </button>
+        <button
+          type="button"
+          disabled={!smsReady || phoneCountry.iso !== "IN"}
+          onClick={() => setChannel("SMS")}
+          className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+            channel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white/70 text-slate-700"
+          } disabled:opacity-40`}
+        >
+          SMS {smsReady ? "" : "(pending template)"}
+        </button>
       </div>
 
       {error && <p className="text-sm text-rose-700">{error}</p>}
@@ -150,9 +180,9 @@ export function MobileOtpPanel({
       {mode === "account" && !challenge && (
         <button
           type="button"
-          disabled={!anyReady || mobile.length !== 10 || send.isPending}
+          disabled={!anyReady || Boolean(validateNationalNumber(phoneCountry, mobile)) || send.isPending}
           onClick={() => {
-            if (!smsReady && waReady) setChannel("WHATSAPP");
+            if ((!smsReady && waReady) || phoneCountry.iso !== "IN") setChannel("WHATSAPP");
             send.mutate();
           }}
           className="rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"

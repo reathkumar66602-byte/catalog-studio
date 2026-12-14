@@ -96,6 +96,7 @@ class TutorialAccessServiceTest {
                 "",
                 entitled,
                 !entitled,
+                false,
                 trialActive,
                 0,
                 features,

@@ -32,13 +32,13 @@ public class MobileVerificationService {
     public MobileOtpCapabilitiesResponse capabilities() {
         boolean sms = smsOutboundService.otpConfigured();
         boolean wa = whatsAppOutboundService.otpConfigured();
-        String recommended = wa ? "WHATSAPP" : (sms ? "SMS" : "SMS");
+        // Prefer WhatsApp OTP (currently reliable); SMS remains available as fallback.
+        String recommended = wa ? "WHATSAPP" : (sms ? "SMS" : "WHATSAPP");
         String guide = """
-                SMS OTP (India DLT transactional): register exact body with TrueConnect/MSG91, then set \
-                CATALOGSTUDIO_SMS_TEMPLATE_KEY_OTP (+ optional CATALOGSTUDIO_SMS_OTP_BODY_TEMPLATE). \
-                Suggested body: Your Catalog Studio verification code is {otp}. Valid for {minutes} minutes. Do not share with anyone. \
-                WhatsApp: approve a Meta Authentication/utility template with body {{1}}=code, then set \
-                CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS. After env is set, OTP sends work without a redeploy of template logic.
+                Signup verifies email and mobile with OTP. \
+                SMS: CATALOGSTUDIO_SMS_TEMPLATE_KEY_OTP must match the approved DLT OTP body. \
+                WhatsApp: set CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS to a Meta Authentication template \
+                (promo templates cannot send OTP codes).
                 """;
         return new MobileOtpCapabilitiesResponse(
                 sms,
@@ -74,6 +74,35 @@ public class MobileVerificationService {
     }
 
     /**
+     * Preferred channel for register step-2 (mobile OTP). Never returns EMAIL.
+     * WhatsApp only when a dedicated Authentication OTP template is configured —
+     * promo templates cause Meta HTTP 400 for OTP codes.
+     */
+    public OtpChallenge.Channel resolveRegisterMobileChannel(String requested) {
+        if (StringUtils.hasText(requested)) {
+            try {
+                OtpChallenge.Channel channel = OtpChallenge.Channel.valueOf(requested.trim().toUpperCase());
+                if (channel == OtpChallenge.Channel.WHATSAPP && whatsAppOutboundService.otpConfigured()) {
+                    return OtpChallenge.Channel.WHATSAPP;
+                }
+                if (channel == OtpChallenge.Channel.SMS && smsOutboundService.otpConfigured()) {
+                    return OtpChallenge.Channel.SMS;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // fall through
+            }
+        }
+        if (whatsAppOutboundService.otpConfigured()) {
+            return OtpChallenge.Channel.WHATSAPP;
+        }
+        if (smsOutboundService.otpConfigured()) {
+            return OtpChallenge.Channel.SMS;
+        }
+        // Last resort — WhatsApp path still attempted; deliver will surface a clear error + resend.
+        return OtpChallenge.Channel.WHATSAPP;
+    }
+
+    /**
      * Prefer SMS/WhatsApp when templates are ready; otherwise EMAIL so signup still completes
      * (mobile is stored, verify later in Settings once OTP templates are approved).
      */
@@ -89,7 +118,6 @@ public class MobileVerificationService {
             if (channel == OtpChallenge.Channel.WHATSAPP && whatsAppOutboundService.otpConfigured()) {
                 return OtpChallenge.Channel.WHATSAPP;
             }
-            // Requested channel pending template approval — fall back to email OTP.
             return OtpChallenge.Channel.EMAIL;
         }
         if (whatsAppOutboundService.otpConfigured()) {
@@ -105,12 +133,17 @@ public class MobileVerificationService {
     public AuthFlowResponse.OtpChallengeView sendForUser(
             User user, String rawMobile, String rawChannel, String ip, String userAgent
     ) {
-        String mobile = MobileNumbers.requireIndian10(rawMobile);
+        String mobile = MobileNumbers.requireMobile(rawMobile);
         OtpChallenge.Channel channel = parseChannel(rawChannel);
         ensureChannelReady(channel);
-        boolean sameAsCurrent = MobileNumbers.looksLikeIndian10(user.getMobile())
-                && MobileNumbers.requireIndian10(user.getMobile()).equals(mobile)
-                && user.isMobileVerified();
+        boolean sameAsCurrent = false;
+        try {
+            sameAsCurrent = StringUtils.hasText(user.getMobile())
+                    && MobileNumbers.requireMobile(user.getMobile()).equals(mobile)
+                    && user.isMobileVerified();
+        } catch (RuntimeException ignored) {
+            sameAsCurrent = false;
+        }
         if (sameAsCurrent) {
             throw ApiException.badRequest("This mobile number is already verified on your account");
         }
@@ -137,7 +170,7 @@ public class MobileVerificationService {
         if (!StringUtils.hasText(challenge.getMobile())) {
             throw ApiException.badRequest("OTP session has no mobile number");
         }
-        String mobile = MobileNumbers.requireIndian10(challenge.getMobile());
+        String mobile = MobileNumbers.requireMobile(challenge.getMobile());
         user.setMobile(mobile);
         user.setMobileVerified(true);
         return userRepository.save(user);
@@ -163,9 +196,9 @@ public class MobileVerificationService {
 
     private static String deliveryNote(OtpChallenge.Channel channel) {
         return switch (channel) {
-            case SMS -> "We sent a code by SMS";
-            case WHATSAPP -> "We sent a code on WhatsApp";
-            case EMAIL -> "We sent a code to your email";
+            case SMS -> "Enter the code we sent by SMS.";
+            case WHATSAPP -> "Enter the code we sent on WhatsApp.";
+            case EMAIL -> "Enter the code we sent to your email.";
         };
     }
 

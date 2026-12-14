@@ -127,6 +127,8 @@ export type SubscriptionStatus = {
   endDate: string;
   accessEntitled: boolean;
   requiresRecharge: boolean;
+  /** True when signup had no trial (trialDays=0) and the seller has not unlocked a plan yet. */
+  awaitingFirstPlan?: boolean;
   trialActive: boolean;
   daysRemaining: number;
   features: Record<string, unknown>;

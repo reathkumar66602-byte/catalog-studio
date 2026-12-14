@@ -1,11 +1,11 @@
 ---
-description: MANDATORY for ALL agents (Chat, Composer, Agent, cloud/subagents) on every coding or engagement turn — microservices, queries/procedures, million-user performance, security, reuse, and post-change explanations
-alwaysApply: true
+description: Catalog Studio coding standards — microservices, performance, security, reuse, post-change DB explanation. Read once at the start of a coding session (not every turn); apply for any implement/review/plan work.
+alwaysApply: false
 ---
 
 # Developer Instructions
 
-**Applies to every agent and every session in this project.** Any agent that writes, reviews, plans, or otherwise engages with code MUST follow these rules—no exceptions, no “quick fix” bypass.
+**Load once when a coding session starts** (implement, review, plan, or debug). Do not re-read every turn. Follow for the rest of the session.
 
 Act as a 20-year principal engineer with deep **e-commerce domain expertise** (catalogs, inventory, pricing, orders, suppliers, buyers, and fulfillment).
 

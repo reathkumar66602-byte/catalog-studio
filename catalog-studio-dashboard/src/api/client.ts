@@ -93,7 +93,15 @@ export function apiErrorMessage(error: unknown, fallback = "Something went wrong
     if (data?.errors?.length) {
       return data.errors.map((item) => item.message).filter(Boolean).join(" ") || data.message || fallback;
     }
-    return data?.message || fallback;
+    const raw = data?.message || fallback;
+    // Never dump raw Meta/MSG91 JSON into the UI.
+    if (/OAuthException|Invalid parameter|fbtrace_id|messaging_product/i.test(raw)) {
+      return "WhatsApp could not send the OTP. Use SMS for mobile verification (email OTP is separate).";
+    }
+    if (/HTTP 4\d\d/i.test(raw) && /WhatsApp|MSG91|sms/i.test(raw)) {
+      return "The message provider rejected the OTP send. Try SMS, or tap Resend in a minute.";
+    }
+    return raw;
   }
   return fallback;
 }

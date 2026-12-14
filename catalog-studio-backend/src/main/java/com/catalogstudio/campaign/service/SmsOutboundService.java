@@ -109,8 +109,11 @@ public class SmsOutboundService {
                 .replace("{minutes}", String.valueOf(Math.max(1, expiresMinutes)));
         String te = sms.templateKeyOtp().trim();
         try {
+            // CS_AUTH_OTP on TrueConnect is registered WITH content-prefix
+            // ("SHRITAJI - Catalog Studio: Your Catalog Studio verification code...").
+            // Promo and OTP both need the prefix for DLT scrubbing to pass.
             return switch (providerKey(sms)) {
-                case "msg91" -> sendMsg91(sms, digits, body, te);
+                case "msg91" -> sendMsg91(sms, digits, body, te, true);
                 case "zoho" -> sendZoho(sms, digits, body);
                 default -> "Unsupported SMS provider: " + providerKey(sms);
             };
@@ -156,7 +159,7 @@ public class SmsOutboundService {
             // supplierPhone ignored for DLT go-live (no approved {#cbn#} phone template).
             SmsPayload payload = buildPromoPayload(sms, content, link, null);
             return switch (provider) {
-                case "msg91" -> sendMsg91(sms, digits, payload.body(), payload.templateId());
+                case "msg91" -> sendMsg91(sms, digits, payload.body(), payload.templateId(), true);
                 case "zoho" -> sendZoho(sms, digits, payload.body());
                 default -> "Unsupported SMS provider: " + provider;
             };
@@ -318,8 +321,13 @@ public class SmsOutboundService {
         return SMS_WHITELIST_URL;
     }
 
-    private String sendMsg91(CatalogStudioProperties.Sms sms, String digits, String body, String templateId)
-            throws Exception {
+    private String sendMsg91(
+            CatalogStudioProperties.Sms sms,
+            String digits,
+            String body,
+            String templateId,
+            boolean applyContentPrefix
+    ) throws Exception {
         String mobiles = digits.length() == 10 ? ("91" + digits) : digits;
         String te = StringUtils.hasText(templateId) ? templateId.trim() : "";
         if (!StringUtils.hasText(te)) {
@@ -328,7 +336,7 @@ public class SmsOutboundService {
                     : sms.templateAlias().trim();
         }
         if (useMsg91DltV2(sms, te)) {
-            return sendMsg91DltV2(sms, mobiles, te, body);
+            return sendMsg91DltV2(sms, mobiles, te, body, applyContentPrefix);
         }
         return sendMsg91Flow(sms, mobiles, te, body);
     }
@@ -342,14 +350,25 @@ public class SmsOutboundService {
     }
 
     private String sendMsg91DltV2(
-            CatalogStudioProperties.Sms sms, String mobiles, String dltTemplateId, String body)
-            throws Exception {
-        String prefix = sms.contentPrefix() == null ? "" : sms.contentPrefix();
-        // docker/.env often strips a trailing space after ":" — keep DLT exact spacing
-        if (!prefix.isEmpty() && prefix.endsWith(":") && !prefix.endsWith(": ")) {
-            prefix = prefix + " ";
+            CatalogStudioProperties.Sms sms,
+            String mobiles,
+            String dltTemplateId,
+            String body,
+            boolean applyContentPrefix
+    ) throws Exception {
+        String prefix = "";
+        if (applyContentPrefix) {
+            prefix = sms.contentPrefix() == null ? "" : sms.contentPrefix();
+            // docker/.env often strips a trailing space after ":" — keep DLT exact spacing
+            if (!prefix.isEmpty() && prefix.endsWith(":") && !prefix.endsWith(": ")) {
+                prefix = prefix + " ";
+            }
         }
         String message = prefix + (body == null ? "" : body);
+        // Log DLT shape without leaking the OTP digits (replace contiguous 4–8 digit runs).
+        String preview = message.replaceAll("\\b\\d{4,8}\\b", "******");
+        log.info("MSG91 DLT send to {} te={} pe={} sender={} chars={} preview={}",
+                mobiles, dltTemplateId, sms.peId(), sms.senderKey(), message.length(), preview);
         StringBuilder url = new StringBuilder(420);
         url.append("https://api.msg91.com/api/v2/sendsms")
                 .append("?authkey=").append(urlEncode(sms.apiToken().trim()))
@@ -410,6 +429,7 @@ public class SmsOutboundService {
             log.warn("MSG91 SMS error body: {}", detail);
             return "SMS provider error: " + detail;
         }
+        log.info("MSG91 SMS accepted: {}", truncate(responseBody));
         return null;
     }
 

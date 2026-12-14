@@ -529,6 +529,18 @@ export const CATALOG: Catalog = {
     ja: "{{plan}}プラン",
     zh: "{{plan}} 套餐",
   },
+  "header.choosePlan": {
+    en: "Choose a plan",
+    hi: "प्लान चुनें",
+    bn: "প্ল্যান বেছে নিন",
+    mr: "प्लान निवडा",
+    ta: "திட்டத்தைத் தேர்வு செய்யுங்கள்",
+    kn: "ಯೋಜನೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+    pa: "ਪਲਾਨ ਚੁਣੋ",
+    ur: "پلان منتخب کریں",
+    ja: "プランを選択",
+    zh: "选择套餐",
+  },
   "trial.bannerToday": {
     en: "Free trial of {{plan}} is active until the end of today.",
     hi: "{{plan}} का मुफ्त ट्रायल आज के अंत तक सक्रिय है।",

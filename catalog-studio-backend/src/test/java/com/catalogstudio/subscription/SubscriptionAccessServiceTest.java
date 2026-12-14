@@ -140,6 +140,7 @@ class SubscriptionAccessServiceTest {
         SubscriptionStatusResponse expiredView = accessService.statusOf(seller);
         assertThat(expiredView.accessEntitled()).isFalse();
         assertThat(expiredView.requiresRecharge()).isTrue();
+        assertThat(expiredView.awaitingFirstPlan()).isFalse();
         assertThat(expiredView.effectiveStatus()).isEqualTo("EXPIRED");
 
         Subscription paid = Subscription.builder()
@@ -153,6 +154,31 @@ class SubscriptionAccessServiceTest {
         SubscriptionStatusResponse paidView = accessService.statusOf(seller);
         assertThat(paidView.accessEntitled()).isTrue();
         assertThat(paidView.requiresRecharge()).isFalse();
+        assertThat(paidView.awaitingFirstPlan()).isFalse();
+    }
+
+    @Test
+    void zeroDaySignupIsAwaitingFirstPlanWithoutTrialEndedClock() {
+        billing.setTrialDays(0);
+        when(planRepository.findByNameIgnoreCase("BASIC")).thenReturn(Optional.of(basic));
+        when(subscriptionRepository.findFirstByUserIdOrderByCreatedAtDesc(11L)).thenReturn(Optional.empty());
+        when(subscriptionRepository.save(any(Subscription.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        accessService.assignSignupPlan(seller, null);
+
+        ArgumentCaptor<Subscription> captor = ArgumentCaptor.forClass(Subscription.class);
+        verify(subscriptionRepository).save(captor.capture());
+        Subscription saved = captor.getValue();
+        assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.EXPIRED);
+        assertThat(saved.getTrialStartedAt()).isNull();
+        assertThat(saved.getEndDate()).isBefore(saved.getStartDate());
+
+        when(subscriptionRepository.findFirstByUserIdOrderByCreatedAtDesc(11L)).thenReturn(Optional.of(saved));
+        SubscriptionStatusResponse view = accessService.statusOf(seller);
+        assertThat(view.accessEntitled()).isFalse();
+        assertThat(view.requiresRecharge()).isTrue();
+        assertThat(view.awaitingFirstPlan()).isTrue();
+        assertThat(view.trialActive()).isFalse();
     }
 
     @Test

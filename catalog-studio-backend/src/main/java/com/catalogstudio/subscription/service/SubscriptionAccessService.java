@@ -98,6 +98,7 @@ public class SubscriptionAccessService {
                 snapshot.endDate(),
                 snapshot.entitled(),
                 snapshot.requiresRecharge(),
+                snapshot.awaitingFirstPlan(),
                 snapshot.trialActive(),
                 snapshot.daysRemaining(),
                 snapshot.features(),
@@ -425,13 +426,14 @@ public class SubscriptionAccessService {
             String end = subscription == null || subscription.getEndDate() == null ? "" : subscription.getEndDate().toString();
             String start = subscription == null || subscription.getStartDate() == null ? "" : subscription.getStartDate().toString();
             String status = subscription == null ? "ACTIVE" : subscription.getStatus().name();
-            return new Snapshot(plan, status, "ACTIVE", start, end, true, false, false, 0, features);
+            return new Snapshot(plan, status, "ACTIVE", start, end, true, false, false, false, 0, features);
         }
         if (subscription == null || subscription.getPlan() == null) {
-            return new Snapshot("NONE", "EXPIRED", "EXPIRED", "", "", false, true, false, 0, Map.of());
+            return new Snapshot("NONE", "EXPIRED", "EXPIRED", "", "", false, true, true, false, 0, Map.of());
         }
         LocalDate today = LocalDate.now();
         LocalDate endDate = subscription.getEndDate();
+        LocalDate startDate = subscription.getStartDate();
         boolean windowOpen = endDate == null || !today.isAfter(endDate);
         SubscriptionStatus stored = subscription.getStatus();
         boolean trialActive = stored == SubscriptionStatus.TRIAL && windowOpen;
@@ -445,14 +447,19 @@ public class SubscriptionAccessService {
         if (entitled && endDate != null) {
             daysRemaining = Math.max(0, ChronoUnit.DAYS.between(today, endDate));
         }
+        // 0-day signup (or checkout before first unlock) never opened an access window.
+        boolean neverHadAccessWindow = subscription.getTrialStartedAt() == null
+                && (startDate == null || endDate == null || endDate.isBefore(startDate));
+        boolean awaitingFirstPlan = !entitled && neverHadAccessWindow;
         return new Snapshot(
                 subscription.getPlan().getName(),
                 stored.name(),
                 effective,
-                subscription.getStartDate() == null ? "" : subscription.getStartDate().toString(),
+                startDate == null ? "" : startDate.toString(),
                 endDate == null ? "" : endDate.toString(),
                 entitled,
                 !entitled,
+                awaitingFirstPlan,
                 trialActive,
                 daysRemaining,
                 featuresOf(subscription.getPlan())
@@ -519,6 +526,7 @@ public class SubscriptionAccessService {
             String endDate,
             boolean entitled,
             boolean requiresRecharge,
+            boolean awaitingFirstPlan,
             boolean trialActive,
             long daysRemaining,
             Map<String, Object> features
