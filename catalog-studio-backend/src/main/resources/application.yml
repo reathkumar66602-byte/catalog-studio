@@ -151,6 +151,9 @@ catalogstudio:
     # Authentication OTP template (body {{1}} = code). Set after Meta approves it.
     otp-template-alias: ${CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS:}
     otp-template-language: ${CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_LANGUAGE:en}
+    # Marketing image templates (Meta). Carousel is fixed at 5 cards — pad/repeat if fewer photos.
+    promo-media-template-alias: ${CATALOGSTUDIO_WHATSAPP_PROMO_MEDIA_TEMPLATE_ALIAS:catalog_studio_promo_media}
+    promo-carousel-template-alias: ${CATALOGSTUDIO_WHATSAPP_PROMO_CAROUSEL_TEMPLATE_ALIAS:catalog_studio_promo_carousel5}
   # Outbound SMS. MSG91 Flow or DLT v2 (PE_ID + DLT_TE_ID); Zoho CPaaS optional.
   sms:
     send-enabled: ${CATALOGSTUDIO_SMS_SEND_ENABLED:false}

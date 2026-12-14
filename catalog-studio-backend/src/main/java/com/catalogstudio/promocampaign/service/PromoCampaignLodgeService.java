@@ -187,7 +187,7 @@ public class PromoCampaignLodgeService {
         BatchResult result = new BatchResult();
         try (Stream<Long> userIds = audienceService.resolveUserIds(
                 request, request.getRequester().getId(), channels, 500)) {
-            processUserIds(schedule, request, channels, userIds.iterator(), subject, html, text, result);
+            processUserIds(schedule, request, channels, userIds.iterator(), subject, html, text, images, result);
         }
         finalizeSchedule(schedule, request, result);
     }
@@ -281,7 +281,7 @@ public class PromoCampaignLodgeService {
         BatchResult result = new BatchResult();
         result.sent = schedule.getSentCount();
         result.failed = schedule.getFailedCount();
-        processUserIds(schedule, request, channels, userIds.iterator(), subject, html, text, result);
+        processUserIds(schedule, request, channels, userIds.iterator(), subject, html, text, images, result);
         schedule.setSentCount(result.sent);
         schedule.setFailedCount(result.failed);
         if (result.lastError != null) {
@@ -302,6 +302,7 @@ public class PromoCampaignLodgeService {
             String subject,
             String html,
             String text,
+            List<PromoCampaignImage> images,
             BatchResult result
     ) {
         while (iterator.hasNext()) {
@@ -331,7 +332,7 @@ public class PromoCampaignLodgeService {
                     deliveryStatus = PromoCampaignDeliveryLog.Status.SKIPPED;
                     error = skipReason;
                 } else {
-                    error = sendOnChannel(channel, request, user, subject, html, text);
+                    error = sendOnChannel(channel, request, user, subject, html, text, images);
                     if (error == null) {
                         channelOk++;
                         deliveryStatus = PromoCampaignDeliveryLog.Status.ACCEPTED;
@@ -448,18 +449,22 @@ public class PromoCampaignLodgeService {
             User recipient,
             String subject,
             String html,
-            String text
+            String text,
+            List<PromoCampaignImage> images
     ) {
         return switch (channel) {
             case EMAIL -> mailDispatchService.sendCampaignHtmlOrError(
                     recipient.getEmail(), subject, html, text);
             case WHATSAPP -> {
-                // Meta {{1}} = campaign description only (no image CDN URLs).
                 String waBody = campaignDescriptionOnly(text);
                 if (waBody.length() > 900) {
                     waBody = waBody.substring(0, 900);
                 }
-                yield whatsAppOutboundService.sendText(recipient.getMobile(), waBody);
+                String origin = properties.cors().publicAppOrigin();
+                List<String> imageLinks = whatsAppImageLinks(images, origin);
+                String pathSuffix = "promo/" + (request.getUuid() == null ? "offer" : request.getUuid());
+                yield whatsAppOutboundService.sendPromoOffer(
+                        recipient.getMobile(), waBody, imageLinks, pathSuffix);
             }
             case SMS -> {
                 // Hot path: use stored DLT shape/greeting only — no heavy validation per recipient.
@@ -523,6 +528,24 @@ public class PromoCampaignLodgeService {
             }
         }
         return sb.toString();
+    }
+
+    private static List<String> whatsAppImageLinks(List<PromoCampaignImage> images, String origin) {
+        if (images == null || images.isEmpty() || !StringUtils.hasText(origin)) {
+            return List.of();
+        }
+        String base = origin.replaceAll("/+$", "");
+        List<String> links = new ArrayList<>(WhatsAppOutboundService.PROMO_WHATSAPP_IMAGE_MAX);
+        for (PromoCampaignImage image : images) {
+            if (image == null || !StringUtils.hasText(image.getStorageKey())) {
+                continue;
+            }
+            links.add(base + "/api/v1/files/" + image.getStorageKey().trim());
+            if (links.size() >= WhatsAppOutboundService.PROMO_WHATSAPP_IMAGE_MAX) {
+                break;
+            }
+        }
+        return links;
     }
 
     /** Seller description only — drop trailing image CDN lines used by the email plain-text body. */

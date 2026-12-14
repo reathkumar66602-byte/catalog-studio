@@ -575,7 +575,7 @@ export function PromoCampaignsPage() {
 
                   <SimpleField
                     label="Photos (optional)"
-                    hint={`Up to ${MAX_IMAGES}. Used on Email (and WhatsApp where supported).`}
+                    hint={`Up to ${MAX_IMAGES} photos. Email shows all; WhatsApp shows up to 5 in a swipe carousel (1 photo = single image message).`}
                     error={showErr("files")}
                   >
                     <input

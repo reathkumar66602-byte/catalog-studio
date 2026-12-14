@@ -250,7 +250,17 @@ public record CatalogStudioProperties(
              * When blank, OTP WhatsApp is treated as pending approval.
              */
             @DefaultValue("") String otpTemplateAlias,
-            @DefaultValue("en") String otpTemplateLanguage
+            @DefaultValue("en") String otpTemplateLanguage,
+            /**
+             * Marketing template with IMAGE header + URL button (1 product image).
+             * Created as {@code catalog_studio_promo_media}.
+             */
+            @DefaultValue("catalog_studio_promo_media") String promoMediaTemplateAlias,
+            /**
+             * Marketing carousel with exactly 5 IMAGE cards + URL buttons.
+             * Created as {@code catalog_studio_promo_carousel5}. Meta requires fixed card count.
+             */
+            @DefaultValue("catalog_studio_promo_carousel5") String promoCarouselTemplateAlias
     ) {}
 
     /**

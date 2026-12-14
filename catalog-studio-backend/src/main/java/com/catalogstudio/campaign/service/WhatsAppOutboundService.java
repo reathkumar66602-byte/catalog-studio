@@ -100,6 +100,197 @@ public class WhatsAppOutboundService {
     }
 
     /**
+     * Meta marketing limit: 1 image header per standard template, or 2–10 images via carousel cards.
+     * Catalog Studio carousel template is fixed at {@value #PROMO_CAROUSEL_CARDS} cards.
+     */
+    public static final int PROMO_CAROUSEL_CARDS = 5;
+    /** Max product photos used on WhatsApp (carousel). Email may still allow more. */
+    public static final int PROMO_WHATSAPP_IMAGE_MAX = 5;
+
+    /**
+     * Prefer media/carousel templates when HTTPS image URLs are available; otherwise text promo.
+     *
+     * @param imageHttpsUrls public HTTPS image links (1–5 used for WhatsApp)
+     * @param urlPathSuffix  path appended to https://catalogstudio.in/ for the URL button (no leading slash required)
+     */
+    public String sendPromoOffer(
+            String mobile,
+            String sellerOrGreeting,
+            List<String> imageHttpsUrls,
+            String urlPathSuffix
+    ) {
+        CatalogStudioProperties.Whatsapp wa = properties.whatsapp();
+        if (!configured() || wa == null) {
+            return capabilityMessage();
+        }
+        if (!"meta".equals(providerKey(wa))) {
+            return sendText(mobile, sellerOrGreeting);
+        }
+        String greeting = StringUtils.hasText(sellerOrGreeting) ? sellerOrGreeting.trim() : "Seller";
+        if (greeting.length() > 60) {
+            greeting = greeting.substring(0, 60);
+        }
+        String path = normalizeUrlPath(urlPathSuffix);
+        List<String> images = sanitizeImageLinks(imageHttpsUrls);
+        if (images.isEmpty()) {
+            return sendText(mobile, greeting);
+        }
+        if (images.size() == 1) {
+            String template = StringUtils.hasText(wa.promoMediaTemplateAlias())
+                    ? wa.promoMediaTemplateAlias().trim()
+                    : "catalog_studio_promo_media";
+            return sendMetaMediaPromo(wa, mobile, template, greeting, images.get(0), path);
+        }
+        String carousel = StringUtils.hasText(wa.promoCarouselTemplateAlias())
+                ? wa.promoCarouselTemplateAlias().trim()
+                : "catalog_studio_promo_carousel5";
+        List<String> cards = padToCarousel(images);
+        return sendMetaCarouselPromo(wa, mobile, carousel, greeting, cards, path);
+    }
+
+    private String sendMetaMediaPromo(
+            CatalogStudioProperties.Whatsapp wa,
+            String mobile,
+            String templateName,
+            String bodyParam,
+            String imageLink,
+            String urlPath
+    ) {
+        String digits = digitsOnly(mobile);
+        if (digits.length() < 10) {
+            return "User has no valid mobile number";
+        }
+        try {
+            String to = digits.startsWith("91") && digits.length() >= 12 ? digits : indianDigits(digits);
+            String language = StringUtils.hasText(wa.templateLanguage()) ? wa.templateLanguage().trim() : "en";
+            StringBuilder json = new StringBuilder(900);
+            json.append("{\"messaging_product\":\"whatsapp\",\"to\":").append(toJsonString(to))
+                    .append(",\"type\":\"template\",\"template\":{")
+                    .append("\"name\":").append(toJsonString(templateName))
+                    .append(",\"language\":{\"code\":").append(toJsonString(language)).append('}')
+                    .append(",\"components\":[")
+                    .append("{\"type\":\"header\",\"parameters\":[{\"type\":\"image\",\"image\":{\"link\":")
+                    .append(toJsonString(imageLink)).append("}}]}")
+                    .append(",{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":")
+                    .append(toJsonString(bodyParam)).append("}]}")
+                    .append(",{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",\"parameters\":[{\"type\":\"text\",\"text\":")
+                    .append(toJsonString(urlPath)).append("}]}")
+                    .append("]}}");
+            return postMetaJson(wa, json.toString());
+        } catch (Exception ex) {
+            log.warn("WhatsApp media promo failed to {}: {}", mobile, ex.toString());
+            return "WhatsApp media promo send failed";
+        }
+    }
+
+    private String sendMetaCarouselPromo(
+            CatalogStudioProperties.Whatsapp wa,
+            String mobile,
+            String templateName,
+            String bodyParam,
+            List<String> imageLinks,
+            String urlPath
+    ) {
+        String digits = digitsOnly(mobile);
+        if (digits.length() < 10) {
+            return "User has no valid mobile number";
+        }
+        try {
+            String to = digits.startsWith("91") && digits.length() >= 12 ? digits : indianDigits(digits);
+            String language = StringUtils.hasText(wa.templateLanguage()) ? wa.templateLanguage().trim() : "en";
+            StringBuilder json = new StringBuilder(2200);
+            json.append("{\"messaging_product\":\"whatsapp\",\"to\":").append(toJsonString(to))
+                    .append(",\"type\":\"template\",\"template\":{")
+                    .append("\"name\":").append(toJsonString(templateName))
+                    .append(",\"language\":{\"code\":").append(toJsonString(language)).append('}')
+                    .append(",\"components\":[")
+                    .append("{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":")
+                    .append(toJsonString(bodyParam)).append("}]}")
+                    .append(",{\"type\":\"carousel\",\"cards\":[");
+            for (int i = 0; i < imageLinks.size(); i++) {
+                if (i > 0) {
+                    json.append(',');
+                }
+                json.append("{\"card_index\":").append(i).append(",\"components\":[")
+                        .append("{\"type\":\"header\",\"parameters\":[{\"type\":\"image\",\"image\":{\"link\":")
+                        .append(toJsonString(imageLinks.get(i))).append("}}]}")
+                        .append(",{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",\"parameters\":[{\"type\":\"text\",\"text\":")
+                        .append(toJsonString(urlPath)).append("}]}")
+                        .append("]}");
+            }
+            json.append("]}]}}");
+            return postMetaJson(wa, json.toString());
+        } catch (Exception ex) {
+            log.warn("WhatsApp carousel promo failed to {}: {}", mobile, ex.toString());
+            return "WhatsApp carousel promo send failed";
+        }
+    }
+
+    private String postMetaJson(CatalogStudioProperties.Whatsapp wa, String json) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(metaMessagesUrl(wa)))
+                .timeout(Duration.ofSeconds(30))
+                .header("Authorization", "Bearer " + wa.apiToken().trim())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(json.getBytes(StandardCharsets.UTF_8)))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 400) {
+            String detail = truncate(response.body());
+            log.warn("Meta WhatsApp promo HTTP {}: {}", response.statusCode(), detail);
+            return "WhatsApp provider returned HTTP " + response.statusCode() + ": " + detail;
+        }
+        return null;
+    }
+
+    private static List<String> sanitizeImageLinks(List<String> urls) {
+        if (urls == null || urls.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(PROMO_WHATSAPP_IMAGE_MAX);
+        for (String url : urls) {
+            if (!StringUtils.hasText(url)) {
+                continue;
+            }
+            String trimmed = url.trim();
+            if (!(trimmed.startsWith("https://") || trimmed.startsWith("http://"))) {
+                continue;
+            }
+            // Meta prefers HTTPS for template media links.
+            if (trimmed.startsWith("http://")) {
+                trimmed = "https://" + trimmed.substring("http://".length());
+            }
+            out.add(trimmed);
+            if (out.size() >= PROMO_WHATSAPP_IMAGE_MAX) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static List<String> padToCarousel(List<String> images) {
+        List<String> cards = new ArrayList<>(PROMO_CAROUSEL_CARDS);
+        for (int i = 0; i < PROMO_CAROUSEL_CARDS; i++) {
+            cards.add(images.get(Math.min(i, images.size() - 1)));
+        }
+        return cards;
+    }
+
+    private static String normalizeUrlPath(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "promo";
+        }
+        String path = raw.trim();
+        while (path.startsWith("/")) {
+            path = path.substring(1);
+        }
+        if (path.isBlank()) {
+            return "promo";
+        }
+        return path.length() > 200 ? path.substring(0, 200) : path;
+    }
+
+    /**
      * WhatsApp OTP requires a dedicated Meta Authentication template
      * ({@code CATALOGSTUDIO_WHATSAPP_OTP_TEMPLATE_ALIAS}). Promo/marketing templates must not be reused —
      * Meta returns HTTP 400 Invalid parameter for OTP codes in marketing templates.
