@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import type { AnalysisResult, ApiResponse } from "../../types";
-import { Upload, X } from "lucide-react";
+import { Camera, Upload, X } from "lucide-react";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { CameraCaptureModal } from "../../components/CameraCaptureModal";
 
 type FileItem = { file: File; preview: string; primary: boolean };
 
@@ -15,6 +16,7 @@ export function AnalyzePage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   useEffect(() => {
     if (!loading) return;
@@ -32,14 +34,22 @@ export function AnalyzePage() {
     return () => window.clearInterval(timer);
   }, [loading]);
 
+  function addImageFiles(incoming: File[]) {
+    if (incoming.length === 0) return;
+    setFiles((current) => {
+      const next = [...current];
+      for (const file of incoming) {
+        if (next.length >= 5) break;
+        if (!file.type.startsWith("image/")) continue;
+        next.push({ file, preview: URL.createObjectURL(file), primary: next.length === 0 });
+      }
+      return next;
+    });
+  }
+
   function addFiles(list: FileList | null) {
     if (!list) return;
-    const next = [...files];
-    for (const file of Array.from(list)) {
-      if (next.length >= 5) break;
-      next.push({ file, preview: URL.createObjectURL(file), primary: next.length === 0 });
-    }
-    setFiles(next);
+    addImageFiles(Array.from(list));
   }
 
   async function analyze() {
@@ -66,6 +76,8 @@ export function AnalyzePage() {
     }
   }
 
+  const remainingSlots = Math.max(0, 5 - files.length);
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
@@ -83,10 +95,30 @@ export function AnalyzePage() {
         <Upload className="mx-auto text-teal-700" />
         <p className="mt-3 font-medium">{t("analyze.drop")}</p>
         <p className="text-sm text-slate-500">{t("analyze.dropHint")}</p>
-        <label className="mt-4 inline-block cursor-pointer rounded-xl bg-teal-700 px-4 py-2 text-sm text-white">
-          {t("analyze.chooseFiles")}
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
-        </label>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <label className="inline-block cursor-pointer rounded-xl bg-teal-700 px-4 py-2 text-sm text-white">
+            {t("analyze.chooseFiles")}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={remainingSlots <= 0}
+            onClick={() => setCameraOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-teal-700 bg-white px-4 py-2 text-sm font-medium text-teal-800 disabled:opacity-50 dark:bg-slate-900 dark:text-teal-300"
+          >
+            <Camera size={16} />
+            {t("analyze.useCamera")}
+          </button>
+        </div>
       </div>
       {files.length > 0 && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
@@ -132,6 +164,13 @@ export function AnalyzePage() {
         </div>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <CameraCaptureModal
+        open={cameraOpen}
+        remainingSlots={remainingSlots}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => addImageFiles([file])}
+      />
     </div>
   );
 }

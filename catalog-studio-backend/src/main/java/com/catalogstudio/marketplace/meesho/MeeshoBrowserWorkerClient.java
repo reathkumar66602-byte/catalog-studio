@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -30,9 +29,6 @@ public class MeeshoBrowserWorkerClient {
 
     private final CatalogStudioProperties properties;
     private final ObjectMapper objectMapper;
-
-    @Value("${catalogstudio.internal-api-key:}")
-    private String internalApiKey;
 
     public boolean enabled() {
         return properties.oms() != null
@@ -54,6 +50,7 @@ public class MeeshoBrowserWorkerClient {
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body));
+            String internalApiKey = properties.modules() != null ? properties.modules().internalApiKey() : "";
             if (StringUtils.hasText(internalApiKey)) {
                 builder.header("X-Internal-Api-Key", internalApiKey);
             }

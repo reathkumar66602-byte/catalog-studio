@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class KnowledgeAdminService {
 
     private final SupportKnowledgeArticleRepository articleRepository;
+    private final KnowledgeIndexer knowledgeIndexer;
 
     @Transactional(readOnly = true)
     public Page<KnowledgeArticleResponse> list(Pageable pageable) {
@@ -52,6 +53,7 @@ public class KnowledgeAdminService {
                 .createdBy(userId)
                 .updatedBy(userId)
                 .build());
+        knowledgeIndexer.indexArticleAsync(article.getId());
         return SupportMapper.toKnowledge(article);
     }
 
@@ -81,7 +83,9 @@ public class KnowledgeAdminService {
             article.setSortOrder(request.sortOrder());
         }
         article.setUpdatedBy(SecurityUtils.currentUserId());
-        return SupportMapper.toKnowledge(articleRepository.save(article));
+        SupportKnowledgeArticle saved = articleRepository.save(article);
+        knowledgeIndexer.indexArticleAsync(saved.getId());
+        return SupportMapper.toKnowledge(saved);
     }
 
     @Transactional
@@ -91,5 +95,6 @@ public class KnowledgeAdminService {
         article.setActive(false);
         article.setUpdatedBy(SecurityUtils.currentUserId());
         articleRepository.save(article);
+        knowledgeIndexer.indexArticleAsync(article.getId());
     }
 }

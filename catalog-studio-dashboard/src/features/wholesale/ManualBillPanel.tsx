@@ -45,6 +45,8 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
   const [buyerEmail, setBuyerEmail] = useState("");
   const [gstPercent, setGstPercent] = useState("18");
   const [note, setNote] = useState("");
+  const [partyId, setPartyId] = useState("");
+  const [creditSale, setCreditSale] = useState(false);
   const [productId, setProductId] = useState(initialProductId);
   const [lines, setLines] = useState<BillLine[]>([]);
   const [created, setCreated] = useState<WholesaleOrder | null>(null);
@@ -71,6 +73,12 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
         .data as PageResult<ProductCard>,
   });
 
+  const parties = useQuery({
+    queryKey: ["ws-supplier-parties"],
+    queryFn: async () =>
+      (await api.get("/wholesale/supplier/parties")).data.data as Array<{ id: string; name: string; currentBalance?: number }>,
+  });
+
   const productDetail = useQuery({
     queryKey: ["ws-my-product", productId],
     enabled: !!productId,
@@ -93,6 +101,8 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
           buyerEmail: buyerEmail.trim() || undefined,
           gstPercent: Number(gstPercent),
           note: note.trim() || undefined,
+          partyId: creditSale && partyId ? partyId : undefined,
+          creditSale: creditSale || undefined,
           items,
         })
       ).data.data as WholesaleOrder;
@@ -101,6 +111,8 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
       setCreated(order);
       await qc.invalidateQueries({ queryKey: ["ws-supplier-orders"] });
       await qc.invalidateQueries({ queryKey: ["ws-my-products"] });
+      await qc.invalidateQueries({ queryKey: ["ws-supplier-parties"] });
+      await qc.invalidateQueries({ queryKey: ["ws-stock-ledger"] });
       onDone?.(order);
     },
   });
@@ -145,6 +157,7 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!buyerName.trim() || !buyerMobile.trim()) return;
+    if (creditSale && !partyId) return;
     if (lines.every((l) => Number(l.quantity) <= 0)) return;
     create.mutate();
   };
@@ -238,6 +251,41 @@ export function ManualBillPanel({ initialProductId = "", onDone, onCancel }: Pro
               className={fieldClass}
             />
           </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={creditSale}
+              onChange={(e) => setCreditSale(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            <span className="font-medium">Credit sale (udhaar) — add to Party Khata</span>
+          </label>
+          {creditSale && (
+            <label className="block text-sm sm:col-span-2">
+              <span className="mb-1 block font-medium">Party (from Khata)</span>
+              <select
+                required
+                value={partyId}
+                onChange={(e) => setPartyId(e.target.value)}
+                className={fieldClass}
+              >
+                <option value="">Select party</option>
+                {(parties.data || []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.currentBalance != null ? ` — due ${formatInr(p.currentBalance)}` : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                No party yet? Add one under{" "}
+                <Link to="/supplier/khata" className="font-medium text-teal-800">
+                  Khata &amp; Stock Book
+                </Link>
+                .
+              </p>
+            </label>
+          )}
         </div>
       </section>
 

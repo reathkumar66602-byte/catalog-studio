@@ -17,7 +17,8 @@ Dashboard Meesho Connect (email+password)
 ```
 
 - VM: GCP `catalog-studio-vm`, env `/opt/catalog-studio/.env.gcp`
-- Worker health must show `"proxyConfigured": true`
+- Worker health must show `"proxyConfigured": true` **or** laptop home-exit (`allowDirect: true`)
+- **Home-exit (in use):** Tata Play Fiber laptop runs `meesho-browser-worker` + OpenSSH reverse tunnel `VM:18091 → laptop:8091`. Production `MEESHO_BROWSER_WORKER_URL=http://host.docker.internal:18091`. Start: `scripts/start-meesho-home-exit.ps1`. Laptop must stay awake on Tata Fiber.
 - Extension OMS cookie sync was **removed** from product UX/API (do not restore as seller path)
 - Listing autofill extension is unrelated — keep it
 

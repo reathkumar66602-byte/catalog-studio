@@ -81,13 +81,37 @@ public class GeminiSupportClient implements SupportAiClient {
             if (!StringUtils.hasText(content)) {
                 return AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
             }
-            boolean suggest = content.toLowerCase().contains("support ticket")
-                    || content.toLowerCase().contains("create a ticket");
-            boolean confident = !suggest && content.length() > 40;
-            return new AiReply(content.trim(), confident, suggest || !confident);
+            String trimmed = content.trim();
+            boolean uncertain = startsWithIgnoreCase(trimmed, "UNCERTAIN:")
+                    || !StringUtils.hasText(kbContext);
+            boolean groundedMarker = startsWithIgnoreCase(trimmed, "GROUNDED:");
+            String cleaned = stripConfidenceMarker(trimmed);
+            boolean suggest = uncertain
+                    || cleaned.toLowerCase().contains("support ticket")
+                    || cleaned.toLowerCase().contains("create a ticket")
+                    || cleaned.toLowerCase().contains("create a support ticket");
+            boolean confident = groundedMarker && !uncertain && !suggest && cleaned.length() > 40;
+            if (uncertain || !StringUtils.hasText(kbContext)) {
+                return AiReply.escalate(StringUtils.hasText(cleaned) ? cleaned : SupportAiPrompts.escalateMessage(locale));
+            }
+            return new AiReply(cleaned, confident, suggest || !confident);
         } catch (Exception ex) {
             log.warn("Gemini support reply error: {}", ex.toString());
             throw new IllegalStateException("Gemini request failed", ex);
         }
+    }
+
+    private static boolean startsWithIgnoreCase(String value, String prefix) {
+        return value.regionMatches(true, 0, prefix, 0, prefix.length());
+    }
+
+    private static String stripConfidenceMarker(String value) {
+        if (startsWithIgnoreCase(value, "GROUNDED:")) {
+            return value.substring("GROUNDED:".length()).trim();
+        }
+        if (startsWithIgnoreCase(value, "UNCERTAIN:")) {
+            return value.substring("UNCERTAIN:".length()).trim();
+        }
+        return value;
     }
 }

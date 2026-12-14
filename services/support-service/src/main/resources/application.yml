@@ -103,5 +103,12 @@ catalogstudio:
       max-output-tokens: ${SUPPORT_AI_MAX_OUTPUT_TOKENS:500}
       daily-user-message-limit: ${SUPPORT_AI_DAILY_USER_MESSAGE_LIMIT:80}
       jailbreak-block-enabled: ${SUPPORT_AI_JAILBREAK_BLOCK_ENABLED:true}
+      # Curated RAG (embeddings over Support Settings knowledge articles — never whole codebase)
+      rag-enabled: ${SUPPORT_AI_RAG_ENABLED:true}
+      embedding-model: ${SUPPORT_AI_EMBEDDING_MODEL:text-embedding-3-small}
+      embedding-dimensions: ${SUPPORT_AI_EMBEDDING_DIMENSIONS:1536}
+      rag-top-k: ${SUPPORT_AI_RAG_TOP_K:6}
+      rag-min-similarity: ${SUPPORT_AI_RAG_MIN_SIMILARITY:0.42}
+      rag-backfill-on-startup: ${SUPPORT_AI_RAG_BACKFILL_ON_STARTUP:true}
     sla:
       check-interval-ms: ${SUPPORT_SLA_CHECK_INTERVAL_MS:60000}

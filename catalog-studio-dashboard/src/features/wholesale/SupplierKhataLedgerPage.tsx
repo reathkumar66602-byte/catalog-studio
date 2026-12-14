@@ -44,6 +44,30 @@ function formatInr(n: number) {
   return `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** Plain-language labels for stock movement codes. */
+function stockMovementLabel(type: string) {
+  switch (type) {
+    case "ONLINE_RESERVE":
+      return "Buyer reserved (online)";
+    case "ONLINE_RELEASE":
+      return "Reservation cancelled";
+    case "ONLINE_SALE":
+      return "Sold (online order)";
+    case "OFFLINE_BILL":
+      return "Sold (shop bill)";
+    case "RESTOCK_CANCEL":
+      return "Stock returned";
+    case "MANUAL_ADJUST":
+      return "You changed stock";
+    case "OPENING":
+      return "Opening stock";
+    case "INWARD_GRN":
+      return "Stock received in";
+    default:
+      return type.replaceAll("_", " ");
+  }
+}
+
 export function SupplierKhataLedgerPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<"khata" | "stock">("khata");
@@ -140,9 +164,9 @@ export function SupplierKhataLedgerPage() {
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Party Khata &amp; Stock Ledger</h1>
+          <h1 className="text-2xl font-semibold">Party Khata &amp; Stock Book</h1>
           <p className="text-sm text-slate-500">
-            Track customer credit (udhaar), partial payments, and immutable stock movement history.
+            Party Khata = who owes you money (udhaar). Stock Book = every time stock goes in or out.
           </p>
         </div>
         <div className="flex gap-2">
@@ -168,7 +192,7 @@ export function SupplierKhataLedgerPage() {
             }`}
           >
             <History className="h-4 w-4" />
-            Stock Ledger
+            Stock Book
           </button>
         </div>
       </div>
@@ -388,6 +412,13 @@ export function SupplierKhataLedgerPage() {
 
       {tab === "stock" && (
         <div className="space-y-3">
+          <div className="rounded-2xl border bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+            <p className="font-semibold text-slate-800 dark:text-slate-100">What is Stock Book?</p>
+            <p className="mt-1">
+              A diary of stock changes: shop bill sold, online order reserved/sold, cancel returned stock, or you
+              edited stock by hand. <strong>+</strong> means stock went up; <strong>−</strong> means stock went down.
+            </p>
+          </div>
           <div className="flex justify-end">
             <button
               type="button"
@@ -403,11 +434,11 @@ export function SupplierKhataLedgerPage() {
               <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                 <tr>
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Movement</th>
-                  <th className="px-4 py-3 text-right">Delta</th>
-                  <th className="px-4 py-3 text-right">On Hand</th>
+                  <th className="px-4 py-3">What happened</th>
+                  <th className="px-4 py-3 text-right">Qty change</th>
+                  <th className="px-4 py-3 text-right">Stock left</th>
                   <th className="px-4 py-3 text-right">Reserved</th>
-                  <th className="px-4 py-3">Reference / Note</th>
+                  <th className="px-4 py-3">Bill / note</th>
                 </tr>
               </thead>
               <tbody className="divide-y dark:divide-slate-800">
@@ -416,7 +447,7 @@ export function SupplierKhataLedgerPage() {
                     <td className="px-4 py-2.5 text-xs text-slate-500">
                       {new Date(m.createdAt).toLocaleString("en-IN")}
                     </td>
-                    <td className="px-4 py-2.5 font-medium">{m.movementType}</td>
+                    <td className="px-4 py-2.5 font-medium">{stockMovementLabel(m.movementType)}</td>
                     <td
                       className={`px-4 py-2.5 text-right font-semibold ${
                         m.qtyDelta >= 0 ? "text-emerald-600" : "text-rose-600"
@@ -427,14 +458,14 @@ export function SupplierKhataLedgerPage() {
                     <td className="px-4 py-2.5 text-right">{m.onHandAfter}</td>
                     <td className="px-4 py-2.5 text-right">{m.reservedAfter}</td>
                     <td className="px-4 py-2.5 text-xs text-slate-500">
-                      {[m.referenceType, m.referenceId, m.note].filter(Boolean).join(" • ") || "—"}
+                      {[m.referenceId, m.note].filter(Boolean).join(" • ") || "—"}
                     </td>
                   </tr>
                 ))}
                 {!stockLedger.isLoading && (stockLedger.data?.items?.length || 0) === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
-                      No stock movements recorded yet.
+                      No stock changes yet. Create a shop bill, accept an online order, or edit stock — it will show here.
                     </td>
                   </tr>
                 )}

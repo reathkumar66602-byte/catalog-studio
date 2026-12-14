@@ -17,8 +17,10 @@ import com.catalogstudio.wholesale.dto.RejectOrderRequest;
 import com.catalogstudio.wholesale.entity.WholesaleOrder;
 import com.catalogstudio.wholesale.entity.WholesaleOrderItem;
 import com.catalogstudio.wholesale.entity.WholesaleProduct;
+import com.catalogstudio.wholesale.entity.WholesaleStockMovement.MovementType;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.entity.WholesaleVariant;
+import com.catalogstudio.wholesale.service.WholesalePartyKhataService.RecordEntryRequest;
 import com.catalogstudio.wholesale.repository.WholesaleOrderItemRepository;
 import com.catalogstudio.wholesale.repository.WholesaleOrderRepository;
 import com.catalogstudio.wholesale.repository.WholesaleProductRepository;
@@ -84,6 +86,8 @@ public class WholesaleOrderService {
     private final DomainEventPublisher domainEventPublisher;
     private final StorageService storageService;
     private final WholesaleOrderLifecycleService lifecycleService;
+    private final WholesaleStockLedgerService stockLedgerService;
+    private final WholesalePartyKhataService partyKhataService;
 
     // --- buyer ----------------------------------------------------------------------------
 
@@ -155,6 +159,15 @@ public class WholesaleOrderService {
 
         cart.bookedByProduct().forEach(productRepository::adjustBookedCount);
         refreshProducts(cart.bookedByProduct().keySet());
+        recordStockForItems(
+                cart.store().getId(),
+                cart.items(),
+                MovementType.ONLINE_RESERVE,
+                true,
+                "ORDER",
+                order.getOrderNumber(),
+                "Online order reserved",
+                buyerUserId);
         publishOrderEvent(WholesaleOrderLifecycleEvent.PLACED, order, cart.store());
         return mapper.orders(List.of(order), true).get(0);
     }
@@ -234,6 +247,10 @@ public class WholesaleOrderService {
     @Transactional
     public OrderResponse placeManualBill(Long supplierUserId, ManualBillRequest request) {
         WholesaleStore store = requireOwnStore(supplierUserId);
+        boolean creditSale = Boolean.TRUE.equals(request.creditSale());
+        if (creditSale && request.partyId() == null) {
+            throw ApiException.badRequest("Select a party for credit (udhaar) bills");
+        }
         PreparedManualCart cart = prepareManualCart(store, request);
         BillTotals bill = computeBill(cart.subtotal(), BigDecimal.ZERO, request.gstPercent());
 
@@ -262,7 +279,7 @@ public class WholesaleOrderService {
                 .currency("INR")
                 .placedAt(now)
                 .acceptedAt(now)
-                .paidAt(now)
+                .paidAt(creditSale ? null : now)
                 .build());
         for (WholesaleOrderItem item : cart.items()) {
             item.setOrderId(order.getId());
@@ -273,7 +290,30 @@ public class WholesaleOrderService {
         attachBillPdfAndMaybeEmail(store, order, savedItems);
         lifecycleService.recordStatusChange(
                 order, null, WholesaleOrder.Status.FULFILLED, supplierUserId,
-                WholesaleOrderLifecycleService.ROLE_SUPPLIER, "Manual bill");
+                WholesaleOrderLifecycleService.ROLE_SUPPLIER,
+                creditSale ? "Manual credit bill (udhaar)" : "Manual bill");
+
+        recordStockForItems(
+                store.getId(),
+                savedItems,
+                MovementType.OFFLINE_BILL,
+                false,
+                "ORDER",
+                order.getOrderNumber(),
+                creditSale ? "Shop bill (credit)" : "Shop bill",
+                supplierUserId);
+
+        if (creditSale) {
+            partyKhataService.recordEntry(
+                    supplierUserId,
+                    request.partyId(),
+                    new RecordEntryRequest(
+                            "DEBIT_BILL",
+                            bill.grandTotal(),
+                            null,
+                            order.getOrderNumber(),
+                            "Auto from shop bill"));
+        }
 
         refreshProducts(cart.productIds());
         return mapper.orders(List.of(order), false).get(0);
@@ -306,6 +346,15 @@ public class WholesaleOrderService {
             variant.setReserved(variant.getReserved() - item.getQuantity());
             variant.setOnHand(variant.getOnHand() - item.getQuantity());
             saveVariant(variant);
+            stockLedgerService.record(
+                    order.getStoreId(),
+                    variant,
+                    MovementType.ONLINE_SALE,
+                    -item.getQuantity(),
+                    "ORDER",
+                    order.getOrderNumber(),
+                    "Online order accepted / sold",
+                    supplierUserId);
         }
 
         applyAcceptedPricing(order, items, request);
@@ -743,6 +792,15 @@ public class WholesaleOrderService {
             }
             variant.setReserved(Math.max(0, variant.getReserved() - item.getQuantity()));
             saveVariant(variant);
+            stockLedgerService.record(
+                    order.getStoreId(),
+                    variant,
+                    MovementType.ONLINE_RELEASE,
+                    -item.getQuantity(),
+                    "ORDER",
+                    order.getOrderNumber(),
+                    "Reservation released",
+                    order.getBuyerUserId());
         }
         bookedByProduct.forEach((productId, qty) -> productRepository.adjustBookedCount(productId, -qty));
         refreshProducts(bookedByProduct.keySet());
@@ -764,9 +822,43 @@ public class WholesaleOrderService {
             }
             variant.setOnHand(variant.getOnHand() + item.getQuantity());
             saveVariant(variant);
+            stockLedgerService.record(
+                    order.getStoreId(),
+                    variant,
+                    MovementType.RESTOCK_CANCEL,
+                    item.getQuantity(),
+                    "ORDER",
+                    order.getOrderNumber(),
+                    "Stock returned after cancel",
+                    order.getBuyerUserId());
         }
         bookedByProduct.forEach((productId, qty) -> productRepository.adjustBookedCount(productId, -qty));
         refreshProducts(bookedByProduct.keySet());
+    }
+
+    /**
+     * @param reserveSign true → qtyDelta = +qty (reserve), false → qtyDelta = −qty (sold / bill)
+     */
+    private void recordStockForItems(
+            Long storeId,
+            List<WholesaleOrderItem> items,
+            MovementType type,
+            boolean reserveSign,
+            String referenceType,
+            String referenceId,
+            String note,
+            Long actorUserId
+    ) {
+        Map<Long, WholesaleVariant> variants = loadVariants(items);
+        for (WholesaleOrderItem item : items) {
+            WholesaleVariant variant = variants.get(item.getVariantId());
+            if (variant == null) {
+                continue;
+            }
+            int delta = reserveSign ? item.getQuantity() : -item.getQuantity();
+            stockLedgerService.record(
+                    storeId, variant, type, delta, referenceType, referenceId, note, actorUserId);
+        }
     }
 
     private Map<Long, WholesaleVariant> loadVariants(List<WholesaleOrderItem> items) {

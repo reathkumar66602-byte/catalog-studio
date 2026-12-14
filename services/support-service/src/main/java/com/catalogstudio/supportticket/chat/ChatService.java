@@ -6,6 +6,7 @@ import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.supportticket.SupportedLocales;
 import com.catalogstudio.supportticket.ai.SupportAiClient;
 import com.catalogstudio.supportticket.ai.SupportAiClientResolver;
+import com.catalogstudio.supportticket.ai.SupportAiPrompts;
 import com.catalogstudio.supportticket.ai.SupportChatGuard;
 import com.catalogstudio.supportticket.dto.ChatMessageRequest;
 import com.catalogstudio.supportticket.dto.ChatMessageResponse;
@@ -81,9 +82,16 @@ public class ChatService {
             turns = new ArrayList<>(turns.subList(turns.size() - maxTurns, turns.size()));
         }
 
-        String kb = knowledgeRetrievalService.buildContext(session.getLocale(), content);
+        var retrieval = knowledgeRetrievalService.retrieve(session.getLocale(), content);
+        // Only pass curated KB when retrieval is grounded — prevents wrong-doc hallucinations.
+        String kb = retrieval.grounded() ? retrieval.context() : "";
         SupportAiClient.AiReply reply = aiClientResolver.reply(
                 session.getLocale(), turns, content, kb);
+
+        // Empty/ungrounded retrieval → escalate to human ticket rather than invent features.
+        if (!retrieval.grounded() && (reply == null || !reply.confident())) {
+            reply = SupportAiClient.AiReply.escalate(SupportAiPrompts.escalateMessage(session.getLocale()));
+        }
 
         if (reply.suggestTicket()) {
             session.setStatus(ChatSessionStatus.ESCALATED);

@@ -31,6 +31,7 @@ listingai-backend/uploads/
 listingai-backend/logs/
 uploads/
 *.log
+logs/
 
 # Extension build
 listingai-extension/dist/

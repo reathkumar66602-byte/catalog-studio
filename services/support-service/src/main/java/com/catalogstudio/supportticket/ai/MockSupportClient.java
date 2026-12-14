@@ -56,6 +56,29 @@ public class MockSupportClient implements SupportAiClient {
                     "Amazon (SP-API) மற்றும் Flipkart இணைப்புகள் Marketplaces / OMS-இல் உள்ளன. Client secret அரட்டையில் ஒட்ட வேண்டாம்."), true, false);
         }
 
+        if (containsAny(msg, "party khata", "khata", "udhaar", "उधार", "खाता")) {
+            return new AiReply(t(code,
+                    "Party Khata is your wholesale credit (udhaar) book.\n"
+                            + "1. Open Live Stock → Khata & Stock Ledger.\n"
+                            + "2. Use the Khata tab to see each party’s balance, credit bills, and payments.\n"
+                            + "3. Record partial or full payments to update udhaar.\n"
+                            + "4. Use the Stock Ledger tab for stock movement history (not money credit).\n"
+                            + "If you need help with a specific party balance, create a Support Ticket.",
+                    "Party Khata ನಿಮ್ಮ wholesale credit (udhaar) ಪುಸ್ತಕ.\n"
+                            + "1. Live Stock → Khata & Stock Ledger ತೆರೆಯಿರಿ.\n"
+                            + "2. Khata tab ನಲ್ಲಿ ಪ್ರತಿ party balance/payments ನೋಡಿ.\n"
+                            + "3. Partial/full payment ದಾಖಲಿಸಿ.\n"
+                            + "4. Stock Ledger tab ಸ್ಟಾಕ್ ಚಲನೆಗೆ (ಹಣವಲ್ಲ).\n"
+                            + "ನಿರ್ದಿಷ್ಟ party ಸಹಾಯಕ್ಕೆ Support Ticket ರಚಿಸಿ.",
+                    "Party Khata உங்கள் wholesale கடன் (udhaar) புத்தகம்.\n"
+                            + "1. Live Stock → Khata & Stock Ledger திறக்கவும்.\n"
+                            + "2. Khata தாவலில் ஒவ்வொரு party இருப்பு/பணம் பார்க்கவும்.\n"
+                            + "3. பகுதி/முழு பணம் பதிவு செய்யவும்.\n"
+                            + "4. Stock Ledger தாவல் இருப்பு நகர்வுக்கானது (பணம் அல்ல).\n"
+                            + "குறிப்பிட்ட party உதவிக்கு Support Ticket உருவாக்கவும்."),
+                    true, false);
+        }
+
         if (containsAny(msg, "wholesale", "supplier", "gstin", "live stock", "livestock", "live-stock",
                 "লাইভ স্টক", "लाइव स्टॉक", "create supplier", "supplier account", "supplier store")
                 || (msg.contains("live") && msg.contains("stock"))) {
@@ -107,16 +130,7 @@ public class MockSupportClient implements SupportAiClient {
                     "OMS பலகை சந்தை ஆர்டர்கள் மற்றும் கூரியர் லேபிள்களை நிர்வகிக்கும். டிக்கெட்டில் ஆர்டர் எண் சேர்க்கவும்."), true, false);
         }
 
-        if (kbContext != null && !kbContext.isBlank() && kbContext.length() > 40) {
-            String snippet = kbContext.length() > 600 ? kbContext.substring(0, 600) + "…" : kbContext;
-            return new AiReply(
-                    SupportChatCopy.pick(code, SupportChatCopy.DOCS_INTRO)
-                            + snippet
-                            + SupportChatCopy.pick(code, SupportChatCopy.DOCS_OUTRO),
-                    true,
-                    false);
-        }
-
+        // Never dump arbitrary KB snippets for unmatched intents (caused Google Sign-In answers).
         return AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
     }
 

@@ -14,6 +14,7 @@ import com.catalogstudio.wholesale.dto.VariantInput;
 import com.catalogstudio.wholesale.entity.WholesaleCategory;
 import com.catalogstudio.wholesale.entity.WholesaleProduct;
 import com.catalogstudio.wholesale.entity.WholesaleProductImage;
+import com.catalogstudio.wholesale.entity.WholesaleStockMovement.MovementType;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.entity.WholesaleStoreCategory;
 import com.catalogstudio.wholesale.entity.WholesaleVariant;
@@ -63,6 +64,7 @@ public class WholesaleProductService {
     private final WholesaleOrderItemRepository orderItemRepository;
     private final WholesaleMapper mapper;
     private final StorageService storageService;
+    private final WholesaleStockLedgerService stockLedgerService;
 
     // --- queries --------------------------------------------------------------------------
 
@@ -321,6 +323,7 @@ public class WholesaleProductService {
                 .orElseThrow(() -> ApiException.notFound("Variant not found"));
         ownedProduct(userId, variant.getProductId());
 
+        int previousOnHand = variant.getOnHand();
         if (request.onHand() != null || request.delta() != null) {
             long target = request.onHand() != null
                     ? request.onHand()
@@ -341,6 +344,20 @@ public class WholesaleProductService {
             variant = variantRepository.saveAndFlush(variant);
         } catch (OptimisticLockingFailureException | OptimisticLockException ex) {
             throw ApiException.conflict("Stock was just updated by another request. Please retry.");
+        }
+        int delta = variant.getOnHand() - previousOnHand;
+        if (delta != 0) {
+            WholesaleProduct product = productRepository.findById(variant.getProductId()).orElse(null);
+            Long storeId = product != null ? product.getStoreId() : null;
+            stockLedgerService.record(
+                    storeId,
+                    variant,
+                    MovementType.MANUAL_ADJUST,
+                    delta,
+                    "VARIANT",
+                    variant.getUuid() != null ? variant.getUuid().toString() : null,
+                    "Manual stock change",
+                    userId);
         }
         productRepository.refreshAggregates(variant.getProductId());
         return mapper.variantCell(variant, true);

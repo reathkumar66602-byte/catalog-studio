@@ -2,7 +2,8 @@ version: "3.9"
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector required for support-service curated RAG embeddings
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: catalog_studio
       POSTGRES_USER: catalog_studio
@@ -176,6 +177,9 @@ services:
       SUPPORT_AI_PROVIDER: ${SUPPORT_AI_PROVIDER:-}
       SUPPORT_AI_API_KEY: ${SUPPORT_AI_API_KEY:-}
       SUPPORT_AI_MODEL: ${SUPPORT_AI_MODEL:-}
+      SUPPORT_AI_RAG_ENABLED: ${SUPPORT_AI_RAG_ENABLED:-true}
+      SUPPORT_AI_EMBEDDING_MODEL: ${SUPPORT_AI_EMBEDDING_MODEL:-text-embedding-3-small}
+      SUPPORT_AI_RAG_BACKFILL_ON_STARTUP: ${SUPPORT_AI_RAG_BACKFILL_ON_STARTUP:-true}
     ports:
       - "127.0.0.1:8083:8083"
     volumes:

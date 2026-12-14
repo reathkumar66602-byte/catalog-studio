@@ -62,7 +62,13 @@ public record SupportProperties(
                 @DefaultValue("10") int maxHistoryTurns,
                 @DefaultValue("500") int maxOutputTokens,
                 @DefaultValue("80") int dailyUserMessageLimit,
-                @DefaultValue("true") boolean jailbreakBlockEnabled
+                @DefaultValue("true") boolean jailbreakBlockEnabled,
+                @DefaultValue("true") boolean ragEnabled,
+                @DefaultValue("text-embedding-3-small") String embeddingModel,
+                @DefaultValue("1536") int embeddingDimensions,
+                @DefaultValue("6") int ragTopK,
+                @DefaultValue("0.42") double ragMinSimilarity,
+                @DefaultValue("true") boolean ragBackfillOnStartup
         ) {
             public String providerKey() {
                 return provider == null ? "mock" : provider.trim().toLowerCase();

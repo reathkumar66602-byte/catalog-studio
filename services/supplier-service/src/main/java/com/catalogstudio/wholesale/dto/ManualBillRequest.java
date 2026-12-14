@@ -21,6 +21,13 @@ public record ManualBillRequest(
         @Email @Size(max = 255) String buyerEmail,
         @NotNull @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal gstPercent,
         @Size(max = 1000) String note,
+        /** Optional Party Khata link. Required when {@code creditSale} is true. */
+        UUID partyId,
+        /**
+         * When true, bill is udhaar: no paidAt, and a DEBIT_BILL is posted to Party Khata.
+         * When false/null, treated as cash/settled (existing behaviour).
+         */
+        Boolean creditSale,
         @NotEmpty @Size(max = 100) @Valid List<Item> items
 ) {
     public record Item(

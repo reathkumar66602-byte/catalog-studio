@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { ChevronDown, ChevronUp, FileText, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Camera, ChevronDown, ChevronUp, FileText, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
+import { CameraCaptureModal } from "../../components/CameraCaptureModal";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { ManualBillPanel } from "./ManualBillPanel";
 import {
@@ -302,6 +303,8 @@ function StockPanel({ productId }: { productId: string }) {
   const qc = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [photoMessage, setPhotoMessage] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraTaken, setCameraTaken] = useState(0);
 
   const detail = useQuery({
     queryKey: ["ws-my-product", productId],
@@ -337,6 +340,7 @@ function StockPanel({ productId }: { productId: string }) {
   if (detail.isLoading) return <p className="border-t px-4 py-3 text-sm text-slate-500">{t("supplierInv.loading")}</p>;
   if (detail.isError || !detail.data) return <p className="border-t px-4 py-3 text-sm text-red-600">{apiErrorMessage(detail.error)}</p>;
   const data = detail.data;
+  const remainingPhotoSlots = Math.max(0, 10 - data.images.length - cameraTaken);
 
   return (
     <div className="space-y-3 border-t border-slate-100 p-4 dark:border-slate-800">
@@ -408,10 +412,34 @@ function StockPanel({ productId }: { productId: string }) {
             }}
           />
         </label>
+        <button
+          type="button"
+          disabled={addPhoto.isPending || remainingPhotoSlots <= 0}
+          onClick={() => {
+            setCameraTaken(0);
+            setCameraOpen(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-lg border border-teal-200 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40"
+        >
+          <Camera size={14} /> {t("analyze.useCamera")}
+        </button>
         {addPhoto.isPending && <span className="text-slate-500">Uploading...</span>}
         {photoMessage && <span className="text-teal-800">{photoMessage}</span>}
         {addPhoto.isError && <span className="text-red-600">{apiErrorMessage(addPhoto.error)}</span>}
       </div>
+
+      <CameraCaptureModal
+        open={cameraOpen}
+        remainingSlots={remainingPhotoSlots}
+        onClose={() => {
+          setCameraOpen(false);
+          setCameraTaken(0);
+        }}
+        onCapture={(file) => {
+          setCameraTaken((count) => count + 1);
+          addPhoto.mutate([file]);
+        }}
+      />
     </div>
   );
 }
@@ -549,8 +577,10 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
   const [progress, setProgress] = useState("");
   const [aiMessage, setAiMessage] = useState("");
   const [aiError, setAiError] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [bulk, setBulk] = useState({ colorLabel: "", colorHex: "", sizes: "S, M, L, XL", price: "", stock: "10" });
   const autofillSeq = useRef(0);
+  const filesRef = useRef<File[]>([]);
 
   const categories = useQuery({
     queryKey: ["ws-categories"],
@@ -630,12 +660,18 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
     setCode((current) => (current.trim() ? current : suggestion.title?.trim() ? suggestProductCode(suggestion.title) : current));
   }
 
-  async function onPhotosSelected(selected: File[]) {
-    const next = selected.slice(0, 10);
+  async function onPhotosSelected(selected: File[], mode: "replace" | "append" = "replace") {
+    const images = selected.filter((file) => file.type.startsWith("image/"));
+    const next =
+      mode === "append"
+        ? [...filesRef.current, ...images].slice(0, 10)
+        : images.slice(0, 10);
+    const shouldAutofill = aiAutofill && next.length > 0 && (mode === "replace" || filesRef.current.length === 0);
+    filesRef.current = next;
     setFiles(next);
     setAiMessage("");
     setAiError("");
-    if (!aiAutofill || next.length === 0) return;
+    if (!shouldAutofill) return;
     const seq = ++autofillSeq.current;
     setAiMessage(t("supplierInv.aiAnalyzing"));
     try {
@@ -815,22 +851,40 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
           />
           <span>{t("supplierInv.aiAutofill")}</span>
         </label>
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          disabled={analyzing || create.isPending}
-          onChange={(e) => {
-            const selected = Array.from(e.target.files || []);
-            e.target.value = "";
-            void onPhotosSelected(selected);
-          }}
-          className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-teal-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white disabled:opacity-50"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={`inline-flex cursor-pointer items-center rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white ${analyzing || create.isPending ? "opacity-50" : ""}`}>
+            Choose files
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              disabled={analyzing || create.isPending}
+              onChange={(e) => {
+                const selected = Array.from(e.target.files || []);
+                e.target.value = "";
+                void onPhotosSelected(selected, "replace");
+              }}
+              className="hidden"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={analyzing || create.isPending || files.length >= 10}
+            onClick={() => setCameraOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-teal-700 bg-white px-3 py-1.5 text-sm font-semibold text-teal-800 disabled:opacity-50 dark:bg-slate-900 dark:text-teal-300"
+          >
+            <Camera size={14} />
+            {t("analyze.useCamera")}
+          </button>
+          <span className="text-xs text-slate-500">
+            {files.length === 0 ? "No file chosen" : `${files.length}/10 selected`}
+          </span>
+        </div>
+        <p className="text-xs leading-5 text-slate-500">{t("analyze.cameraMobileHint")}</p>
         {files.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {files.map((file) => (
-              <img key={file.name + file.size} src={URL.createObjectURL(file)} alt="" className="h-16 w-14 rounded-lg object-cover" />
+            {files.map((file, index) => (
+              <img key={`${file.name}-${file.size}-${index}`} src={URL.createObjectURL(file)} alt="" className="h-16 w-14 rounded-lg object-cover" />
             ))}
           </div>
         )}
@@ -845,6 +899,15 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
           Publish to Live Stock right away (needs at least one photo)
         </label>
       </div>
+
+      <CameraCaptureModal
+        open={cameraOpen}
+        remainingSlots={Math.max(0, 10 - files.length)}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => {
+          void onPhotosSelected([file], "append");
+        }}
+      />
 
       {create.isError && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">

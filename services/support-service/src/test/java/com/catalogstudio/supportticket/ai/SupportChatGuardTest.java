@@ -36,7 +36,8 @@ class SupportChatGuardTest {
                         30, 20, 10,
                         new SupportProperties.Support.Ai(
                                 "openai", "key", "gpt-4o-mini", "gemini-2.0-flash",
-                                25, 2000, 10, 500, 80, true),
+                                25, 2000, 10, 500, 80, true,
+                                true, "text-embedding-3-small", 1536, 6, 0.42, false),
                         new SupportProperties.Support.Sla(60_000L)));
         guard = new SupportChatGuard(props, messageRepository);
     }

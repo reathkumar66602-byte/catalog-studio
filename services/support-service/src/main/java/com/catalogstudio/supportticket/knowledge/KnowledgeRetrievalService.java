@@ -1,11 +1,14 @@
 package com.catalogstudio.supportticket.knowledge;
 
+import com.catalogstudio.support.config.SupportProperties;
 import com.catalogstudio.supportticket.SupportedLocales;
+import com.catalogstudio.supportticket.ai.OpenAiEmbeddingClient;
 import com.catalogstudio.supportticket.entity.SupportKnowledgeArticle;
 import com.catalogstudio.supportticket.repository.SupportKnowledgeArticleRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -13,11 +16,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KnowledgeRetrievalService {
@@ -39,61 +44,155 @@ public class KnowledgeRetrievalService {
             Map.entry("inventory", List.of("inventory", "stock")),
             Map.entry("billing", List.of("billing", "subscription", "plan")),
             Map.entry("label", List.of("labels", "crop")),
-            Map.entry("oms", List.of("orders", "oms", "courier"))
+            Map.entry("oms", List.of("orders", "oms", "courier")),
+            Map.entry("khata", List.of("khata", "party", "udhaar", "ledger", "credit")),
+            Map.entry("udhaar", List.of("udhaar", "khata", "party", "credit", "ledger")),
+            Map.entry("party", List.of("party", "khata", "udhaar", "ledger", "buyer")),
+            Map.entry("ledger", List.of("ledger", "khata", "stock", "udhaar")),
+            Map.entry("credit", List.of("credit", "udhaar", "khata", "party"))
     );
 
-    private final SupportKnowledgeArticleRepository articleRepository;
+    private static final Set<String> STOP = Set.of(
+            "the", "and", "for", "with", "from", "that", "this", "have", "what", "how",
+            "about", "please", "can", "we", "my", "me", "is", "of", "use", "using", "used",
+            "to", "in", "on", "or", "do", "does", "did", "a", "an", "our", "your",
+            "কি", "কী", "আমার", "আমাকে", "বলো", "বলুন",
+            "क्या", "कैसे", "हम", "मेरा", "में");
 
+    private final SupportKnowledgeArticleRepository articleRepository;
+    private final KnowledgeChunkStore chunkStore;
+    private final OpenAiEmbeddingClient embeddingClient;
+    private final SupportProperties properties;
+
+    /** @deprecated Prefer {@link #retrieve(String, String)} for grounded RAG. */
     @Transactional(readOnly = true)
     public String buildContext(String locale, String userMessage) {
+        return retrieve(locale, userMessage).context();
+    }
+
+    @Transactional(readOnly = true)
+    public RetrievalResult retrieve(String locale, String userMessage) {
         String loc = SupportedLocales.normalize(locale);
         Set<String> tokens = tokenize(userMessage);
+
+        LinkedHashMap<String, RankedHit> hits = new LinkedHashMap<>();
+
+        // 1) Semantic vector search over curated chunks (never codebase).
+        double topSimilarity = mergeVectorHits(hits, loc, userMessage);
+        if (hits.isEmpty() && !"en".equals(loc)) {
+            topSimilarity = Math.max(topSimilarity, mergeVectorHits(hits, "en", userMessage));
+        }
+
+        // 2) Keyword/synonym boost (hybrid) — important for product slang like party khata.
+        mergeKeywordHits(hits, loc, tokens);
+        if (hits.isEmpty() && !"en".equals(loc)) {
+            mergeKeywordHits(hits, "en", tokens);
+        }
+
+        if (hits.isEmpty()) {
+            return RetrievalResult.empty();
+        }
+
+        List<RankedHit> ranked = new ArrayList<>(hits.values());
+        ranked.sort(Comparator.comparingDouble(RankedHit::score).reversed());
+
+        double best = ranked.getFirst().score();
+        double minSimilarity = properties.support().ai().ragMinSimilarity();
+        boolean grounded = best >= minSimilarity || ranked.getFirst().keywordBoost >= 2;
+
+        List<RankedHit> selected = ranked.stream()
+                .filter(h -> grounded || h.keywordBoost >= 2)
+                .limit(4)
+                .toList();
+        if (selected.isEmpty()) {
+            return RetrievalResult.empty();
+        }
+
+        String context = selected.stream()
+                .map(h -> "### " + h.title + "\n" + h.content)
+                .collect(Collectors.joining("\n\n"));
+        List<String> titles = selected.stream().map(h -> h.title).distinct().toList();
+        return new RetrievalResult(context, grounded, Math.max(topSimilarity, best), titles);
+    }
+
+    private double mergeVectorHits(LinkedHashMap<String, RankedHit> hits, String locale, String userMessage) {
+        if (!properties.support().ai().ragEnabled() || !embeddingClient.available()) {
+            return 0d;
+        }
+        try {
+            float[] query = embeddingClient.embed(userMessage);
+            int topK = Math.max(1, properties.support().ai().ragTopK());
+            List<KnowledgeChunkStore.ScoredChunk> chunks = chunkStore.searchSimilar(locale, query, topK);
+            double best = 0d;
+            for (KnowledgeChunkStore.ScoredChunk chunk : chunks) {
+                best = Math.max(best, chunk.similarity());
+                String key = chunk.slug() + "::" + Integer.toHexString(chunk.content().hashCode());
+                hits.merge(key, new RankedHit(chunk.title(), chunk.slug(), chunk.content(), chunk.similarity(), 0),
+                        (a, b) -> a.score() >= b.score() ? a : b);
+            }
+            return best;
+        } catch (Exception ex) {
+            log.warn("Semantic KB retrieval failed; using keyword fallback: {}", ex.toString());
+            return 0d;
+        }
+    }
+
+    private void mergeKeywordHits(LinkedHashMap<String, RankedHit> hits, String locale, Set<String> tokens) {
         if (tokens.isEmpty()) {
-            return "";
+            return;
         }
         LinkedHashSet<SupportKnowledgeArticle> matches = new LinkedHashSet<>();
         for (String token : tokens) {
-            matches.addAll(articleRepository.searchVerified(loc, token, PageRequest.of(0, 4)));
-        }
-        if (matches.isEmpty() && !"en".equals(loc)) {
-            for (String token : tokens) {
-                matches.addAll(articleRepository.searchVerified("en", token, PageRequest.of(0, 4)));
+            // Skip ultra-short noise that survived tokenization.
+            if (token.length() < 3 && !token.equals("oms")) {
+                continue;
             }
+            matches.addAll(articleRepository.searchVerified(locale, token, PageRequest.of(0, 4)));
         }
-        if (matches.isEmpty()) {
-            return "";
+        for (SupportKnowledgeArticle article : matches) {
+            int boost = keywordScore(article, tokens);
+            if (boost <= 0) {
+                continue;
+            }
+            String content = nullToEmpty(article.getSummary()) + "\n" + nullToEmpty(article.getBody());
+            // Keyword-only score scaled into similarity-like range for hybrid ranking.
+            double score = Math.min(0.95, 0.35 + (boost * 0.12));
+            String key = article.getSlug() + "::full";
+            hits.merge(
+                    key,
+                    new RankedHit(article.getTitle(), article.getSlug(), content.trim(), score, boost),
+                    (a, b) -> {
+                        double mergedScore = Math.max(a.similarity, b.similarity) + Math.min(a.keywordBoost, b.keywordBoost) * 0.05;
+                        int mergedBoost = Math.max(a.keywordBoost, b.keywordBoost);
+                        String richer = a.content.length() >= b.content.length() ? a.content : b.content;
+                        return new RankedHit(a.title, a.slug, richer, mergedScore, mergedBoost);
+                    });
         }
-
-        // Prefer articles that match more query tokens (so "trending products" ranks trending over generic products/shoot).
-        List<SupportKnowledgeArticle> ranked = new ArrayList<>(matches);
-        ranked.sort(Comparator.comparingInt((SupportKnowledgeArticle a) -> score(a, tokens)).reversed());
-
-        return ranked.stream()
-                .limit(4)
-                .map(a -> "### " + a.getTitle() + "\n" + nullToEmpty(a.getSummary()) + "\n" + a.getBody())
-                .collect(Collectors.joining("\n\n"));
     }
 
-    private int score(SupportKnowledgeArticle article, Set<String> tokens) {
-        String hay = ((nullToEmpty(article.getTitle()) + " "
+    private int keywordScore(SupportKnowledgeArticle article, Set<String> tokens) {
+        String hay = (nullToEmpty(article.getTitle()) + " "
                 + nullToEmpty(article.getSummary()) + " "
                 + nullToEmpty(article.getTags()) + " "
-                + nullToEmpty(article.getSlug()))
-                .toLowerCase(Locale.ROOT));
+                + nullToEmpty(article.getSlug()) + " "
+                + nullToEmpty(article.getBody()))
+                .toLowerCase(Locale.ROOT);
         int score = 0;
         for (String token : tokens) {
             if (hay.contains(token)) {
-                score += token.equals("trending") || token.equals("shoot") ? 3 : 1;
+                score += switch (token) {
+                    case "trending", "shoot", "khata", "udhaar", "party" -> 3;
+                    default -> 1;
+                };
             }
         }
         return score;
     }
 
-    private Set<String> tokenize(String message) {
+    Set<String> tokenize(String message) {
         if (!StringUtils.hasText(message)) {
             return Set.of();
         }
-        // Letters from any script (Bengali, Hindi, etc.) plus digits — not ASCII-only.
         LinkedHashSet<String> raw = Arrays.stream(message.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
                 .filter(t -> t.length() >= 2)
                 .filter(t -> !STOP.contains(t))
@@ -108,7 +207,6 @@ public class KnowledgeRetrievalService {
                 expanded.addAll(syn);
             }
         }
-        // Phrase boost: English/Indic trending mentions even inside longer text
         String lower = message.toLowerCase(Locale.ROOT);
         if (lower.contains("trending") || lower.contains("ট্রেন্ড") || lower.contains("ट्रेंड")) {
             expanded.add("trending");
@@ -120,14 +218,24 @@ public class KnowledgeRetrievalService {
             expanded.add("live");
             expanded.add("stock");
         }
-        return expanded.stream().limit(16).collect(Collectors.toCollection(LinkedHashSet::new));
+        if (lower.contains("party khata") || lower.contains("khata") || lower.contains("udhaar")
+                || lower.contains("उधार") || lower.contains("खाता")) {
+            expanded.add("khata");
+            expanded.add("party");
+            expanded.add("udhaar");
+            expanded.add("ledger");
+            expanded.add("credit");
+        }
+        return expanded.stream().limit(20).collect(Collectors.toCollection(LinkedHashSet::new));
     }
-
-    private static final Set<String> STOP = Set.of(
-            "the", "and", "for", "with", "from", "that", "this", "have", "what", "how",
-            "about", "please", "কি", "কী", "আমার", "আমাকে", "বলো", "বলুন");
 
     private String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    private record RankedHit(String title, String slug, String content, double similarity, int keywordBoost) {
+        double score() {
+            return similarity + (keywordBoost * 0.04);
+        }
     }
 }

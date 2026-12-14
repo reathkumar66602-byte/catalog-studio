@@ -167,33 +167,31 @@ export function RegisterPage() {
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 outline-none focus:border-teal-700"
                 />
               </label>
-              <p className="text-xs text-slate-600">
-                Required for promotions and payments. Verify with SMS or WhatsApp OTP.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOtpChannel("SMS")}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                    otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
-                  }`}
-                >
-                  OTP via SMS{smsReady ? "" : " (template pending)"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOtpChannel("WHATSAPP")}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                    otpChannel === "WHATSAPP" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
-                  }`}
-                >
-                  OTP via WhatsApp{waReady ? "" : " (template pending)"}
-                </button>
-              </div>
-              {!smsReady && !waReady && (
-                <p className="text-[11px] text-amber-800">
-                  Mobile OTP templates are pending approval. Account activation may use email OTP for now; verify mobile later in Settings once SMS/WhatsApp OTP is live.
-                </p>
+              {(smsReady || waReady) && (
+                <div className="flex flex-wrap gap-2">
+                  {smsReady && (
+                    <button
+                      type="button"
+                      onClick={() => setOtpChannel("SMS")}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                        otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
+                      }`}
+                    >
+                      OTP via SMS
+                    </button>
+                  )}
+                  {waReady && (
+                    <button
+                      type="button"
+                      onClick={() => setOtpChannel("WHATSAPP")}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                        otpChannel === "WHATSAPP" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
+                      }`}
+                    >
+                      OTP via WhatsApp
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             <div className="grid gap-4 md:grid-cols-2">
