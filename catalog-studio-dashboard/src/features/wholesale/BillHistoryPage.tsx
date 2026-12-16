@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Download, FileSpreadsheet, Receipt } from "lucide-react";
+import { FileSpreadsheet, Receipt } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
@@ -291,7 +291,7 @@ function BillHistoryView({ role }: { role: Role }) {
                 <th className="text-right">Taxable</th>
                 <th className="text-right">Tax</th>
                 <th className="text-right">Total</th>
-                <th className="text-right">PDF</th>
+                <th className="text-right">PDF / Print</th>
               </tr>
             </thead>
             <tbody>
@@ -332,13 +332,14 @@ function BillHistoryView({ role }: { role: Role }) {
                     <td className="text-right font-semibold tabular-nums">{formatInr(row.grandTotal)}</td>
                     <td className="px-3 text-right">
                       {row.billPdfUrl ? (
-                        <BillPdfButton
-                          url={row.billPdfUrl}
-                          orderNumber={row.orderNumber}
-                          className="inline-flex items-center gap-1 rounded-lg border border-teal-700 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
-                        >
-                          <Download size={12} /> PDF
-                        </BillPdfButton>
+                        <div className="flex justify-end">
+                          <BillPdfButton
+                            url={row.billPdfUrl}
+                            orderNumber={row.orderNumber}
+                            compact
+                            className="inline-flex items-center gap-1 rounded-lg border border-teal-700 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+                          />
+                        </div>
                       ) : (
                         <span className="text-xs text-slate-400">—</span>
                       )}

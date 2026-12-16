@@ -81,6 +81,23 @@ class KnowledgeRetrievalServiceTest {
     }
 
     @Test
+    void tokenizeExpandsLabelCropAndProfitCalculator() {
+        Set<String> labelTokens = service.tokenize("how to use label crop for meesho shipping label pdf?");
+        assertTrue(labelTokens.contains("crop"));
+        assertTrue(labelTokens.contains("labels") || labelTokens.contains("label"));
+        assertTrue(labelTokens.contains("shipping"));
+
+        Set<String> calcTokens = service.tokenize("how does meesho profit calculator return and rto work?");
+        assertTrue(calcTokens.contains("calculator"));
+        assertTrue(calcTokens.contains("profit"));
+        assertTrue(calcTokens.contains("meesho"));
+
+        Set<String> trendTokens = service.tokenize("show trending products bestsellers on flipkart");
+        assertTrue(trendTokens.contains("trending"));
+        assertTrue(trendTokens.contains("bestseller"));
+    }
+
+    @Test
     void retrieveGroundsPartyKhataFromKeywordBoostWithoutEmbeddings() {
         when(embeddingClient.available()).thenReturn(false);
         SupportKnowledgeArticle article = SupportKnowledgeArticle.builder()

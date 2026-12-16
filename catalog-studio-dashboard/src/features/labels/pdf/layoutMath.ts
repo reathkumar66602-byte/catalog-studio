@@ -1,4 +1,4 @@
-export type LabelMarketplace = "flipkart" | "meesho";
+export type LabelMarketplace = "flipkart" | "meesho" | "amazon";
 
 export type Box = { left: number; bottom: number; right: number; top: number };
 
@@ -62,7 +62,7 @@ function skuFromItems(items: TextItem[]) {
 }
 
 function fallbackRatio(marketplace: LabelMarketplace) {
-  // Flipkart: top shipping block. Meesho: through invoice line items (above Total).
+  // Flipkart: top shipping block. Meesho/Amazon: taller shipping+invoice block.
   return marketplace === "flipkart" ? 0.46 : 0.64;
 }
 
@@ -118,7 +118,7 @@ function meeshoTotalCut(items: TextItem[], width: number, height: number): Box |
 }
 
 function invoiceCut(items: TextItem[], width: number, height: number, marketplace: LabelMarketplace): Box | null {
-  if (marketplace === "meesho") {
+  if (marketplace === "meesho" || marketplace === "amazon") {
     const totalCut = meeshoTotalCut(items, width, height);
     if (totalCut) return totalCut;
   }
@@ -127,7 +127,9 @@ function invoiceCut(items: TextItem[], width: number, height: number, marketplac
   const heading = invoices.reduce((best, item) => (item.y > best.y ? item : best));
   if (heading.y > height * 0.72) return null;
   const bottom =
-    marketplace === "meesho" ? heading.y - 8 : heading.y + heading.fontSize + 6;
+    marketplace === "meesho" || marketplace === "amazon"
+      ? heading.y - 8
+      : heading.y + heading.fontSize + 6;
   if (bottom < 20 || height - bottom < 150) return null;
   return { left: 0, bottom, right: width, top: height };
 }

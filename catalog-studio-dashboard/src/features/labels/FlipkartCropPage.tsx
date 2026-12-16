@@ -1,5 +1,5 @@
 import { FlipkartLogo } from "./logos";
-import { MeeshoToolLink, MergeToolLink } from "./LabelToolUi";
+import { AmazonToolLink, MeeshoToolLink, MergeToolLink } from "./LabelToolUi";
 import { LabelCropPage } from "./LabelCropPage";
 
 export function FlipkartCropPage() {
@@ -12,6 +12,7 @@ export function FlipkartCropPage() {
       extraLinks={
         <>
           <MeeshoToolLink />
+          <AmazonToolLink />
           <MergeToolLink />
         </>
       }

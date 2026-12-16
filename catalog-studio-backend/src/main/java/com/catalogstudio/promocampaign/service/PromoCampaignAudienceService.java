@@ -3,6 +3,7 @@ package com.catalogstudio.promocampaign.service;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.promocampaign.dto.AudiencePreviewRequest;
 import com.catalogstudio.promocampaign.dto.AudiencePreviewResponse;
+import com.catalogstudio.promocampaign.dto.AudienceUserSearchResponse;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.AudienceBand;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.Channel;
 import com.catalogstudio.promocampaign.entity.PromoCampaignRequest;
@@ -18,19 +19,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Spliterators;
+import java.util.UUID;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 @Service
 @RequiredArgsConstructor
 public class PromoCampaignAudienceService {
 
     private static final int MAX_PAGE_SIZE = 5_000;
+    public static final int MAX_SELECTED_RECIPIENTS = 2_000;
     private static final Set<String> SORT_MODES = Set.of(
             "NEWEST_FIRST", "OLDEST_FIRST", "ALL", "ASCENDING", "DESCENDING", "MID_FROM_DATE");
 
@@ -39,6 +42,28 @@ public class PromoCampaignAudienceService {
     @Transactional(readOnly = true)
     public AudiencePreviewResponse preview(AudiencePreviewRequest request) {
         List<Channel> channels = PromoCampaignQuoteService.parseChannels(request.channels());
+        if (isSelectedMode(request.audienceMode())) {
+            List<Long> selected = normalizeSelectedIds(request.targetUserIds());
+            long active = audienceRepository.countActiveAmong(selected);
+            Map<String, Long> exclusions = new LinkedHashMap<>();
+            exclusions.put("inactiveOrMissing", Math.max(0, selected.size() - active));
+            exclusions.put("selected", (long) selected.size());
+            String note = active == selected.size()
+                    ? "Exact pick ready: " + active + " selected people will be targeted."
+                    : active + " of " + selected.size()
+                            + " selected people are active workspace users (others skipped).";
+            return new AudiencePreviewResponse(
+                    selected.size(),
+                    active,
+                    active,
+                    0,
+                    active,
+                    exclusions,
+                    Map.of(),
+                    note,
+                    request);
+        }
+
         AudienceBand band = AudienceBand.fromCode(request.audienceBand());
         Query preferredQuery = query(
                 request.accountTypes(),
@@ -63,19 +88,14 @@ public class PromoCampaignAudienceService {
         if (shortfall > 0 && hasDatePreference(preferredQuery)) {
             Query fillQuery = preferredQuery.withoutDateWindow();
             long fillPool = audienceRepository.count(fillQuery);
-            // Approximate: pool includes preferred users; usable top-up <= max(0, fillPool - preferredEligible)
             long usable = Math.max(0, fillPool - preferredEligible);
             randomFill = Math.min(shortfall, usable);
-        } else if (shortfall > 0 && !hasDatePreference(preferredQuery)) {
-            // No date window: preferred already covers the broader pool; nothing left to top up.
-            randomFill = 0;
         }
 
         long uniqueCount = preferredMatched + randomFill;
         long requested = cap == Long.MAX_VALUE ? preferredEligible : cap;
-        long workspaceUsers = audienceRepository.countActiveWorkspaceUsers();
+        // Do NOT scan all workspace users (million-row COUNT). Report capped-out only.
         Map<String, Long> exclusions = new LinkedHashMap<>();
-        exclusions.put("filteredOut", Math.max(0, workspaceUsers - preferredEligible));
         exclusions.put("recipientCap", Math.max(0, preferredEligible - preferredMatched));
         exclusions.put("randomFill", randomFill);
 
@@ -93,6 +113,10 @@ public class PromoCampaignAudienceService {
                     + "Each selected channel sends independently when email or mobile is available.";
         }
 
+        Map<Long, Long> byInterest = request.interestIds() == null || request.interestIds().isEmpty()
+                ? Map.of()
+                : audienceRepository.countByInterest(preferredQuery);
+
         return new AudiencePreviewResponse(
                 requested,
                 preferredEligible,
@@ -100,14 +124,57 @@ public class PromoCampaignAudienceService {
                 randomFill,
                 uniqueCount,
                 exclusions,
-                audienceRepository.countByInterest(preferredQuery),
+                byInterest,
                 note,
                 request);
+    }
+
+    @Transactional(readOnly = true)
+    public AudienceUserSearchResponse searchUsers(String q, int page, int size) {
+        int boundedSize = Math.max(1, Math.min(size, 50));
+        int boundedPage = Math.max(0, page);
+        int offset = boundedPage * boundedSize;
+        List<Map<String, Object>> rows = audienceRepository.searchUsers(q, boundedSize, offset);
+        long total = audienceRepository.countSearchUsers(q);
+        List<AudienceUserSearchResponse.Hit> hits = rows.stream().map(this::toHit).toList();
+        return new AudienceUserSearchResponse(hits, boundedPage, boundedSize, total);
+    }
+
+    @Transactional(readOnly = true)
+    public AudienceUserSearchResponse resolveContacts(List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return new AudienceUserSearchResponse(List.of(), 0, 0, 0);
+        }
+        LinkedHashSet<String> emails = new LinkedHashSet<>();
+        LinkedHashSet<String> mobiles = new LinkedHashSet<>();
+        for (String raw : lines) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            for (String token : raw.split("[,;\\s]+")) {
+                String t = token.trim();
+                if (t.isEmpty()) {
+                    continue;
+                }
+                if (t.contains("@")) {
+                    emails.add(t.toLowerCase(Locale.ROOT));
+                } else {
+                    String digits = t.replaceAll("\\D+", "");
+                    if (digits.length() >= 8) {
+                        mobiles.add(digits);
+                    }
+                }
+            }
+        }
+        List<Map<String, Object>> rows = audienceRepository.resolveContacts(emails, mobiles);
+        List<AudienceUserSearchResponse.Hit> hits = rows.stream().map(this::toHit).toList();
+        return new AudienceUserSearchResponse(hits, 0, hits.size(), hits.size());
     }
 
     /**
      * Lazily resolves bounded pages. Preferred filter first, then random top-up
      * when the date/order window cannot fill the selected audience band.
+     * SELECTED mode streams the explicit id list (validated ACTIVE).
      */
     public Stream<Long> resolveUserIds(
             PromoCampaignRequest request,
@@ -115,6 +182,13 @@ public class PromoCampaignAudienceService {
             List<Channel> channels,
             int pageSize
     ) {
+        if (isSelectedMode(request.getAudienceMode())) {
+            List<Long> selected = normalizeSelectedIds(request.getTargetUserIds());
+            if (excludeRequesterId != null) {
+                selected = selected.stream().filter(id -> !excludeRequesterId.equals(id)).toList();
+            }
+            return audienceRepository.findActiveAmong(selected).stream();
+        }
         Query preferredQuery = query(
                 csv(request.getAccountTypesCsv()),
                 request.getRegisteredFrom(),
@@ -134,6 +208,37 @@ public class PromoCampaignAudienceService {
         Iterator<Long> iterator = new FilledUserIdIterator(preferredQuery, cap, boundedPageSize);
         return StreamSupport.stream(
                 Spliterators.spliteratorUnknownSize(iterator, 0), false);
+    }
+
+    public static boolean isSelectedMode(String mode) {
+        return mode != null && "SELECTED".equalsIgnoreCase(mode.trim());
+    }
+
+    public static List<Long> normalizeSelectedIds(List<Long> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        for (Long id : raw) {
+            if (id != null && id > 0) {
+                ids.add(id);
+            }
+            if (ids.size() >= MAX_SELECTED_RECIPIENTS) {
+                break;
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    private AudienceUserSearchResponse.Hit toHit(Map<String, Object> row) {
+        Object uuid = row.get("uuid");
+        return new AudienceUserSearchResponse.Hit(
+                ((Number) row.get("id")).longValue(),
+                uuid instanceof UUID u ? u : UUID.fromString(String.valueOf(uuid)),
+                Objects.toString(row.get("name"), ""),
+                Objects.toString(row.get("email"), ""),
+                row.get("mobile") == null ? null : String.valueOf(row.get("mobile")),
+                Objects.toString(row.get("role"), ""));
     }
 
     private Query query(

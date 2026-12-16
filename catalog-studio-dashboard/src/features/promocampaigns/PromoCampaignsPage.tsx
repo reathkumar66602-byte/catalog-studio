@@ -3,10 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Megaphone, Sparkles } from "lucide-react";
 import { apiErrorMessage } from "../../api/client";
+import { AudiencePeoplePicker } from "./AudiencePeoplePicker";
 import { promoCampaignApi } from "./api";
 import type {
   AudienceBand,
+  AudienceMode,
   AudienceTargeting,
+  AudienceUserHit,
   InterestCategory,
   PromoChannel,
   PromoCopySuggestion,
@@ -150,6 +153,8 @@ export function PromoCampaignsPage() {
   const [registeredTo, setRegisteredTo] = useState("");
   const [audienceBand, setAudienceBand] = useState<AudienceBand>("500");
   const [recipientLimit, setRecipientLimit] = useState(500);
+  const [audienceMode, setAudienceMode] = useState<AudienceMode>("FILTER");
+  const [selectedPeople, setSelectedPeople] = useState<AudienceUserHit[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -199,35 +204,65 @@ export function PromoCampaignsPage() {
     });
   }, [cityOptions]);
 
-  const targeting = useMemo<AudienceTargeting>(() => ({
-    audienceBand,
-    recipientLimit: audienceBand === "CUSTOM" ? recipientLimit : undefined,
-    accountTypes,
-    registeredFrom: iso(registeredFrom),
-    registeredTo: iso(registeredTo, true),
-    registrationSort,
-    midJoinDate: registrationSort === "MID_FROM_DATE" ? midJoinDate || undefined : undefined,
-    states: selectedStates,
-    cities: selectedCities,
-    countries: countries ? [countries] : [],
-    interestIds,
-    interestMatchMode,
-    channels,
-  }), [
-    accountTypes, audienceBand, channels, countries, interestIds, interestMatchMode, midJoinDate,
-    recipientLimit, registeredFrom, registeredTo, registrationSort, selectedCities, selectedStates,
+  const targeting = useMemo<AudienceTargeting>(() => {
+    if (audienceMode === "SELECTED") {
+      return {
+        audienceBand: "CUSTOM",
+        recipientLimit: Math.max(1, selectedPeople.length),
+        accountTypes: ["ALL"],
+        registrationSort: "ALL",
+        states: [],
+        cities: [],
+        countries: [],
+        interestIds: [],
+        interestMatchMode: "OR",
+        channels,
+        audienceMode: "SELECTED",
+        targetUserIds: selectedPeople.map((p) => p.id),
+      };
+    }
+    return {
+      audienceBand,
+      recipientLimit: audienceBand === "CUSTOM" ? recipientLimit : undefined,
+      accountTypes,
+      registeredFrom: iso(registeredFrom),
+      registeredTo: iso(registeredTo, true),
+      registrationSort,
+      midJoinDate: registrationSort === "MID_FROM_DATE" ? midJoinDate || undefined : undefined,
+      states: selectedStates,
+      cities: selectedCities,
+      countries: countries ? [countries] : [],
+      interestIds,
+      interestMatchMode,
+      channels,
+      audienceMode: "FILTER",
+      targetUserIds: [],
+    };
+  }, [
+    accountTypes, audienceBand, audienceMode, channels, countries, interestIds, interestMatchMode, midJoinDate,
+    recipientLimit, registeredFrom, registeredTo, registrationSort, selectedCities, selectedPeople, selectedStates,
   ]);
 
+  const quoteBand = audienceMode === "SELECTED" ? "CUSTOM" : audienceBand;
+  const quoteLimit =
+    audienceMode === "SELECTED"
+      ? Math.max(1, selectedPeople.length)
+      : audienceBand === "CUSTOM"
+        ? recipientLimit
+        : undefined;
+
   const quote = useQuery({
-    queryKey: ["promo-quote", channels, audienceBand, intervalClass, recurrenceCount, recipientLimit],
-    enabled: channels.length > 0 && (audienceBand !== "CUSTOM" || recipientLimit >= 1),
+    queryKey: ["promo-quote", channels, quoteBand, intervalClass, recurrenceCount, quoteLimit],
+    enabled:
+      channels.length > 0
+      && (audienceMode === "SELECTED" ? selectedPeople.length >= 1 : audienceBand !== "CUSTOM" || recipientLimit >= 1),
     queryFn: () =>
       promoCampaignApi.quote({
         channels,
-        audienceBand,
+        audienceBand: quoteBand,
         recurrenceCount,
         intervalClass,
-        recipientLimit: audienceBand === "CUSTOM" ? recipientLimit : undefined,
+        recipientLimit: quoteLimit,
       }),
   });
 
@@ -336,7 +371,10 @@ export function PromoCampaignsPage() {
       intervalClass,
       ...targeting,
       channels,
-      audienceBand,
+      audienceBand: targeting.audienceBand,
+      audienceMode: targeting.audienceMode,
+      targetUserIds: targeting.targetUserIds,
+      recipientLimit: targeting.recipientLimit,
       submit,
     };
   }
@@ -355,7 +393,11 @@ export function PromoCampaignsPage() {
       next.smsGreeting = smsIssues[0];
     }
     if (wantsEmailWa && !isHttpUrl(landingPageUrl)) next.landingPageUrl = "Link should start with https://";
-    if (audienceBand === "CUSTOM" && (!recipientLimit || recipientLimit < 1)) {
+    if (audienceMode === "SELECTED") {
+      if (selectedPeople.length < 1) {
+        next.recipientLimit = "Select at least one person, or switch to Filter audience.";
+      }
+    } else if (audienceBand === "CUSTOM" && (!recipientLimit || recipientLimit < 1)) {
       next.recipientLimit = "Enter how many people to reach.";
     }
     if (!startAt) {
@@ -364,10 +406,10 @@ export function PromoCampaignsPage() {
     if (startAt && endAt && new Date(endAt) <= new Date(startAt)) {
       next.endAt = "End date must be after start date.";
     }
-    if (registrationSort === "MID_FROM_DATE" && !midJoinDate) {
+    if (audienceMode === "FILTER" && registrationSort === "MID_FROM_DATE" && !midJoinDate) {
       next.midJoinDate = "Pick a mid-audience start date on the calendar.";
     }
-    if (registeredFrom && registeredTo && registeredTo < registeredFrom) {
+    if (audienceMode === "FILTER" && registeredFrom && registeredTo && registeredTo < registeredFrom) {
       next.registeredTo = "Joined until must be on or after joined from.";
     }
     if (files.length > MAX_IMAGES) next.files = `You can upload up to ${MAX_IMAGES} photos.`;
@@ -768,6 +810,48 @@ export function PromoCampaignsPage() {
 
           <Card title="3. Who should receive it?">
             <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["FILTER", "Filter audience"],
+                    ["SELECTED", "Pick people"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setAudienceMode(value)}
+                    className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${
+                      audienceMode === value
+                        ? "border-teal-700 bg-teal-50 text-teal-900"
+                        : "border-slate-200 bg-white text-slate-700"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-slate-500">
+                {audienceMode === "SELECTED"
+                  ? "Choose exact recipients (search or paste). Ideal for 20 named people."
+                  : "Target by size and filters (state, interest, join date)."}
+              </p>
+
+              {audienceMode === "SELECTED" ? (
+                <>
+                  <AudiencePeoplePicker
+                    selected={selectedPeople}
+                    onChange={(next) => {
+                      setSelectedPeople(next);
+                      setRecipientLimit(Math.max(1, next.length || 1));
+                    }}
+                  />
+                  {showErr("recipientLimit") ? (
+                    <p className="text-xs text-rose-600">{showErr("recipientLimit")}</p>
+                  ) : null}
+                </>
+              ) : (
+                <>
               <SimpleField label="How many people?" required>
                 <select className={box()} value={audienceBand} onChange={(e) => setAudienceBand(e.target.value as AudienceBand)}>
                   <option value="100">About 100</option>
@@ -1009,17 +1093,28 @@ export function PromoCampaignsPage() {
                   </SimpleField>
                 )}
               </div>
+                </>
+              )}
 
               <button
                 type="button"
-                disabled={!channels.length || preview.isPending || (registrationSort === "MID_FROM_DATE" && !midJoinDate)}
+                disabled={
+                  !channels.length
+                  || preview.isPending
+                  || (audienceMode === "FILTER" && registrationSort === "MID_FROM_DATE" && !midJoinDate)
+                  || (audienceMode === "SELECTED" && selectedPeople.length < 1)
+                }
                 onClick={() => {
                   setError("");
                   preview.mutate();
                 }}
                 className="rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50"
               >
-                {preview.isPending ? "Checking…" : "Check audience size"}
+                {preview.isPending
+                  ? "Checking…"
+                  : audienceMode === "SELECTED"
+                    ? "Confirm selected people"
+                    : "Check audience size"}
               </button>
               {!channels.length && (
                 <p className="text-xs text-amber-700">Choose Email / WhatsApp / SMS above before checking audience size.</p>

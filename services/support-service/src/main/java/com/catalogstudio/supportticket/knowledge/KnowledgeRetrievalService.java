@@ -40,10 +40,19 @@ public class KnowledgeRetrievalService {
             Map.entry("livestock", List.of("wholesale", "supplier", "live", "stock")),
             Map.entry("live", List.of("wholesale", "live", "stock")),
             Map.entry("extension", List.of("extension", "autofill")),
-            Map.entry("calculator", List.of("calculator", "meesho")),
+            Map.entry("calculator", List.of("calculator", "meesho", "profit", "margin", "commission")),
+            Map.entry("profit", List.of("calculator", "profit", "margin", "meesho")),
+            Map.entry("margin", List.of("calculator", "profit", "margin")),
+            Map.entry("commission", List.of("calculator", "commission", "meesho")),
+            Map.entry("rto", List.of("calculator", "rto", "return", "profit")),
             Map.entry("inventory", List.of("inventory", "stock")),
             Map.entry("billing", List.of("billing", "subscription", "plan")),
-            Map.entry("label", List.of("labels", "crop")),
+            Map.entry("label", List.of("labels", "crop", "shipping", "pdf", "merge")),
+            Map.entry("labels", List.of("labels", "crop", "shipping", "pdf")),
+            Map.entry("crop", List.of("crop", "labels", "shipping", "pdf")),
+            Map.entry("merge", List.of("merge", "pdf", "labels")),
+            Map.entry("shipping", List.of("shipping", "label", "crop", "pdf")),
+            Map.entry("thermal", List.of("thermal", "label", "crop", "a4")),
             Map.entry("oms", List.of("orders", "oms", "courier")),
             Map.entry("khata", List.of("khata", "party", "udhaar", "ledger", "credit")),
             Map.entry("udhaar", List.of("udhaar", "khata", "party", "credit", "ledger")),
@@ -181,7 +190,9 @@ public class KnowledgeRetrievalService {
         for (String token : tokens) {
             if (hay.contains(token)) {
                 score += switch (token) {
-                    case "trending", "shoot", "khata", "udhaar", "party" -> 3;
+                    case "trending", "shoot", "khata", "udhaar", "party",
+                         "crop", "calculator", "profit", "rto", "thermal" -> 3;
+                    case "label", "labels", "merge", "shipping", "margin" -> 2;
                     default -> 1;
                 };
             }
@@ -208,8 +219,31 @@ public class KnowledgeRetrievalService {
             }
         }
         String lower = message.toLowerCase(Locale.ROOT);
-        if (lower.contains("trending") || lower.contains("ট্রেন্ড") || lower.contains("ट्रेंड")) {
+        if (lower.contains("trending") || lower.contains("ট্রেন্ড") || lower.contains("ट्रेंड")
+                || lower.contains("bestseller") || lower.contains("best seller")) {
             expanded.add("trending");
+            expanded.add("bestseller");
+            expanded.add("demand");
+        }
+        if (lower.contains("label crop") || lower.contains("shipping label") || lower.contains("merge pdf")
+                || lower.contains("label tools") || lower.contains("thermal")
+                || (lower.contains("crop") && (lower.contains("label") || lower.contains("pdf") || lower.contains("meesho")
+                || lower.contains("flipkart") || lower.contains("amazon")))) {
+            expanded.add("labels");
+            expanded.add("crop");
+            expanded.add("shipping");
+            expanded.add("pdf");
+            expanded.add("merge");
+        }
+        if (lower.contains("profit calculator") || lower.contains("meesho calculator")
+                || lower.contains("commission calculator") || lower.contains("margin calculator")
+                || (lower.contains("calculator") && (lower.contains("profit") || lower.contains("meesho")
+                || lower.contains("rto") || lower.contains("return")))) {
+            expanded.add("calculator");
+            expanded.add("profit");
+            expanded.add("meesho");
+            expanded.add("margin");
+            expanded.add("rto");
         }
         if (lower.contains("live stock") || lower.contains("livestock") || lower.contains("live-stock")
                 || lower.contains("লাইভ") || lower.contains("लाइव स्टॉक")) {

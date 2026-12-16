@@ -17,29 +17,26 @@ public class MockSupportClient implements SupportAiClient {
             return AiReply.escalate(SupportAiPrompts.escalateMessage(locale));
         }
 
-        if (containsAny(msg, "trending", "ট্রেন্ড", "ट्रेंडिंग", "bestseller", "best seller", "viral product")) {
+        if (containsAny(msg, "trending", "ট্রেন্ড", "ट्रेंडिंग", "bestseller", "best seller", "viral product",
+                "trending product", "trending products", "what is selling", "demand product")) {
             return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.TRENDING), true, false);
         }
 
-        if (containsAny(msg, "meesho calculator", "profit calculator", "commission calculator")) {
-            return new AiReply(t(code,
-                    "The Meesho profit calculator estimates selling price, commission, shipping, returns, and profit. Open Tools → Meesho calculator.",
-                    "Meesho ಪ್ರಾಫಿಟ್ ಕ್ಯಾಲ್ಕುಲೇಟರ್ ಮಾರಾಟ ಬೆಲೆ/ಕಮಿಷನ್/ಶಿಪ್ಪಿಂಗ್/ಲಾಭ ಅಂದಾಜು ಮಾಡುತ್ತದೆ. Tools → Meesho calculator ತೆರೆಯಿರಿ.",
-                    "Meesho லாபக் கணிப்பான் விற்பனை விலை/கமிஷன்/லாபத்தை கணக்கிடும். Tools → Meesho calculator திறக்கவும்."), true, false);
+        if (containsAny(msg, "meesho calculator", "profit calculator", "commission calculator", "profit calc",
+                "margin calculator", "rto return", "buyer price", "meesho profit", "selling price calculator")) {
+            return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.CALCULATOR), true, false);
         }
 
         if (containsAny(msg, "extension", "autofill", "chrome extension")) {
             return new AiReply(t(code,
-                    "The Catalog Studio Chrome extension autofills Meesho listing fields from your workspace. Pair it from Extension while signed in.",
-                    "Catalog Studio Chrome ವಿಸ್ತರಣೆ workspace ಉತ್ಪನ್ನಗಳಿಂದ Meesho ಫೀಲ್ಡ್‌ಗಳನ್ನು ಭರ್ತಿ ಮಾಡುತ್ತದೆ. Extension ನಿಂದ pair ಮಾಡಿ.",
-                    "Catalog Studio Chrome நீட்டிப்பு workspace பொருட்களிலிருந்து Meesho புலங்களை நிரப்பும். Extension-இல் pair செய்யவும்."), true, false);
+                    "The Catalog Studio Chrome extension autofills Meesho listing fields from your workspace. Pair it from Extension while signed in. It does not crop shipping-label PDFs — use Seller tools → Label tools for that.",
+                    "Catalog Studio Chrome ವಿಸ್ತರಣೆ workspace ಉತ್ಪನ್ನಗಳಿಂದ Meesho ಫೀಲ್ಡ್‌ಗಳನ್ನು ಭರ್ತಿ ಮಾಡುತ್ತದೆ. Extension ನಿಂದ pair ಮಾಡಿ. ಶಿಪ್ಪಿಂಗ್-ಲೇಬಲ್ crop ಗೆ Label tools ಬಳಸಿ.",
+                    "Catalog Studio Chrome நீட்டிப்பு workspace பொருட்களிலிருந்து Meesho புலங்களை நிரப்பும். Extension-இல் pair செய்யவும். ஷிப்பிங்-லேபிள் crop-க்கு Label tools பயன்படுத்தவும்."), true, false);
         }
 
-        if (containsAny(msg, "label", "crop", "merge pdf", "shipping label")) {
-            return new AiReply(t(code,
-                    "Label tools crop/merge Meesho and Flipkart shipping-label PDFs. Open Tools → Labels.",
-                    "Label ಪರಿಕರಗಳು Meesho/Flipkart ಶಿಪ್ಪಿಂಗ್-ಲೇಬಲ್ PDF crop/merge ಮಾಡುತ್ತವೆ. Tools → Labels ತೆರೆಯಿರಿ.",
-                    "Label கருவிகள் Meesho/Flipkart ஷிப்பிங்-லேபிள் PDF-ஐ crop/merge செய்யும். Tools → Labels திறக்கவும்."), true, false);
+        if (containsAny(msg, "label", "crop", "merge pdf", "shipping label", "label crop", "label tools",
+                "thermal", "prepare shipping", "flipkart label", "meesho label", "amazon label")) {
+            return new AiReply(SupportChatCopy.pick(code, SupportChatCopy.LABEL_CROP), true, false);
         }
 
         if (containsAny(msg, "meesho")) {

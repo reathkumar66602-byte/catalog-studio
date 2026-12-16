@@ -34,6 +34,8 @@ public record PromoCampaignResponse(
         List<String> cities,
         List<String> countries,
         List<Long> interestIds,
+        String audienceMode,
+        List<Long> targetUserIds,
         List<String> channels,
         String audienceBand,
         int recurrenceCount,

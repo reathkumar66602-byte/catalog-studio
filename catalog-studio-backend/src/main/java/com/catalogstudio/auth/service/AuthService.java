@@ -410,13 +410,14 @@ public class AuthService {
     }
 
     private static OtpChallenge.Channel parseNextMobileChannel(String deviceName) {
+        // Default WhatsApp — SMS DLT often accepts without delivering to handset.
         if (!StringUtils.hasText(deviceName)) {
-            return OtpChallenge.Channel.SMS;
+            return OtpChallenge.Channel.WHATSAPP;
         }
         String marker = "nextMobile=";
         int idx = deviceName.indexOf(marker);
         if (idx < 0) {
-            return OtpChallenge.Channel.SMS;
+            return OtpChallenge.Channel.WHATSAPP;
         }
         String raw = deviceName.substring(idx + marker.length()).trim();
         int end = raw.indexOf('|');
@@ -426,11 +427,11 @@ public class AuthService {
         try {
             OtpChallenge.Channel channel = OtpChallenge.Channel.valueOf(raw.toUpperCase());
             if (channel == OtpChallenge.Channel.EMAIL) {
-                return OtpChallenge.Channel.SMS;
+                return OtpChallenge.Channel.WHATSAPP;
             }
             return channel;
         } catch (RuntimeException ex) {
-            return OtpChallenge.Channel.SMS;
+            return OtpChallenge.Channel.WHATSAPP;
         }
     }
 

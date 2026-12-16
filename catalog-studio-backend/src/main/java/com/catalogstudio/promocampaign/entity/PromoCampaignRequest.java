@@ -19,12 +19,16 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
@@ -128,6 +132,16 @@ public class PromoCampaignRequest {
 
     @Column(name = "interest_ids_csv", length = 2000)
     private String interestIdsCsv;
+
+    /** FILTER = demographic filters; SELECTED = explicit target_user_ids. */
+    @Builder.Default
+    @Column(name = "audience_mode", nullable = false, length = 16)
+    private String audienceMode = "FILTER";
+
+    @Builder.Default
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "target_user_ids", nullable = false, columnDefinition = "jsonb")
+    private List<Long> targetUserIds = new ArrayList<>();
 
     @Column(name = "channels_csv", nullable = false, length = 80)
     private String channelsCsv;

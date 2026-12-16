@@ -44,5 +44,9 @@ public record PromoCampaignUpsertRequest(
         List<String> states,
         List<String> cities,
         List<String> countries,
-        List<Long> interestIds
+        List<Long> interestIds,
+        /** FILTER (default) or SELECTED — pick exact people by id. */
+        String audienceMode,
+        /** Explicit recipients when audienceMode=SELECTED (max 2000). */
+        List<Long> targetUserIds
 ) {}

@@ -17,5 +17,7 @@ public record AudiencePreviewRequest(
         List<String> countries,
         List<Long> interestIds,
         String interestMatchMode,
-        List<String> channels
+        List<String> channels,
+        String audienceMode,
+        List<Long> targetUserIds
 ) {}

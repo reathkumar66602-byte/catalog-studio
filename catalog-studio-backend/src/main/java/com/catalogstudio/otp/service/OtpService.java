@@ -182,6 +182,19 @@ public class OtpService {
         }
         switch (channel) {
             case SMS -> {
+                // Prefer WhatsApp when ready: MSG91 often returns success while SMS never lands.
+                if (whatsAppOutboundService.otpConfigured()) {
+                    String waErr = whatsAppOutboundService.sendOtp(challenge.getMobile(), code);
+                    if (waErr == null) {
+                        challenge.setChannel(OtpChallenge.Channel.WHATSAPP);
+                        challengeRepository.save(challenge);
+                        log.info("OTP WhatsApp queued for {} [{}] (preferred over SMS)",
+                                challenge.getMobile(), challenge.getPurpose());
+                        return;
+                    }
+                    log.warn("WhatsApp OTP preferred path failed for {}, falling back to SMS: {}",
+                            challenge.getMobile(), waErr);
+                }
                 String err = smsOutboundService.sendOtp(
                         challenge.getMobile(), code, properties.otp().ttlMinutes());
                 if (err != null) {

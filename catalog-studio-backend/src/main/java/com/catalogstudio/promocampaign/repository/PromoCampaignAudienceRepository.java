@@ -35,6 +35,172 @@ public class PromoCampaignAudienceRepository {
         return count == null ? 0 : count;
     }
 
+    /** Count how many of the given ids are still ACTIVE workspace users. */
+    public long countActiveAmong(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return 0;
+        }
+        Long count = jdbc.queryForObject("""
+                select count(*) from users u
+                where u.status = 'ACTIVE'
+                  and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                  and u.id in (:ids)
+                """, Map.of("ids", userIds), Long.class);
+        return count == null ? 0 : count;
+    }
+
+    public List<Long> findActiveAmong(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        // Preserve caller order.
+        List<Long> found = jdbc.queryForList("""
+                select u.id from users u
+                where u.status = 'ACTIVE'
+                  and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                  and u.id in (:ids)
+                """, Map.of("ids", userIds), Long.class);
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<Long> ok = new java.util.HashSet<>(found);
+        List<Long> ordered = new ArrayList<>(found.size());
+        for (Long id : userIds) {
+            if (id != null && ok.contains(id)) {
+                ordered.add(id);
+            }
+        }
+        return ordered;
+    }
+
+    /**
+     * Prefix / identity search for pick-people UI. Avoids leading-wildcard scans on millions of rows.
+     */
+    public List<Map<String, Object>> searchUsers(String rawQuery, int limit, int offset) {
+        String q = rawQuery == null ? "" : rawQuery.trim();
+        if (q.length() < 2) {
+            return List.of();
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("limit", Math.max(1, Math.min(limit, 50)))
+                .addValue("offset", Math.max(0, offset));
+        String digits = q.replaceAll("\\D+", "");
+        String lower = q.toLowerCase(java.util.Locale.ROOT);
+        String statement;
+        if (q.contains("@")) {
+            statement = """
+                    select u.id, u.uuid, u.name, u.email, u.mobile, u.role
+                    from users u
+                    where u.status = 'ACTIVE'
+                      and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                      and lower(u.email) like :prefix
+                    order by u.created_at desc, u.id desc
+                    limit :limit offset :offset
+                    """;
+            params.addValue("prefix", lower + "%");
+        } else if (digits.length() >= 6) {
+            statement = """
+                    select u.id, u.uuid, u.name, u.email, u.mobile, u.role
+                    from users u
+                    where u.status = 'ACTIVE'
+                      and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                      and u.mobile like :mobilePrefix
+                    order by u.created_at desc, u.id desc
+                    limit :limit offset :offset
+                    """;
+            params.addValue("mobilePrefix", "%" + digits + "%");
+        } else {
+            statement = """
+                    select u.id, u.uuid, u.name, u.email, u.mobile, u.role
+                    from users u
+                    where u.status = 'ACTIVE'
+                      and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                      and (lower(u.name) like :prefix or lower(u.email) like :prefix)
+                    order by u.created_at desc, u.id desc
+                    limit :limit offset :offset
+                    """;
+            params.addValue("prefix", lower + "%");
+        }
+        return jdbc.queryForList(statement, params);
+    }
+
+    public long countSearchUsers(String rawQuery) {
+        String q = rawQuery == null ? "" : rawQuery.trim();
+        if (q.length() < 2) {
+            return 0;
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        String digits = q.replaceAll("\\D+", "");
+        String lower = q.toLowerCase(java.util.Locale.ROOT);
+        String statement;
+        if (q.contains("@")) {
+            statement = """
+                    select count(*) from users u
+                    where u.status = 'ACTIVE'
+                      and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                      and lower(u.email) like :prefix
+                    """;
+            params.addValue("prefix", lower + "%");
+        } else if (digits.length() >= 6) {
+            statement = """
+                    select count(*) from users u
+                    where u.status = 'ACTIVE'
+                      and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                      and u.mobile like :mobilePrefix
+                    """;
+            params.addValue("mobilePrefix", "%" + digits + "%");
+        } else {
+            statement = """
+                    select count(*) from users u
+                    where u.status = 'ACTIVE'
+                      and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                      and (lower(u.name) like :prefix or lower(u.email) like :prefix)
+                    """;
+            params.addValue("prefix", lower + "%");
+        }
+        Long count = jdbc.queryForObject(statement, params, Long.class);
+        return count == null ? 0 : count;
+    }
+
+    /** Resolve pasted emails / mobiles to user ids (exact match, capped). */
+    public List<Map<String, Object>> resolveContacts(Collection<String> emails, Collection<String> mobiles) {
+        if ((emails == null || emails.isEmpty()) && (mobiles == null || mobiles.isEmpty())) {
+            return List.of();
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        StringBuilder sql = new StringBuilder("""
+                select u.id, u.uuid, u.name, u.email, u.mobile, u.role
+                from users u
+                where u.status = 'ACTIVE'
+                  and u.role in ('USER', 'SELLER', 'TEAM_MEMBER')
+                  and (
+                """);
+        List<String> parts = new ArrayList<>();
+        if (emails != null && !emails.isEmpty()) {
+            parts.add("lower(u.email) in (:emails)");
+            params.addValue("emails", emails.stream()
+                    .map(v -> v.trim().toLowerCase(java.util.Locale.ROOT))
+                    .filter(v -> !v.isBlank())
+                    .distinct()
+                    .limit(500)
+                    .toList());
+        }
+        if (mobiles != null && !mobiles.isEmpty()) {
+            parts.add("u.mobile in (:mobiles)");
+            params.addValue("mobiles", mobiles.stream()
+                    .map(v -> v.replaceAll("\\D+", ""))
+                    .filter(v -> v.length() >= 8)
+                    .distinct()
+                    .limit(500)
+                    .toList());
+        }
+        if (parts.isEmpty()) {
+            return List.of();
+        }
+        sql.append(String.join(" or ", parts)).append(") order by u.created_at desc limit 500");
+        return jdbc.queryForList(sql.toString(), params);
+    }
+
     public List<Long> findUserIds(Query query, long offset, int limit) {
         Sql sql = build(query);
         String orderBy = orderByClause(query);

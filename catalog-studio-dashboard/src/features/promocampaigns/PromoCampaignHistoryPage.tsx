@@ -1,21 +1,40 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { History } from "lucide-react";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { promoCampaignApi } from "./api";
+
+const HISTORY_STATUSES = [
+  "COMPLETED",
+  "FAILED",
+  "CANCELLED",
+  "REJECTED",
+  "RUNNING",
+  "SCHEDULED",
+  "PAID",
+  "PENDING_APPROVAL",
+  "APPROVED_AWAITING_PAYMENT",
+  "PAYMENT_EXPIRED",
+  "PAUSED",
+];
 
 function inr(v?: number | null) {
   return `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function PromoCampaignHistoryPage() {
+  const [page, setPage] = useState(0);
+  const pageSize = 20;
+
   const list = useQuery({
-    queryKey: ["promo-campaigns"],
-    queryFn: () => promoCampaignApi.listMine(),
+    queryKey: ["promo-campaigns-history", page, pageSize],
+    queryFn: () => promoCampaignApi.listHistory({ page, size: pageSize, status: HISTORY_STATUSES }),
+    placeholderData: (prev) => prev,
   });
 
-  const rows = (list.data || []).filter((row) =>
-    ["COMPLETED", "FAILED", "CANCELLED", "REJECTED", "RUNNING", "SCHEDULED", "PAID"].includes(row.status),
-  );
+  const rows = list.data?.content || [];
+  const totalPages = list.data?.totalPages ?? 0;
+  const totalElements = list.data?.totalElements ?? 0;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -25,12 +44,6 @@ export function PromoCampaignHistoryPage() {
         </div>
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Promotion history</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Past and in-flight promotions.{" "}
-            <Link className="text-teal-700 underline" to="/promo-campaigns">
-              Create new
-            </Link>
-          </p>
         </div>
       </div>
 
@@ -56,7 +69,8 @@ export function PromoCampaignHistoryPage() {
                 <div className="mt-1 text-xs font-medium text-slate-600">{row.status}</div>
                 <p className="mt-1 line-clamp-2 text-sm text-slate-600">{row.description}</p>
                 <p className="mt-2 text-xs text-slate-500">
-                  {row.channels.join(", ")} · audience {row.audienceBand} ·{" "}
+                  {row.channels.join(", ")} · audience {row.audienceBand}
+                  {row.audienceMode === "SELECTED" ? " · pick people" : ""} ·{" "}
                   {new Date(row.createdAt).toLocaleString()}
                 </p>
               </div>
@@ -65,6 +79,32 @@ export function PromoCampaignHistoryPage() {
           </Link>
         ))}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm">
+          <p className="text-slate-500">
+            {totalElements.toLocaleString("en-IN")} promotions · page {page + 1} of {totalPages}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 0 || list.isFetching}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" /> Prev
+            </button>
+            <button
+              type="button"
+              disabled={page + 1 >= totalPages || list.isFetching}
+              onClick={() => setPage((p) => p + 1)}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 disabled:opacity-40"
+            >
+              Next <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

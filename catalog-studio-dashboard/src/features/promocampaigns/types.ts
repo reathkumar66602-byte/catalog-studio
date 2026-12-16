@@ -115,6 +115,17 @@ export type MarketingConsent = {
   updatedAt: string;
 };
 
+export type AudienceMode = "FILTER" | "SELECTED";
+
+export type AudienceUserHit = {
+  id: number;
+  uuid: string;
+  name: string;
+  email: string;
+  mobile?: string | null;
+  role: string;
+};
+
 export type AudienceTargeting = {
   audienceBand: AudienceBand;
   recipientLimit?: number;
@@ -129,6 +140,8 @@ export type AudienceTargeting = {
   interestIds: number[];
   interestMatchMode: InterestMatchMode;
   channels: PromoChannel[];
+  audienceMode?: AudienceMode;
+  targetUserIds?: number[];
 };
 
 export type AudiencePreview = {
@@ -229,6 +242,8 @@ export type PromoCampaign = {
   cities?: string[];
   countries?: string[];
   interestIds?: number[];
+  audienceMode?: AudienceMode;
+  targetUserIds?: number[];
   channels: PromoChannel[];
   audienceBand: AudienceBand;
   recurrenceCount: number;
@@ -288,4 +303,6 @@ export type PromoUpsert = {
   cities?: string[];
   countries?: string[];
   interestIds?: number[];
+  audienceMode?: AudienceMode;
+  targetUserIds?: number[];
 };

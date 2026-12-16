@@ -5,6 +5,7 @@ import type { AnalysisResult, ApiResponse } from "../../types";
 import { Camera, Upload, X } from "lucide-react";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { CameraCaptureModal } from "../../components/CameraCaptureModal";
+import { useCameraCapture } from "../../components/useCameraCapture";
 
 type FileItem = { file: File; preview: string; primary: boolean };
 
@@ -16,7 +17,7 @@ export function AnalyzePage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const camera = useCameraCapture();
 
   useEffect(() => {
     if (!loading) return;
@@ -112,7 +113,7 @@ export function AnalyzePage() {
           <button
             type="button"
             disabled={remainingSlots <= 0}
-            onClick={() => setCameraOpen(true)}
+            onClick={() => void camera.openCamera()}
             className="inline-flex items-center gap-2 rounded-xl border border-teal-700 bg-white px-4 py-2 text-sm font-medium text-teal-800 disabled:opacity-50 dark:bg-slate-900 dark:text-teal-300"
           >
             <Camera size={16} />
@@ -166,9 +167,12 @@ export function AnalyzePage() {
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <CameraCaptureModal
-        open={cameraOpen}
+        open={camera.open}
+        stream={camera.stream}
+        startError={camera.startError}
         remainingSlots={remainingSlots}
-        onClose={() => setCameraOpen(false)}
+        onClose={camera.close}
+        onRetryLive={camera.retryLive}
         onCapture={(file) => addImageFiles([file])}
       />
     </div>

@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
-import { FlipkartLogo, MeeshoLogo, MergePdfLogo } from "./logos";
+import { AmazonLogo, FlipkartLogo, MeeshoLogo, MergePdfLogo } from "./logos";
 import { useI18n } from "../../i18n/LanguageProvider";
 
 export function ToolCard({ title, children }: { title: string; children: ReactNode }) {
@@ -30,6 +30,7 @@ function useToolPaths() {
   return {
     flipkart: publicMode ? "/shipping-label-crop" : "/tools/labels/flipkart",
     meesho: publicMode ? "/meesho-shipping-label-crop" : "/tools/labels/meesho",
+    amazon: publicMode ? "/amazon-shipping-label-crop" : "/tools/labels/amazon",
     merge: publicMode ? "/merge-pdf" : "/tools/labels/merge",
   };
 }
@@ -52,6 +53,16 @@ export function MeeshoToolLink() {
     <Link to={paths.meesho} className={btn}>
       <MeeshoLogo className="h-8 w-8" />
       {t("land.meCrop")}
+    </Link>
+  );
+}
+
+export function AmazonToolLink() {
+  const paths = useToolPaths();
+  return (
+    <Link to={paths.amazon} className={btn}>
+      <AmazonLogo className="h-8 w-8" />
+      Amazon Label Crop
     </Link>
   );
 }

@@ -14,9 +14,16 @@ import {
 import { detectLabelRegions } from "./detectLayout";
 import { coercePdfBytes } from "./bytes";
 import { fallbackBoxes, flipkartSlipBox, type Box, type LabelMarketplace, type LabelRegion } from "./layoutMath";
+import { appendThankYouCards, normalizeReviewUrl } from "./thankYouCard";
 
 export type PrinterMode = "label" | "a4";
 export type { LabelMarketplace };
+export type CropLabelOptions = {
+  marketplace: LabelMarketplace;
+  printer: PrinterMode;
+  /** Optional store review / feedback URL — adds thank-you + QR cards after labels. */
+  reviewUrl?: string;
+};
 
 const A4: [number, number] = [595.28, 841.89];
 const THERMAL_4X6: [number, number] = [288, 432];
@@ -187,7 +194,7 @@ function placeA4Cell(
 
 export async function cropShippingLabels(
   fileBytes: ArrayBuffer | Uint8Array,
-  options: { marketplace: LabelMarketplace; printer: PrinterMode },
+  options: CropLabelOptions,
 ): Promise<Uint8Array> {
   const source = await PDFDocument.load(coercePdfBytes(fileBytes), { ignoreEncryption: true });
   const detected = await detectLabelRegions(fileBytes, options.marketplace);
@@ -211,7 +218,10 @@ export async function cropShippingLabels(
       labels.push({
         embed: await embedRegion(output, page, { ...region, box }),
         sku: region.sku,
-        rotate90: options.printer === "a4" && options.marketplace === "meesho" && !alreadyFourUp,
+        rotate90:
+          options.printer === "a4"
+          && (options.marketplace === "meesho" || options.marketplace === "amazon")
+          && !alreadyFourUp,
       });
     }
   }
@@ -225,13 +235,22 @@ export async function cropShippingLabels(
       const page = output.addPage(THERMAL_4X6);
       placeThermal(page, label, font);
     }
-    return output.save();
+  } else {
+    for (let i = 0; i < labels.length; i += 4) {
+      const sheet = output.addPage(A4);
+      labels.slice(i, i + 4).forEach((label, index) => {
+        placeA4Cell(sheet, label, index, label.rotate90);
+      });
+    }
   }
 
-  for (let i = 0; i < labels.length; i += 4) {
-    const sheet = output.addPage(A4);
-    labels.slice(i, i + 4).forEach((label, index) => {
-      placeA4Cell(sheet, label, index, label.rotate90);
+  const reviewUrl = normalizeReviewUrl(options.reviewUrl ?? "");
+  if (reviewUrl) {
+    await appendThankYouCards(output, {
+      marketplace: options.marketplace,
+      printer: options.printer,
+      reviewUrl,
+      copies: labels.length,
     });
   }
 

@@ -84,6 +84,53 @@ export const promoCampaignApi = {
 
   listMine: () => data(api.get("/promo-campaigns")) as Promise<PromoCampaign[]>,
 
+  listHistory: (params?: { page?: number; size?: number; status?: string[] }) =>
+    data(
+      api.get("/promo-campaigns/history", {
+        params: {
+          page: params?.page ?? 0,
+          size: params?.size ?? 20,
+          status: params?.status?.length ? params.status.join(",") : undefined,
+        },
+      }),
+    ) as Promise<{
+      content: PromoCampaign[];
+      page: number;
+      size: number;
+      totalElements: number;
+      totalPages: number;
+    }>,
+
+  searchAudienceUsers: (q: string, page = 0, size = 20) =>
+    data(api.get("/promo-campaigns/audience/users", { params: { q, page, size } })) as Promise<{
+      content: Array<{
+        id: number;
+        uuid: string;
+        name: string;
+        email: string;
+        mobile?: string | null;
+        role: string;
+      }>;
+      page: number;
+      size: number;
+      totalElements: number;
+    }>,
+
+  resolveAudienceContacts: (lines: string[]) =>
+    data(api.post("/promo-campaigns/audience/resolve-contacts", { lines })) as Promise<{
+      content: Array<{
+        id: number;
+        uuid: string;
+        name: string;
+        email: string;
+        mobile?: string | null;
+        role: string;
+      }>;
+      page: number;
+      size: number;
+      totalElements: number;
+    }>,
+
   analytics: () => data(api.get("/promo-campaigns/analytics")) as Promise<PromoCampaignAnalytics>,
 
   listPayments: () => data(api.get("/promo-campaigns/payments")) as Promise<PromoPaymentRow[]>,

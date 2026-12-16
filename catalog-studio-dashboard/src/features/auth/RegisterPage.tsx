@@ -134,18 +134,14 @@ export function RegisterPage() {
     setError("");
     try {
       const effectiveRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
-      const preferredChannel =
-        phoneCountry.iso !== "IN" && waReady
-          ? "WHATSAPP"
-          : otpChannel === "WHATSAPP" && waReady
-            ? "WHATSAPP"
-            : otpChannel === "SMS" && smsReady
-              ? "SMS"
-              : waReady
-                ? "WHATSAPP"
-                : smsReady
-                  ? "SMS"
-                  : "WHATSAPP";
+      // Always prefer WhatsApp when ready — SMS may be accepted by MSG91 without handset delivery.
+      const preferredChannel = waReady
+        ? "WHATSAPP"
+        : otpChannel === "SMS" && smsReady
+          ? "SMS"
+          : smsReady
+            ? "SMS"
+            : "WHATSAPP";
       const { data } = await api.post<ApiResponse<AuthFlow>>("/auth/register", {
         email,
         confirmEmail,
@@ -223,18 +219,18 @@ export function RegisterPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={phoneCountry.iso !== "IN" || !smsReady}
+                    disabled={waReady || phoneCountry.iso !== "IN" || !smsReady}
                     onClick={() => setOtpChannel("SMS")}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                       otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
                     } disabled:opacity-40`}
                   >
-                    SMS{smsReady ? "" : " (unavailable)"}
+                    SMS{waReady ? " (use WhatsApp)" : smsReady ? "" : " (unavailable)"}
                   </button>
                 </div>
                 <p className="text-[11px] leading-4 text-slate-500">
                   {waReady
-                    ? "WhatsApp is selected by default. Switch to SMS only if needed. Email verification is always included."
+                    ? "Mobile OTP is sent on WhatsApp (more reliable). Email verification is always included first."
                     : "WhatsApp OTP is unavailable right now. Choose SMS if it is ready, or continue with email."}
                 </p>
               </div>

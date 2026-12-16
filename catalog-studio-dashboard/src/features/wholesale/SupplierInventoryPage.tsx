@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { CameraCaptureModal } from "../../components/CameraCaptureModal";
+import { useCameraCapture } from "../../components/useCameraCapture";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { ManualBillPanel } from "./ManualBillPanel";
 import {
@@ -331,8 +332,8 @@ function StockPanel({ productId }: { productId: string }) {
   const qc = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [photoMessage, setPhotoMessage] = useState("");
-  const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraTaken, setCameraTaken] = useState(0);
+  const camera = useCameraCapture();
 
   const detail = useQuery({
     queryKey: ["ws-my-product", productId],
@@ -445,7 +446,7 @@ function StockPanel({ productId }: { productId: string }) {
           disabled={addPhoto.isPending || remainingPhotoSlots <= 0}
           onClick={() => {
             setCameraTaken(0);
-            setCameraOpen(true);
+            void camera.openCamera();
           }}
           className="inline-flex items-center gap-2 rounded-lg border border-teal-200 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40"
         >
@@ -457,12 +458,15 @@ function StockPanel({ productId }: { productId: string }) {
       </div>
 
       <CameraCaptureModal
-        open={cameraOpen}
+        open={camera.open}
+        stream={camera.stream}
+        startError={camera.startError}
         remainingSlots={remainingPhotoSlots}
         onClose={() => {
-          setCameraOpen(false);
+          camera.close();
           setCameraTaken(0);
         }}
+        onRetryLive={camera.retryLive}
         onCapture={(file) => {
           setCameraTaken((count) => count + 1);
           addPhoto.mutate([file]);
@@ -606,7 +610,7 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
   const [progress, setProgress] = useState("");
   const [aiMessage, setAiMessage] = useState("");
   const [aiError, setAiError] = useState("");
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const camera = useCameraCapture();
   const [bulk, setBulk] = useState({ colorLabel: "", colorHex: "", sizes: "S, M, L, XL", price: "", stock: "10" });
   const autofillSeq = useRef(0);
   const filesRef = useRef<File[]>([]);
@@ -899,7 +903,7 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
           <button
             type="button"
             disabled={analyzing || create.isPending || files.length >= 10}
-            onClick={() => setCameraOpen(true)}
+            onClick={() => void camera.openCamera()}
             className="inline-flex items-center gap-2 rounded-lg border border-teal-700 bg-white px-3 py-1.5 text-sm font-semibold text-teal-800 disabled:opacity-50 dark:bg-slate-900 dark:text-teal-300"
           >
             <Camera size={14} />
@@ -938,9 +942,12 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
       </div>
 
       <CameraCaptureModal
-        open={cameraOpen}
+        open={camera.open}
+        stream={camera.stream}
+        startError={camera.startError}
         remainingSlots={Math.max(0, 10 - files.length)}
-        onClose={() => setCameraOpen(false)}
+        onClose={camera.close}
+        onRetryLive={camera.retryLive}
         onCapture={(file) => {
           void onPhotosSelected([file], "append");
         }}

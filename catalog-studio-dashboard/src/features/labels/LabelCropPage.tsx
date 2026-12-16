@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Download, Printer } from "lucide-react";
+import { printPdfBytes } from "../../utils/printPdf";
 import type { LabelMarketplace, PrinterMode } from "./pdf/cropLabels";
 import { cropShippingLabels } from "./pdf/cropLabels";
 import { cropDownloadName, downloadPdf } from "./pdf/download";
+import { marketplaceReviewLabel, normalizeReviewUrl } from "./pdf/thankYouCard";
 import { FileRow, ToolCard } from "./LabelToolUi";
 
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -15,13 +18,26 @@ type Props = {
   defaultPrinter?: PrinterMode;
 };
 
+function reviewStorageKey(marketplace: LabelMarketplace) {
+  return `cs-label-review-url-${marketplace}`;
+}
+
 export function LabelCropPage({ marketplace, title, description, logo, extraLinks, defaultPrinter = "label" }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [printer, setPrinter] = useState<PrinterMode>(defaultPrinter);
+  const [reviewUrl, setReviewUrl] = useState(() => {
+    try {
+      return localStorage.getItem(reviewStorageKey(marketplace)) || "";
+    } catch {
+      return "";
+    }
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [prepared, setPrepared] = useState<Uint8Array | null>(null);
   const [savedName, setSavedName] = useState("");
+  const [printBusy, setPrintBusy] = useState(false);
+  const [printError, setPrintError] = useState("");
 
   function onChoose(list: FileList | null) {
     const next = list?.[0];
@@ -42,6 +58,18 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
   }
 
   useEffect(() => {
+    try {
+      if (reviewUrl.trim()) {
+        localStorage.setItem(reviewStorageKey(marketplace), reviewUrl.trim());
+      } else {
+        localStorage.removeItem(reviewStorageKey(marketplace));
+      }
+    } catch {
+      // ignore storage failures
+    }
+  }, [marketplace, reviewUrl]);
+
+  useEffect(() => {
     if (!file) {
       setPrepared(null);
       return;
@@ -52,7 +80,15 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     setPrepared(null);
     void (async () => {
       try {
-        const bytes = await cropShippingLabels(await file.arrayBuffer(), { marketplace, printer });
+        const normalized = normalizeReviewUrl(reviewUrl);
+        if (reviewUrl.trim() && !normalized) {
+          throw new Error("Enter a valid http(s) review link, or leave the field empty");
+        }
+        const bytes = await cropShippingLabels(await file.arrayBuffer(), {
+          marketplace,
+          printer,
+          reviewUrl: normalized || undefined,
+        });
         if (!cancelled) setPrepared(bytes);
       } catch (err) {
         if (!cancelled) {
@@ -66,7 +102,7 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     return () => {
       cancelled = true;
     };
-  }, [file, marketplace, printer]);
+  }, [file, marketplace, printer, reviewUrl]);
 
   function save(bytes: Uint8Array) {
     const name = cropDownloadName();
@@ -81,6 +117,25 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     }
     save(prepared);
   }
+
+  async function printPrepared() {
+    if (!prepared) {
+      setPrintError("Prepare labels first");
+      return;
+    }
+    setPrintError("");
+    setPrintBusy(true);
+    try {
+      await printPdfBytes(prepared);
+    } catch (ex) {
+      setPrintError(ex instanceof Error ? ex.message : "Print failed. Try Download instead.");
+    } finally {
+      setPrintBusy(false);
+    }
+  }
+
+  const platform = marketplaceReviewLabel(marketplace);
+  const hasReviewLink = Boolean(normalizeReviewUrl(reviewUrl));
 
   return (
     <ToolCard title={title}>
@@ -116,14 +171,53 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
           A4 Printer
         </label>
       </div>
-      <button
-        type="button"
-        onClick={prepare}
-        disabled={busy || !prepared}
-        className="mt-5 rounded-xl bg-sky-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-900 disabled:opacity-50"
-      >
-        {busy ? "Preparing..." : "Prepare Shipping Labels"}
-      </button>
+
+      <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/60">
+        <label className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+          Review / feedback link (optional)
+        </label>
+        <p className="mt-1 text-xs text-slate-500">
+          Paste your {platform} store review or feedback URL. We generate a QR and add a
+          &quot;Thank you for shopping with us · Rate us 5 star on {platform}&quot; card after each
+          cropped label. Leave empty to keep the existing crop-only PDF.
+        </p>
+        <input
+          type="url"
+          value={reviewUrl}
+          onChange={(e) => setReviewUrl(e.target.value)}
+          placeholder={`https://… your ${platform.toLowerCase()} review link`}
+          className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+        />
+        {hasReviewLink && (
+          <p className="mt-2 text-xs font-medium text-teal-800 dark:text-teal-300">
+            QR thank-you cards will be included for {platform}.
+          </p>
+        )}
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={prepare}
+          disabled={busy || !prepared}
+          className="inline-flex items-center gap-2 rounded-xl bg-sky-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-900 disabled:opacity-50"
+        >
+          <Download className="h-4 w-4" />
+          {busy ? "Preparing..." : "Prepare Shipping Labels"}
+        </button>
+        {prepared && (
+          <button
+            type="button"
+            onClick={() => void printPrepared()}
+            disabled={busy || printBusy}
+            title="Opens your device print dialog (choose a connected printer)"
+            className="inline-flex items-center gap-2 rounded-xl border border-sky-800 px-5 py-2.5 text-sm font-semibold text-sky-900 hover:bg-sky-50 disabled:opacity-50"
+          >
+            <Printer className="h-4 w-4" />
+            {printBusy ? "Printing…" : "Print"}
+          </button>
+        )}
+      </div>
       {savedName && (
         <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
           Saved to Downloads as {savedName}.{" "}
@@ -132,8 +226,14 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
               Download again
             </button>
           )}
+          {hasReviewLink ? (
+            <span className="mt-1 block text-xs text-slate-500">
+              Includes thank-you + QR cards for {platform}.
+            </span>
+          ) : null}
         </p>
       )}
+      {printError && <p className="mt-2 text-sm text-red-600">{printError}</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-6 flex flex-wrap gap-3">{extraLinks}</div>
     </ToolCard>

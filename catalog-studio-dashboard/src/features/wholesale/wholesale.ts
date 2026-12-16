@@ -352,13 +352,18 @@ export function formatDateTime(value?: string | null) {
     : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 }
 
-/** Fetch bill PDF as a blob and trigger a real file download (avoids PWA/SPA navigation). */
-export async function downloadBillPdf(url: string, orderNumber?: string | null) {
+/** Fetch bill PDF as a blob (shared by download + print). */
+export async function fetchBillPdfBlob(url: string) {
   const response = await fetch(url, { credentials: "omit", cache: "no-store" });
   if (!response.ok) {
-    throw new Error("Could not download bill PDF");
+    throw new Error("Could not load bill PDF");
   }
-  const blob = await response.blob();
+  return response.blob();
+}
+
+/** Fetch bill PDF as a blob and trigger a real file download (avoids PWA/SPA navigation). */
+export async function downloadBillPdf(url: string, orderNumber?: string | null) {
+  const blob = await fetchBillPdfBlob(url);
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;

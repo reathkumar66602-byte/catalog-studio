@@ -3,7 +3,9 @@ package com.catalogstudio.promocampaign.controller;
 import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.promocampaign.dto.AudiencePreviewRequest;
 import com.catalogstudio.promocampaign.dto.AudiencePreviewResponse;
+import com.catalogstudio.promocampaign.dto.AudienceUserSearchResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignAnalyticsResponse;
+import com.catalogstudio.promocampaign.dto.PromoCampaignPageResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignCheckoutRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignPaymentResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteRequest;
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -73,6 +76,33 @@ public class PromoCampaignController {
             @Valid @RequestBody AudiencePreviewRequest request
     ) {
         return ApiResponse.ok(audienceService.preview(request));
+    }
+
+    @GetMapping("/audience/users")
+    public ApiResponse<AudienceUserSearchResponse> searchAudienceUsers(
+            @RequestParam(required = false, defaultValue = "") String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ApiResponse.ok(audienceService.searchUsers(q, page, size));
+    }
+
+    @PostMapping("/audience/resolve-contacts")
+    public ApiResponse<AudienceUserSearchResponse> resolveAudienceContacts(
+            @RequestBody Map<String, Object> body
+    ) {
+        Object raw = body == null ? null : body.get("lines");
+        List<String> lines = new java.util.ArrayList<>();
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    lines.add(String.valueOf(item));
+                }
+            }
+        } else if (raw instanceof String text) {
+            lines.add(text);
+        }
+        return ApiResponse.ok(audienceService.resolveContacts(lines));
     }
 
     @PostMapping("/test-send")
@@ -125,6 +155,23 @@ public class PromoCampaignController {
     @GetMapping
     public ApiResponse<List<PromoCampaignResponse>> listMine() {
         return ApiResponse.ok(promoCampaignService.listMine());
+    }
+
+    @GetMapping("/history")
+    public ApiResponse<PromoCampaignPageResponse> history(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status
+    ) {
+        List<String> statuses = new java.util.ArrayList<>();
+        if (status != null && !status.isBlank()) {
+            for (String part : status.split(",")) {
+                if (part != null && !part.isBlank()) {
+                    statuses.add(part.trim());
+                }
+            }
+        }
+        return ApiResponse.ok(promoCampaignService.listMinePaged(page, size, statuses));
     }
 
     @GetMapping(value = "/{id}/invoice", produces = MediaType.TEXT_HTML_VALUE)

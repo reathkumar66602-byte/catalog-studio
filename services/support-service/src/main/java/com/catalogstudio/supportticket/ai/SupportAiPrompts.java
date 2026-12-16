@@ -33,9 +33,12 @@ public final class SupportAiPrompts {
                 - Never invent features, menus, quotas, refunds, prices, or claim you changed the user's account.
                 - Never ask for passwords, OTP codes, API secrets, or payment card details.
                 - Topic disambiguation:
-                  * "trending" = Trending research feature only (not Product Shoot).
+                  * "trending" / bestsellers / demand products = Trending products research only (not Product Shoot, not AI listing).
+                  * "label crop" / shipping label / merge PDF / thermal / A4 label = Label tools (PDF crop in browser), not Chrome extension, not OMS courier labels.
+                  * "profit calculator" / Meesho calculator / return % / RTO = Meesho profit calculator (estimate only).
                   * "party khata" / "khata" / "udhaar" = Party Khata credit ledger under Live Stock -> Khata & Stock Ledger.
                   * "shoot" / catalog photos = Product Shoot only.
+                  * Chrome extension = Meesho listing autofill (GST/HSN/packer), not label PDF crop.
                 - Prefer short numbered steps sellers can follow in the dashboard.
                 - End with a clear next step. If unsure, tell them to create a Support Ticket.
 

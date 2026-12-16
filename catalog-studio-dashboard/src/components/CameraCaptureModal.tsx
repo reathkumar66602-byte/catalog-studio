@@ -1,94 +1,88 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
 import { useI18n } from "../i18n/LanguageProvider";
+import { isStandalonePwa, type CameraStartError } from "./cameraCapture";
+
+export { beginCameraStream, cameraErrorFromUnknown, isStandalonePwa } from "./cameraCapture";
+export type { CameraStartError } from "./cameraCapture";
 
 type Props = {
   open: boolean;
+  /** Live stream from beginCameraStream() started in the Use camera click handler. */
+  stream: MediaStream | null;
+  /** Set when beginCameraStream() failed after the click. */
+  startError: CameraStartError | null;
   remainingSlots: number;
   onClose: () => void;
   onCapture: (file: File) => void;
+  /** Re-request camera from a button inside the modal (has user gesture). */
+  onRetryLive?: () => void;
 };
 
-function isStandalonePwa() {
-  if (typeof window === "undefined") return false;
-  const media = window.matchMedia?.("(display-mode: standalone)")?.matches;
-  const iosStandalone = "standalone" in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-  return Boolean(media || iosStandalone);
+function errorMessageKey(code: CameraStartError) {
+  if (code === "insecure") return "analyze.cameraInsecure" as const;
+  if (code === "unsupported") return "analyze.cameraUnsupported" as const;
+  return "analyze.cameraDenied" as const;
 }
 
-export function CameraCaptureModal({ open, remainingSlots, onClose, onCapture }: Props) {
+export function CameraCaptureModal({
+  open,
+  stream,
+  startError,
+  remainingSlots,
+  onClose,
+  onCapture,
+  onRetryLive,
+}: Props) {
   const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const nativeInputRef = useRef<HTMLInputElement | null>(null);
-  const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [playError, setPlayError] = useState("");
   const [pwaMode] = useState(isStandalonePwa);
 
   useEffect(() => {
-    if (!open) return;
-
-    let cancelled = false;
-    setError("");
-    setReady(false);
-
-    async function startCamera() {
-      if (typeof window !== "undefined" && !window.isSecureContext) {
-        setError(t("analyze.cameraInsecure"));
-        return;
-      }
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setError(t("analyze.cameraUnsupported"));
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        streamRef.current = stream;
-        const video = videoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          video.setAttribute("playsinline", "true");
-          video.setAttribute("webkit-playsinline", "true");
-          await video.play();
-          setReady(true);
-        }
-      } catch {
-        if (!cancelled) {
-          setError(t("analyze.cameraDenied"));
-        }
-      }
+    if (!open) {
+      setReady(false);
+      setPlayError("");
+      return;
     }
 
-    void startCamera();
+    const video = videoRef.current;
+    if (!stream || !video) {
+      setReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPlayError("");
+    setReady(false);
+    video.srcObject = stream;
+    video.setAttribute("playsinline", "true");
+    video.setAttribute("webkit-playsinline", "true");
+
+    void video
+      .play()
+      .then(() => {
+        if (!cancelled) setReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPlayError(t("analyze.cameraDenied"));
+          setReady(false);
+        }
+      });
 
     return () => {
       cancelled = true;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
+      video.srcObject = null;
     };
-  }, [open, t]);
+  }, [open, stream, t]);
+
+  const error = startError ? t(errorMessageKey(startError)) : playError;
 
   function stopAndClose() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
     onClose();
   }
 
@@ -99,7 +93,7 @@ export function CameraCaptureModal({ open, remainingSlots, onClose, onCapture }:
     const width = video.videoWidth || 1280;
     const height = video.videoHeight || 720;
     if (width < 2 || height < 2) {
-      setError(t("analyze.cameraDenied"));
+      setPlayError(t("analyze.cameraDenied"));
       return;
     }
 
@@ -110,7 +104,7 @@ export function CameraCaptureModal({ open, remainingSlots, onClose, onCapture }:
       canvas.height = height;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        setError(t("analyze.cameraUnsupported"));
+        setPlayError(t("analyze.cameraUnsupported"));
         return;
       }
       ctx.drawImage(video, 0, 0, width, height);
@@ -118,7 +112,7 @@ export function CameraCaptureModal({ open, remainingSlots, onClose, onCapture }:
         canvas.toBlob((result) => resolve(result), "image/jpeg", 0.92);
       });
       if (!blob) {
-        setError(t("analyze.cameraUnsupported"));
+        setPlayError(t("analyze.cameraUnsupported"));
         return;
       }
       const file = new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" });
@@ -196,13 +190,24 @@ export function CameraCaptureModal({ open, remainingSlots, onClose, onCapture }:
             >
               {t("analyze.openPhoneCamera")}
             </button>
-            <button
-              type="button"
-              onClick={stopAndClose}
-              className="order-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 sm:order-2 dark:border-slate-600 dark:text-slate-200"
-            >
-              {t("common.close")}
-            </button>
+            {error && onRetryLive ? (
+              <button
+                type="button"
+                onClick={onRetryLive}
+                disabled={remainingSlots <= 0}
+                className="order-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 sm:order-2 dark:border-slate-600 dark:text-slate-200 disabled:opacity-60"
+              >
+                {t("analyze.useCamera")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopAndClose}
+                className="order-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 sm:order-2 dark:border-slate-600 dark:text-slate-200"
+              >
+                {t("common.close")}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void capture()}

@@ -1,8 +1,24 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFName, StandardFonts, rgb } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { cropShippingLabels, labelBoxes } from "./cropLabels";
 import { cropDownloadName } from "./download";
 import { mergePdfs } from "./mergePdfs";
+
+function countEmbeddedImages(doc: PDFDocument) {
+  let count = 0;
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    const dict = (obj as { dict?: { get: (name: PDFName) => unknown } }).dict;
+    if (!dict || typeof dict.get !== "function") continue;
+    const subtype = dict.get(PDFName.of("Subtype"));
+    const width = dict.get(PDFName.of("Width"));
+    const height = dict.get(PDFName.of("Height"));
+    const subtypeText = String(subtype ?? "");
+    if (subtypeText.includes("Image") && width != null && height != null) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 async function samplePage(text: string, size: [number, number] = [595.28, 841.89]) {
   const doc = await PDFDocument.create();
@@ -85,5 +101,67 @@ describe("cropShippingLabels", () => {
     const cropped = await cropShippingLabels(bytes, { marketplace: "meesho", printer: "label" });
     const doc = await PDFDocument.load(cropped);
     expect(doc.getPageCount()).toBe(1);
+  });
+
+  it("keeps crop-only PDF when review URL is empty", async () => {
+    const bytes = await samplePage("Meesho SKU ABC123");
+    const cropped = await cropShippingLabels(bytes, {
+      marketplace: "meesho",
+      printer: "label",
+      reviewUrl: "",
+    });
+    const doc = await PDFDocument.load(cropped);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it("appends one thank-you QR page per label when review URL is set", async () => {
+    const a = await samplePage("Flipkart 1");
+    const b = await samplePage("Flipkart 2");
+    const merged = await mergePdfs([a, b]);
+    const without = await cropShippingLabels(merged, {
+      marketplace: "flipkart",
+      printer: "label",
+    });
+    const cropped = await cropShippingLabels(merged, {
+      marketplace: "flipkart",
+      printer: "label",
+      reviewUrl: "https://www.flipkart.com/account/orders",
+    });
+    const doc = await PDFDocument.load(cropped);
+    const docWithout = await PDFDocument.load(without);
+    // 2 thermal labels + 2 thank-you inserts
+    expect(doc.getPageCount()).toBe(4);
+    expect(docWithout.getPageCount()).toBe(2);
+    // QR PNG must be embedded as Image XObjects (Width x Height present).
+    const imageCount = countEmbeddedImages(doc);
+    expect(imageCount).toBeGreaterThanOrEqual(1);
+    expect(cropped.byteLength).toBeGreaterThan(without.byteLength);
+  });
+
+  it("adds Amazon thank-you cards without breaking A4 crop", async () => {
+    const src = await PDFDocument.create();
+    const font = await src.embedFont(StandardFonts.Helvetica);
+    const page = src.addPage([595.28, 841.89]);
+    page.drawText("Customer Address", { x: 19, y: 812, size: 10, font });
+    page.drawText("TAX INVOICE", { x: 266, y: 482, size: 10, font });
+    const cropped = await cropShippingLabels(await src.save(), {
+      marketplace: "amazon",
+      printer: "a4",
+      reviewUrl: "amazon.in/review",
+    });
+    const doc = await PDFDocument.load(cropped);
+    expect(doc.getPageCount()).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("review URL normalize", () => {
+  it("accepts bare domains and rejects junk", async () => {
+    const { normalizeReviewUrl, marketplaceReviewLabel } = await import("./thankYouCard");
+    expect(normalizeReviewUrl("https://meesho.com/store")).toContain("https://");
+    expect(normalizeReviewUrl("meesho.com/store")).toContain("https://meesho.com");
+    expect(normalizeReviewUrl("not a url")).toBeNull();
+    expect(marketplaceReviewLabel("meesho")).toBe("MEESHO");
+    expect(marketplaceReviewLabel("flipkart")).toBe("FLIPKART");
+    expect(marketplaceReviewLabel("amazon")).toBe("AMAZON");
   });
 });

@@ -1,11 +1,9 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
-import { FlipkartLogo, MeeshoLogo, MergePdfLogo } from "./logos";
-import { useSite } from "../site/useSite";
+import { AmazonLogo, FlipkartLogo, MeeshoLogo, MergePdfLogo } from "./logos";
 import { useI18n } from "../../i18n/LanguageProvider";
 
 export function LabelsHubPage() {
-  const site = useSite();
   const { t } = useI18n();
   const tools = [
     {
@@ -23,6 +21,14 @@ export function LabelsHubPage() {
       hint: t("land.meHint"),
       logo: <MeeshoLogo className="h-12 w-12 sm:h-14 sm:w-14" />,
       rail: "bg-[#f43397]",
+    },
+    {
+      to: "/tools/labels/amazon",
+      label: "Amazon Label Crop",
+      text: "Crop Amazon shipping labels and optionally add a thank-you + review QR card.",
+      hint: "Thermal or A4 · optional review QR",
+      logo: <AmazonLogo className="h-12 w-12 sm:h-14 sm:w-14" />,
+      rail: "bg-[#ff9900]",
     },
     {
       to: "/tools/labels/merge",

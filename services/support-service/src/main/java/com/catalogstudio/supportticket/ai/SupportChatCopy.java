@@ -123,18 +123,113 @@ final class SupportChatCopy {
     );
 
     static final Map<String, String> TRENDING = Map.ofEntries(
-            Map.entry("en", "Trending in Catalog Studio shows researched marketplace products (Meesho, Flipkart, Amazon). Open Trending, pick a marketplace and category. This is market research — not Product Shoot / photo AI."),
-            Map.entry("hi", "Catalog Studio का Trending फीचर Meesho, Flipkart, Amazon पर मांग वाले प्रोडक्ट दिखाता है। Dashboard में Trending खोलें। यह मार्केट रिसर्च है — Product Shoot नहीं।"),
-            Map.entry("bn", "Catalog Studio-এর Trending-এ Meesho, Flipkart, Amazon-এর চাহিদাসম্পন্ন পণ্য দেখা যায়। Dashboard-এ Trending খুলুন। এটি মার্কেট রিসার্চ—Product Shoot নয়।"),
-            Map.entry("kn", "Catalog Studio Trending Meesho, Flipkart, Amazon ಬೇಡಿಕೆಯ ಉತ್ಪನ್ನಗಳನ್ನು ತೋರಿಸುತ್ತದೆ। Dashboard → Trending ತೆರೆಯಿರಿ। ಇದು ಮಾರುಕಟ್ಟೆ ಸಂಶೋಧನೆ — Product Shoot ಅಲ್ಲ।"),
-            Map.entry("ta", "Catalog Studio Trending Meesho, Flipkart, Amazon தேவை பொருட்களைக் காட்டும். Dashboard → Trending திறக்கவும். இது சந்தை ஆராய்ச்சி — Product Shoot அல்ல."),
-            Map.entry("mr", "Catalog Studio Trending Meesho, Flipkart, Amazon मागणी उत्पादने दाखवते. Dashboard → Trending उघडा. हे मार्केट रिसर्च आहे — Product Shoot नाही."),
-            Map.entry("gu", "Catalog Studio Trending Meesho, Flipkart, Amazon માંગવાળી પ્રોડક્ટ બતાવે છે. Dashboard → Trending ખોલો. આ માર્કેટ રિસર્ચ છે — Product Shoot નહીં."),
-            Map.entry("pa", "Catalog Studio Trending Meesho, Flipkart, Amazon ਮੰਗ ਵਾਲੇ ਉਤਪਾਦ ਵਿਖਾਉਂਦਾ ਹੈ। Dashboard → Trending ਖੋਲ੍ਹੋ। ਇਹ ਮਾਰਕੀਟ ਰਿਸਰਚ ਹੈ — Product Shoot ਨਹੀਂ।"),
-            Map.entry("ur", "Catalog Studio Trending Meesho, Flipkart, Amazon کی مانگ والے پروڈکٹس دکھاتا ہے۔ Dashboard → Trending کھولیں۔ یہ مارکیٹ ریسرچ ہے — Product Shoot نہیں۔"),
-            Map.entry("or", "Catalog Studio Trending Meesho, Flipkart, Amazon ଚାହିଦା ଉତ୍ପାଦ ଦେଖାଏ। Dashboard → Trending ଖୋଲନ୍ତୁ। ଏହା ମାର୍କେଟ ରିସର୍ଚ୍ଚ — Product Shoot ନୁହେଁ।"),
-            Map.entry("ja", "Catalog StudioのTrendingはMeesho/Flipkart/Amazonの需要商品を示します。Dashboard → Trendingを開いてください。市場調査でありProduct Shootではありません。"),
-            Map.entry("zh", "Catalog Studio 的 Trending 展示 Meesho/Flipkart/Amazon 热门商品。打开 Dashboard → Trending。这是市场研究，不是 Product Shoot。")
+            Map.entry("en", """
+                    Trending products is Catalog Studio marketplace research (not Product Shoot / AI photos).
+
+                    How to use:
+                    1) Open Seller tools → Trending products (/trending). Login + active plan required.
+                    2) Choose Flipkart (default), Amazon, or Meesho.
+                    3) Pick a category (or All products). Browse 10 listings per page; use Next/Previous for more.
+                    4) Each card shows rank, image, title, price/MRP, rating/reviews when available.
+                    5) Tap Open listing to view the live marketplace page.
+
+                    Notes: last 10 results per marketplace+category can be saved; Shoot is for AI catalog photos; Product analysis is for AI titles from your photos. If Trending opens Subscription, recharge your plan. Still stuck? Create a Support Ticket with marketplace + category + time.
+                    """.trim()),
+            Map.entry("hi", """
+                    Trending products मार्केट रिसर्च है (Product Shoot / AI फोटो नहीं)।
+
+                    1) Seller tools → Trending products खोलें (लॉगिन + सक्रिय प्लान)।
+                    2) Flipkart / Amazon / Meesho चुनें।
+                    3) कैटेगरी चुनें; हर पेज पर 10 लिस्टिंग; Open listing से मार्केटपेज खोलें।
+                    4) कार्ड में रैंक, कीमत, रेटिंग दिख सकती है।
+
+                    Shoot = AI कैटलॉग फोटो। प्लान खत्म हो तो Subscription पर रीचार्ज करें। मदद न मिले तो Support Ticket बनाएं।
+                    """.trim()),
+            Map.entry("bn", "Trending হলো মার্কেটপ্লেস রিসার্চ (Product Shoot নয়)। Seller tools → Trending products খুলে Flipkart/Amazon/Meesho ও ক্যাটেগরি বেছে নিন; Open listing দিয়ে লাইভ পেজ খুলুন। প্ল্যান না থাকলে Subscription রিচার্জ করুন।"),
+            Map.entry("kn", "Trending ಮಾರುಕಟ್ಟೆ ಸಂಶೋಧನೆ (Product Shoot ಅಲ್ಲ). Seller tools → Trending products ತೆರೆಯಿರಿ; Flipkart/Amazon/Meesho ಮತ್ತು ವರ್ಗ ಆಯ್ಕೆ; Open listing ಒತ್ತಿ. ಪ್ಲಾನ್ ಇಲ್ಲದಿದ್ದರೆ Subscription."),
+            Map.entry("ta", "Trending சந்தை ஆராய்ச்சி (Product Shoot அல்ல). Seller tools → Trending products திறந்து Flipkart/Amazon/Meesho + வகை தேர்வு; Open listing. திட்டம் இல்லை என்றால் Subscription."),
+            Map.entry("mr", "Trending मार्केट रिसर्च आहे (Product Shoot नाही). Seller tools → Trending products उघडा; Flipkart/Amazon/Meesho व श्रेणी निवडा; Open listing. प्लॅन नसेल तर Subscription."),
+            Map.entry("gu", "Trending માર્કેટ રિસર્ચ છે (Product Shoot નહીં). Seller tools → Trending products; Flipkart/Amazon/Meesho + કેટેગરી; Open listing. પ્લાન ન હોય તો Subscription."),
+            Map.entry("pa", "Trending ਮਾਰਕੀਟ ਰਿਸਰਚ ਹੈ (Product Shoot ਨਹੀਂ). Seller tools → Trending products; Flipkart/Amazon/Meesho + ਕੈਟਾਗਰੀ; Open listing. ਪਲਾਨ ਨਾ ਹੋਵੇ ਤਾਂ Subscription."),
+            Map.entry("ur", "Trending مارکیٹ ریسرچ ہے (Product Shoot نہیں). Seller tools → Trending products; Flipkart/Amazon/Meesho + کیٹیگری; Open listing. پلان نہ ہو تو Subscription."),
+            Map.entry("or", "Trending ମାର୍କେଟ ରିସର୍ଚ୍ଚ (Product Shoot ନୁହେଁ). Seller tools → Trending products; Flipkart/Amazon/Meesho + କ୍ୟାଟେଗୋରୀ; Open listing."),
+            Map.entry("ja", "Trendingは市場調査です（Product Shootではありません）。Seller tools → Trending productsでFlipkart/Amazon/Meeshoとカテゴリを選び、Open listingで店舗ページを開きます。"),
+            Map.entry("zh", "Trending 是市场研究（不是 Product Shoot）。打开 Seller tools → Trending products，选择 Flipkart/Amazon/Meesho 与类目，用 Open listing 打开店铺页。")
+    );
+
+    static final Map<String, String> LABEL_CROP = Map.ofEntries(
+            Map.entry("en", """
+                    Label tools crop marketplace shipping-label PDFs (Flipkart, Meesho, Amazon) and can merge PDFs. Processing stays in your browser.
+
+                    Steps:
+                    1) Seller tools → Label tools (/tools/labels).
+                    2) Open Flipkart / Meesho / Amazon Label Crop.
+                    3) Upload one PDF (max 40 MB).
+                    4) Choose Label Printer (4×6 thermal) or A4 (up to 4 labels/sheet).
+                    5) Optional review/feedback URL adds thank-you + QR pages.
+                    6) Click Prepare Shipping Labels and download the cropped PDF.
+
+                    Merge PDF: select 2–40 PDFs (25 MB each), merge in selection order.
+                    Not the Chrome extension (Extension autofills Meesho listing fields only).
+                    Need recharge / plan for access. Crop wrong? Ticket with marketplace + printer mode + screenshot.
+                    """.trim()),
+            Map.entry("hi", """
+                    Label tools शिपिंग-लेबल PDF क्रॉप करते हैं (Flipkart / Meesho / Amazon)। प्रोसेसिंग आपके ब्राउज़र में रहती है।
+
+                    1) Seller tools → Label tools
+                    2) Flipkart / Meesho / Amazon Label Crop खोलें
+                    3) एक PDF अपलोड (अधिकतम 40 MB)
+                    4) Label Printer (4×6) या A4 चुनें
+                    5) Prepare Shipping Labels → डाउनलोड
+
+                    Merge PDF: 2–40 फ़ाइलें। Chrome extension अलग है (Meesho autofill)। प्लान/रीचार्ज ज़रूरी।
+                    """.trim()),
+            Map.entry("bn", "Label tools শিপিং-লেবেল PDF ক্রপ করে (Flipkart/Meesho/Amazon)। Seller tools → Label tools → PDF আপলোড (৪০ MB) → Label Printer বা A4 → Prepare Shipping Labels। Merge PDF আলাদা। Chrome extension আলাদা (Meesho autofill)।"),
+            Map.entry("kn", "Label tools ಶಿಪ್ಪಿಂಗ್-ಲೇಬಲ್ PDF crop ಮಾಡುತ್ತವೆ. Seller tools → Label tools → PDF (40 MB) → Label Printer/A4 → Prepare Shipping Labels. Merge PDF / Chrome extension ಬೇರೆ."),
+            Map.entry("ta", "Label tools ஷிப்பிங்-லேபிள் PDF crop செய்யும். Seller tools → Label tools → PDF (40 MB) → Label Printer/A4 → Prepare Shipping Labels. Merge PDF / Chrome extension தனி."),
+            Map.entry("mr", "Label tools शिपिंग-लेबल PDF क्रॉप करतात. Seller tools → Label tools → PDF (40 MB) → Label Printer/A4 → Prepare Shipping Labels. Merge PDF / Chrome extension वेगळे."),
+            Map.entry("gu", "Label tools શિપિંગ-લેબલ PDF ક્રોપ કરે છે. Seller tools → Label tools. Merge PDF અને Chrome extension અલગ છે."),
+            Map.entry("pa", "Label tools ਸ਼ਿਪਿੰਗ-ਲੇਬਲ PDF ਕ੍ਰਾਪ ਕਰਦੇ ਹਨ. Seller tools → Label tools. Merge PDF / Chrome extension ਵੱਖ ਹਨ."),
+            Map.entry("ur", "Label tools شپنگ لیبل PDF کراپ کرتے ہیں۔ Seller tools → Label tools. Merge PDF اور Chrome extension الگ ہیں۔"),
+            Map.entry("or", "Label tools ଶିପିଂ-ଲେବଲ୍ PDF crop କରେ. Seller tools → Label tools."),
+            Map.entry("ja", "Label toolsは配送ラベルPDFを切り抜きます。Seller tools → Label tools。Merge PDFとChrome拡張は別機能です。"),
+            Map.entry("zh", "Label tools 裁切物流面单 PDF。打开 Seller tools → Label tools。Merge PDF 与 Chrome 扩展是不同功能。")
+    );
+
+    static final Map<String, String> CALCULATOR = Map.ofEntries(
+            Map.entry("en", """
+                    Meesho profit calculator estimates margins before you list. It does not place Meesho orders.
+
+                    Open: Seller tools → Meesho calculator (/tools/meesho-calculator) or public /calculator.
+
+                    Enter selling price, product cost, GST %, commission %, shipping ₹, packing ₹, ads ₹, daily units.
+                    Return and RTO each have a % or ₹ toggle:
+                    - Return % = share of selling price; Return ₹ = flat cost per order
+                    - RTO % = share of packing; RTO ₹ = flat cost per order
+                    GST registered adds ITC back on the GST line.
+                    Monthly units = 30 × daily. Buyer price = selling + shipping.
+
+                    Profit ≈ selling − commission − ads − GST − return − product cost − packing − RTO (+ GST if ITC).
+                    Menu missing? Check plan feature access. Need help on a SKU? Create a Support Ticket.
+                    """.trim()),
+            Map.entry("hi", """
+                    Meesho profit calculator लिस्टिंग से पहले मार्जिन अनुमान लगाता है (ऑर्डर नहीं लगाता)।
+
+                    खोलें: Seller tools → Meesho calculator या /calculator
+                    बेचने की कीमत, लागत, GST%, कमीशन%, शिपिंग, पैकिंग, ऐड्स, दैनिक यूनिट भरें।
+                    Return और RTO पर % या ₹ चुन सकते हैं।
+                    मासिक यूनिट = 30 × दैनिक। बायर प्राइस = बिक्री + शिपिंग।
+                    """.trim()),
+            Map.entry("bn", "Meesho profit calculator মার্জিন অনুমান করে (অর্ডার দেয় না)। Seller tools → Meesho calculator। Return/RTO-তে % বা ₹ বেছে নিন। Buyer price = বিক্রয় + শিপিং।"),
+            Map.entry("kn", "Meesho profit calculator ಮಾರ್ಜಿನ್ ಅಂದಾಜು (ಆರ್ಡರ್ ಇಡುವುದಿಲ್ಲ). Seller tools → Meesho calculator. Return/RTO ಗೆ % ಅಥವಾ ₹. Buyer price = ಮಾರಾಟ + ಶಿಪ್ಪಿಂಗ್."),
+            Map.entry("ta", "Meesho profit calculator மார்ஜின் மதிப்பீடு (ஆர்டர் இடாது). Seller tools → Meesho calculator. Return/RTO-க்கு % அல்லது ₹. Buyer price = விற்பனை + ஷிப்பிங்."),
+            Map.entry("mr", "Meesho profit calculator मार्जिन अंदाज (ऑर्डर देत नाही). Seller tools → Meesho calculator. Return/RTO साठी % किंवा ₹. Buyer price = विक्री + शिपिंग."),
+            Map.entry("gu", "Meesho profit calculator માર્જિન અંદાજ. Seller tools → Meesho calculator. Return/RTO માટે % અથવા ₹."),
+            Map.entry("pa", "Meesho profit calculator ਮਾਰਜਿਨ ਅਨੁਮਾਨ. Seller tools → Meesho calculator. Return/RTO ਲਈ % ਜਾਂ ₹."),
+            Map.entry("ur", "Meesho profit calculator مارجن کا اندازہ۔ Seller tools → Meesho calculator۔ Return/RTO کے لیے % یا ₹."),
+            Map.entry("or", "Meesho profit calculator ମାର୍ଜିନ୍ ଅନୁମାନ. Seller tools → Meesho calculator."),
+            Map.entry("ja", "Meesho利益計算機はマージン見積もりです（注文はしません）。Seller tools → Meesho calculator。Return/RTOは%または₹。"),
+            Map.entry("zh", "Meesho 利润计算器用于估算毛利（不下单）。Seller tools → Meesho calculator。Return/RTO 可选 % 或 ₹。")
     );
 
     static final Map<String, String> BILLING = Map.ofEntries(

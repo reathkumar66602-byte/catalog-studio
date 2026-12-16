@@ -52,6 +52,8 @@ public final class PromoCampaignMapper {
                 csv(request.getCitiesCsv()),
                 csv(request.getCountriesCsv()),
                 longCsv(request.getInterestIdsCsv()),
+                request.getAudienceMode() == null ? "FILTER" : request.getAudienceMode(),
+                request.getTargetUserIds() == null ? List.of() : List.copyOf(request.getTargetUserIds()),
                 PromoCampaignQuoteService.channelsFromCsv(request.getChannelsCsv()),
                 request.getAudienceBand(),
                 request.getRecurrenceCount(),

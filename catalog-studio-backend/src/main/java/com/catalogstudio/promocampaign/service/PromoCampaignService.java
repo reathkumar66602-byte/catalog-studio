@@ -1,6 +1,7 @@
 package com.catalogstudio.promocampaign.service;
 
 import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.promocampaign.dto.PromoCampaignPageResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteRequest;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteResponse;
 import com.catalogstudio.promocampaign.dto.PromoCampaignResponse;
@@ -29,6 +30,7 @@ import com.catalogstudio.storage.StorageService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +40,9 @@ import java.util.UUID;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.ScheduleStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -97,9 +102,49 @@ public class PromoCampaignService {
     @Transactional(readOnly = true)
     public List<PromoCampaignResponse> listMine() {
         Long userId = SecurityUtils.currentUserId();
+        // Lightweight: skip per-row images/schedules/payment lookups (N+1).
         return requestRepository.findByRequester_IdOrderByCreatedAtDesc(userId).stream()
-                .map(this::toResponse)
+                .map(this::toListResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PromoCampaignPageResponse listMinePaged(int page, int size, List<String> statuses) {
+        Long userId = SecurityUtils.currentUserId();
+        int boundedSize = Math.max(1, Math.min(size <= 0 ? 20 : size, 50));
+        int boundedPage = Math.max(0, page);
+        Pageable pageable = PageRequest.of(boundedPage, boundedSize);
+        Page<PromoCampaignRequest> result;
+        if (statuses == null || statuses.isEmpty()) {
+            result = requestRepository.findByRequester_IdOrderByCreatedAtDesc(userId, pageable);
+        } else {
+            List<RequestStatus> parsed = new ArrayList<>();
+            for (String raw : statuses) {
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                try {
+                    parsed.add(RequestStatus.valueOf(raw.trim().toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException ignored) {
+                    // skip unknown
+                }
+            }
+            if (parsed.isEmpty()) {
+                result = requestRepository.findByRequester_IdOrderByCreatedAtDesc(userId, pageable);
+            } else {
+                result = requestRepository.findByRequester_IdAndStatusInOrderByCreatedAtDesc(
+                        userId, parsed, pageable);
+            }
+        }
+        List<PromoCampaignResponse> content = result.getContent().stream()
+                .map(this::toListResponse)
+                .toList();
+        return new PromoCampaignPageResponse(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages());
     }
 
     @Transactional(readOnly = true)
@@ -241,7 +286,12 @@ public class PromoCampaignService {
         if (!StringUtils.hasText(request.getDescription())) {
             throw ApiException.badRequest("Description is required");
         }
-        if (AudienceBand.fromCode(request.getAudienceBand()) == AudienceBand.CUSTOM
+        if (PromoCampaignAudienceService.isSelectedMode(request.getAudienceMode())) {
+            List<Long> selected = PromoCampaignAudienceService.normalizeSelectedIds(request.getTargetUserIds());
+            if (selected.isEmpty()) {
+                throw ApiException.badRequest("Select at least one person for Pick people audience");
+            }
+        } else if (AudienceBand.fromCode(request.getAudienceBand()) == AudienceBand.CUSTOM
                 && request.getRecipientLimit() == null) {
             throw ApiException.badRequest("recipientLimit is required for CUSTOM audience");
         }
@@ -266,12 +316,19 @@ public class PromoCampaignService {
     }
 
     private void freezeQuote(PromoCampaignRequest request, PromoCampaignUpsertRequest body) {
+        boolean selected = PromoCampaignAudienceService.isSelectedMode(body.audienceMode());
+        Integer recipientLimit = selected
+                ? PromoCampaignAudienceService.normalizeSelectedIds(body.targetUserIds()).size()
+                : body.recipientLimit();
+        if (selected && recipientLimit != null && recipientLimit == 0) {
+            recipientLimit = body.recipientLimit();
+        }
         PromoCampaignQuoteResponse quote = quoteService.quote(new PromoCampaignQuoteRequest(
                 body.channels(),
-                body.audienceBand(),
+                selected ? AudienceBand.CUSTOM.code() : body.audienceBand(),
                 body.recurrenceCount(),
                 body.intervalClass(),
-                body.recipientLimit()
+                recipientLimit
         ));
         applyQuote(request, quote);
     }
@@ -349,6 +406,31 @@ public class PromoCampaignService {
         request.setPriority(body.priority() == null ? 0 : body.priority());
         request.setCouponCode(trimToNull(body.couponCode()));
         request.setDiscountDetails(trimToNull(body.discountDetails()));
+        boolean selected = PromoCampaignAudienceService.isSelectedMode(body.audienceMode());
+        List<Long> targetIds = selected
+                ? PromoCampaignAudienceService.normalizeSelectedIds(body.targetUserIds())
+                : List.of();
+        if (selected && targetIds.isEmpty() && Boolean.TRUE.equals(body.submit())) {
+            throw ApiException.badRequest("Select at least one person when using Pick people");
+        }
+        request.setAudienceMode(selected ? "SELECTED" : "FILTER");
+        request.setTargetUserIds(new ArrayList<>(targetIds));
+        if (selected) {
+            request.setAudienceBand(AudienceBand.CUSTOM.code());
+            request.setRecipientLimit(targetIds.isEmpty() ? body.recipientLimit() : targetIds.size());
+            request.setRegistrationSort("ALL");
+            request.setRegisteredFrom(null);
+            request.setRegisteredTo(null);
+            request.setMidJoinDate(null);
+            request.setInterestMatchMode("OR");
+            request.setAccountTypesCsv("ALL");
+            request.setStatesCsv(null);
+            request.setCitiesCsv(null);
+            request.setCountriesCsv(null);
+            request.setInterestIdsCsv(null);
+            return request;
+        }
+
         request.setRecipientLimit(body.recipientLimit());
         String sortMode = targetingValue(
                 body.registrationSort(),
@@ -476,5 +558,10 @@ public class PromoCampaignService {
         List<PromoCampaignSchedule> schedules =
                 scheduleRepository.findByRequest_IdOrderByWaveIndexAsc(request.getId());
         return PromoCampaignMapper.toResponse(request, images, payment, schedules);
+    }
+
+    /** List/history cards — no N+1 image/schedule/payment queries. */
+    PromoCampaignResponse toListResponse(PromoCampaignRequest request) {
+        return PromoCampaignMapper.toResponse(request, List.of(), null, List.of());
     }
 }

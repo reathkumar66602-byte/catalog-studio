@@ -33,6 +33,7 @@ import { LabelsHubPage } from "./features/labels/LabelsHubPage";
 import { MergePdfPage } from "./features/labels/MergePdfPage";
 import { MeeshoCropPage } from "./features/labels/MeeshoCropPage";
 import { FlipkartCropPage } from "./features/labels/FlipkartCropPage";
+import { AmazonCropPage } from "./features/labels/AmazonCropPage";
 import { MeeshoCalculatorPage } from "./features/calculator/MeeshoCalculatorPage";
 import { ShootPage } from "./features/shoot/ShootPage";
 import { TrendingPage } from "./features/trending/TrendingPage";
@@ -72,6 +73,7 @@ import { BillingAdminPage } from "./features/admin/BillingAdminPage";
 import { ReferralsPage } from "./features/referrals/ReferralsPage";
 import { AdminPaymentsPage } from "./features/admin/AdminPaymentsPage";
 import { CloudCostAdminPage } from "./features/admin/CloudCostAdminPage";
+import { IntegrationsAdminPage } from "./features/admin/IntegrationsAdminPage";
 import { UsersAdminPage } from "./features/admin/UsersAdminPage";
 import { AccessAdminPage } from "./features/admin/AccessAdminPage";
 import { StaffAdminPage } from "./features/admin/StaffAdminPage";
@@ -103,6 +105,7 @@ export default function App() {
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/shipping-label-crop" element={<GuestToolRedirect to="/tools/labels/flipkart" />} />
                 <Route path="/meesho-shipping-label-crop" element={<GuestToolRedirect to="/tools/labels/meesho" />} />
+                <Route path="/amazon-shipping-label-crop" element={<GuestToolRedirect to="/tools/labels/amazon" />} />
                 <Route path="/merge-pdf" element={<GuestToolRedirect to="/tools/labels/merge" />} />
                 <Route path="/calculator" element={<GuestToolRedirect to="/tools/meesho-calculator" />} />
                 <Route path="/chrome-extension" element={<ExtensionMarketingPage />} />
@@ -143,6 +146,7 @@ export default function App() {
                     <Route path="/tools/labels/merge" element={<MergePdfPage />} />
                     <Route path="/tools/labels/meesho" element={<MeeshoCropPage />} />
                     <Route path="/tools/labels/flipkart" element={<FlipkartCropPage />} />
+                    <Route path="/tools/labels/amazon" element={<AmazonCropPage />} />
                   </Route>
                   <Route element={<FeatureRoute feature="meesho_calculator" />}>
                     <Route path="/tools/meesho-calculator" element={<MeeshoCalculatorPage />} />
@@ -218,6 +222,7 @@ export default function App() {
                   <Route element={<SuperAdminRoute />}>
                     <Route path="/admin/staff" element={<StaffAdminPage />} />
                     <Route path="/admin/cloud-cost" element={<CloudCostAdminPage />} />
+                    <Route path="/admin/integrations" element={<IntegrationsAdminPage />} />
                     <Route path="/admin/support-settings" element={<SupportSettingsAdminPage />} />
                   </Route>
                   </Route>

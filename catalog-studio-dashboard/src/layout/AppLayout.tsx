@@ -25,6 +25,7 @@ import {
   Package,
   PackageCheck,
   PlayCircle,
+  Plug,
   BookMarked,
   BookOpen,
   GraduationCap,
@@ -270,6 +271,7 @@ export function AppLayout() {
       { to: "/admin/audit-logs", label: "Audit logs", icon: Shield },
       { to: "/admin/system-health", label: "System health", icon: Activity },
       { to: "/admin/cloud-cost", label: t("nav.cloudCost"), icon: Cloud, superAdminOnly: true },
+      { to: "/admin/integrations", label: t("nav.integrations"), icon: Plug, superAdminOnly: true },
       { to: "/settings/email-templates", label: t("nav.emailTemplates"), icon: Mail },
     ];
     const staff = staffUser

@@ -1,3 +1,6 @@
+/** How Return / RTO cost is entered: rate of a base amount, or a flat rupee cost. */
+export type CostUnit = "PERCENT" | "FIXED";
+
 export type MeeshoCalcInput = {
   sellingPrice: number;
   productCost: number;
@@ -5,8 +8,10 @@ export type MeeshoCalcInput = {
   commissionPct: number;
   shipping: number;
   packing: number;
-  returnRate: number;
-  rtoReturnRate: number;
+  returnValue: number;
+  returnUnit: CostUnit;
+  rtoValue: number;
+  rtoUnit: CostUnit;
   ads: number;
   gstRegistered: boolean;
   dailyUnits: number;
@@ -47,8 +52,8 @@ export const MEESHO_CATEGORIES = [
 /**
  * Matches `price calculation meesho.xlsx` Sheet1:
  * GST = selling * GST%
- * Return = selling * return%
- * RTO = packing * rto%  (shown on the sheet; subtracted here because it was left out of Profit & Loss)
+ * Return = selling * return%   (or flat ₹ when unit is FIXED)
+ * RTO = packing * rto%         (or flat ₹ when unit is FIXED)
  * Profit = selling - commission - ads - GST - return - product cost - packing - RTO
  * Monthly units = 30 * daily
  * Buyer price = selling + shipping
@@ -56,10 +61,10 @@ export const MEESHO_CATEGORIES = [
 export function calculateMeeshoProfit(input: MeeshoCalcInput): MeeshoCalcResult {
   const sellingPrice = n(input.sellingPrice);
   const packing = n(input.packing);
-  const commission = round2(sellingPrice * n(input.commissionPct) / 100);
-  const gst = round2(sellingPrice * n(input.gstOnProduct) / 100);
-  const returns = round2(sellingPrice * n(input.returnRate) / 100);
-  const rtoReturn = round2(packing * n(input.rtoReturnRate) / 100);
+  const commission = round2((sellingPrice * n(input.commissionPct)) / 100);
+  const gst = round2((sellingPrice * n(input.gstOnProduct)) / 100);
+  const returns = resolveCost(input.returnValue, input.returnUnit, sellingPrice);
+  const rtoReturn = resolveCost(input.rtoValue, input.rtoUnit, packing);
   const ads = n(input.ads);
   const productCost = n(input.productCost);
   const shipping = n(input.shipping);
@@ -87,6 +92,36 @@ export function calculateMeeshoProfit(input: MeeshoCalcInput): MeeshoCalcResult 
     monthlyProfit: round2(monthlyUnits * profit),
     buyerPrice: round2(sellingPrice + shipping),
   };
+}
+
+/** Convert entered Return/RTO into the rupee amount subtracted from profit. */
+export function resolveCost(value: number, unit: CostUnit, base: number): number {
+  if (unit === "FIXED") return round2(n(value));
+  return round2((base * n(value)) / 100);
+}
+
+/**
+ * Keep the economic cost the same when the seller switches % ↔ ₹,
+ * so toggling units does not jump the estimate.
+ */
+export function convertCostUnit(
+  value: number,
+  from: CostUnit,
+  to: CostUnit,
+  base: number,
+): number {
+  if (from === to) return n(value);
+  const amount = resolveCost(value, from, base);
+  if (to === "FIXED") return amount;
+  if (base <= 0) return 0;
+  return round1((amount / base) * 100);
+}
+
+export function formatCostUnitLabel(value: number, unit: CostUnit): string {
+  if (unit === "FIXED") {
+    return inrExact(n(value));
+  }
+  return `${n(value)}%`;
 }
 
 function n(value: number) {
