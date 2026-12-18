@@ -114,9 +114,12 @@ public class OtpService {
     public IssuedOtp resendIssued(UUID challengeId) {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         IssuedOtp issued = tx.execute(status -> {
-            OtpChallenge challenge = requireOpen(challengeId);
+            // Allow expired challenges on resend — that is exactly when users click Resend.
+            // Only block invalid / already-consumed sessions.
+            OtpChallenge challenge = requireResendable(challengeId);
             CatalogStudioProperties.Otp otp = properties.otp();
-            Instant earliest = challenge.getLastSentAt().plusSeconds(otp.resendSeconds());
+            Instant lastSent = challenge.getLastSentAt() == null ? Instant.EPOCH : challenge.getLastSentAt();
+            Instant earliest = lastSent.plusSeconds(otp.resendSeconds());
             if (Instant.now().isBefore(earliest)) {
                 long wait = Math.max(1, Duration.between(Instant.now(), earliest).toSeconds());
                 throw ApiException.tooManyRequests("Please wait " + wait + " seconds before requesting another OTP");
@@ -161,13 +164,19 @@ public class OtpService {
     }
 
     private OtpChallenge requireOpen(UUID challengeId) {
+        OtpChallenge challenge = requireResendable(challengeId);
+        if (challenge.getExpiresAt().isBefore(Instant.now())) {
+            throw ApiException.badRequest("OTP has expired. Request a new code");
+        }
+        return challenge;
+    }
+
+    /** Valid challenge that can receive a new code (expired OK; consumed not OK). */
+    private OtpChallenge requireResendable(UUID challengeId) {
         OtpChallenge challenge = challengeRepository.findByUuid(challengeId)
                 .orElseThrow(() -> ApiException.badRequest("OTP session is invalid"));
         if (challenge.isConsumed()) {
             throw ApiException.badRequest("OTP has already been used");
-        }
-        if (challenge.getExpiresAt().isBefore(Instant.now())) {
-            throw ApiException.badRequest("OTP has expired. Request a new code");
         }
         return challenge;
     }
@@ -182,19 +191,6 @@ public class OtpService {
         }
         switch (channel) {
             case SMS -> {
-                // Prefer WhatsApp when ready: MSG91 often returns success while SMS never lands.
-                if (whatsAppOutboundService.otpConfigured()) {
-                    String waErr = whatsAppOutboundService.sendOtp(challenge.getMobile(), code);
-                    if (waErr == null) {
-                        challenge.setChannel(OtpChallenge.Channel.WHATSAPP);
-                        challengeRepository.save(challenge);
-                        log.info("OTP WhatsApp queued for {} [{}] (preferred over SMS)",
-                                challenge.getMobile(), challenge.getPurpose());
-                        return;
-                    }
-                    log.warn("WhatsApp OTP preferred path failed for {}, falling back to SMS: {}",
-                            challenge.getMobile(), waErr);
-                }
                 String err = smsOutboundService.sendOtp(
                         challenge.getMobile(), code, properties.otp().ttlMinutes());
                 if (err != null) {

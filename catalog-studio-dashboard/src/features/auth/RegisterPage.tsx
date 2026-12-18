@@ -8,7 +8,6 @@ import type { CouponProgramConfig } from "../referrals/types";
 import { useAuth } from "../../store/auth";
 import { AccountShell, Field } from "./LoginPage";
 import { OtpChallengeForm } from "./OtpChallengeForm";
-import { GoogleSignInButton } from "./GoogleSignInButton";
 import { useI18n } from "../../i18n/LanguageProvider";
 import type { MobileOtpCapabilities } from "./MobileOtpPanel";
 import { PhoneNumberField } from "./PhoneNumberField";
@@ -134,14 +133,18 @@ export function RegisterPage() {
     setError("");
     try {
       const effectiveRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
-      // Always prefer WhatsApp when ready — SMS may be accepted by MSG91 without handset delivery.
-      const preferredChannel = waReady
-        ? "WHATSAPP"
-        : otpChannel === "SMS" && smsReady
-          ? "SMS"
-          : smsReady
-            ? "SMS"
-            : "WHATSAPP";
+      const preferredChannel =
+        phoneCountry.iso !== "IN" && waReady
+          ? "WHATSAPP"
+          : otpChannel === "WHATSAPP" && waReady
+            ? "WHATSAPP"
+            : otpChannel === "SMS" && smsReady
+              ? "SMS"
+              : waReady
+                ? "WHATSAPP"
+                : smsReady
+                  ? "SMS"
+                  : "WHATSAPP";
       const { data } = await api.post<ApiResponse<AuthFlow>>("/auth/register", {
         email,
         confirmEmail,
@@ -159,8 +162,6 @@ export function RegisterPage() {
       setLoading(false);
     }
   }
-
-  const effectiveGoogleRef = showSignupCoupon ? referralCode.trim().toUpperCase() || undefined : undefined;
 
   return (
     <AccountShell>
@@ -219,19 +220,21 @@ export function RegisterPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={waReady || phoneCountry.iso !== "IN" || !smsReady}
+                    disabled={phoneCountry.iso !== "IN" || !smsReady}
                     onClick={() => setOtpChannel("SMS")}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                       otpChannel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white text-slate-700"
                     } disabled:opacity-40`}
                   >
-                    SMS{waReady ? " (use WhatsApp)" : smsReady ? "" : " (unavailable)"}
+                    SMS{smsReady ? "" : " (unavailable)"}
                   </button>
                 </div>
                 <p className="text-[11px] leading-4 text-slate-500">
-                  {waReady
-                    ? "Mobile OTP is sent on WhatsApp (more reliable). Email verification is always included first."
-                    : "WhatsApp OTP is unavailable right now. Choose SMS if it is ready, or continue with email."}
+                  {waReady && smsReady
+                    ? "Choose WhatsApp or SMS for the mobile OTP. Email verification is always included first."
+                    : waReady
+                      ? "Mobile OTP is sent on WhatsApp. Email verification is always included first."
+                      : "WhatsApp OTP is unavailable right now. Choose SMS if it is ready, or continue with email."}
                 </p>
               </div>
             </div>
@@ -342,13 +345,9 @@ export function RegisterPage() {
               {loading ? t("register.creating") : t("register.submit")}
             </button>
           </form>
-          <div className="mt-5">
-            <GoogleSignInButton
-              mode="signup"
-              referralCode={effectiveGoogleRef}
-              onSuccess={finish}
-              onError={setError}
-            />
+          <div className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-teal-50/40 px-4 py-3.5">
+            <p className="text-sm font-medium text-slate-800">{t("register.googleAfterTitle")}</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-600">{t("register.googleAfterBody")}</p>
           </div>
         </>
       )}

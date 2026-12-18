@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { api, apiErrorMessage } from "../../api/client";
+import { api, apiErrorCode, apiErrorMessage } from "../../api/client";
 import { GSI_DISABLE_AUTOSELECT_KEY } from "../../api/session";
 import type { ApiResponse, AuthFlow } from "../../types";
+import { GoogleAccountRequiredCard } from "./GoogleAccountRequiredCard";
 
 type AuthProviders = {
   googleEnabled: boolean;
@@ -83,6 +84,7 @@ export function GoogleSignInButton({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [clientId, setClientId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [accountGate, setAccountGate] = useState<"needsAccount" | "completeRegistration" | null>(null);
 
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
@@ -122,6 +124,7 @@ export function GoogleSignInButton({
             }
             setBusy(true);
             onErrorRef.current("");
+            setAccountGate(null);
             try {
               const { data } = await api.post<ApiResponse<AuthFlow>>("/auth/google", {
                 idToken: response.credential,
@@ -131,7 +134,16 @@ export function GoogleSignInButton({
               });
               onSuccessRef.current(data.data);
             } catch (err) {
-              onErrorRef.current(apiErrorMessage(err, "Google sign-in failed. Please try again."));
+              const code = apiErrorCode(err);
+              if (code === "GOOGLE_NEEDS_ACCOUNT") {
+                setAccountGate("needsAccount");
+                onErrorRef.current("");
+              } else if (code === "GOOGLE_COMPLETE_REGISTRATION") {
+                setAccountGate("completeRegistration");
+                onErrorRef.current("");
+              } else {
+                onErrorRef.current(apiErrorMessage(err, "Google sign-in failed. Please try again."));
+              }
             } finally {
               setBusy(false);
             }
@@ -172,10 +184,17 @@ export function GoogleSignInButton({
         <span className="mx-3 flex-shrink text-xs uppercase tracking-wide text-slate-400">or</span>
         <div className="flex-grow border-t border-slate-200" />
       </div>
-      <div className="flex w-full flex-col items-center gap-2 overflow-hidden">
-        <div ref={containerRef} className={`w-full flex justify-center ${busy ? "pointer-events-none opacity-60" : ""}`} />
-        {busy && <p className="text-xs text-slate-500">Signing in with Google...</p>}
-      </div>
+      {accountGate ? (
+        <GoogleAccountRequiredCard variant={accountGate} />
+      ) : (
+        <div className="flex w-full flex-col items-center gap-2 overflow-hidden">
+          <div
+            ref={containerRef}
+            className={`flex w-full justify-center ${busy ? "pointer-events-none opacity-60" : ""}`}
+          />
+          {busy && <p className="text-xs text-slate-500">Signing in with Google...</p>}
+        </div>
+      )}
     </div>
   );
 }

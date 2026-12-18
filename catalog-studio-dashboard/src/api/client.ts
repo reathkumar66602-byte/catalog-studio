@@ -81,6 +81,14 @@ api.interceptors.response.use(
   },
 );
 
+export function apiErrorCode(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error) || !error.response?.data) {
+    return undefined;
+  }
+  const data = error.response.data as { code?: string };
+  return typeof data.code === "string" && data.code.trim() ? data.code.trim() : undefined;
+}
+
 export function apiErrorMessage(error: unknown, fallback = "Something went wrong") {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
@@ -89,7 +97,11 @@ export function apiErrorMessage(error: unknown, fallback = "Something went wrong
       }
       return "Could not reach Catalog Studio. Please try again in a moment.";
     }
-    const data = error.response.data as { message?: string; errors?: { field?: string; message?: string }[] };
+    const data = error.response.data as {
+      message?: string;
+      code?: string;
+      errors?: { field?: string; message?: string }[];
+    };
     if (data?.errors?.length) {
       return data.errors.map((item) => item.message).filter(Boolean).join(" ") || data.message || fallback;
     }

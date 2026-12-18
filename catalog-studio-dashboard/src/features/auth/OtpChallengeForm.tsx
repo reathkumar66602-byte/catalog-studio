@@ -19,6 +19,7 @@ export function OtpChallengeForm({
   const [digits, setDigits] = useState<string[]>(() => Array(OTP_LEN).fill(""));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const destination = challenge.maskedDestination || challenge.maskedEmail || t("enq.email");
   const channel = (challenge.channel || "EMAIL").toUpperCase();
@@ -61,7 +62,9 @@ export function OtpChallengeForm({
   }
 
   async function resend() {
+    if (resending || loading) return;
     setError("");
+    setResending(true);
     try {
       const { data } = await api.post<ApiResponse<{
         maskedEmail?: string;
@@ -77,6 +80,8 @@ export function OtpChallengeForm({
       inputsRef.current[0]?.focus();
     } catch (err) {
       setError(apiErrorMessage(err, t("enq.fail")));
+    } finally {
+      setResending(false);
     }
   }
 
@@ -207,10 +212,11 @@ export function OtpChallengeForm({
         </button>
         <button
           type="button"
-          onClick={resend}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          onClick={() => void resend()}
+          disabled={resending || loading}
+          className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
         >
-          {t("otp.resend")}
+          {resending ? "Sending…" : t("otp.resend")}
         </button>
         <button type="button" onClick={onBack} className="px-2 py-2.5 text-sm text-slate-500 hover:text-slate-700">
           {t("otp.back")}

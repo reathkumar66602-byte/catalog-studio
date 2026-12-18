@@ -33,7 +33,10 @@ public class ApiExceptionAdvice {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiResponse<Void>> handle(ApiException ex) {
-        return ResponseEntity.status(ex.getStatus()).body(ApiResponse.error(ex.getMessage()));
+        ApiResponse<Void> body = ex.getCode() != null && !ex.getCode().isBlank()
+                ? ApiResponse.errorCoded(ex.getMessage(), ex.getCode())
+                : ApiResponse.error(ex.getMessage());
+        return ResponseEntity.status(ex.getStatus()).body(body);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

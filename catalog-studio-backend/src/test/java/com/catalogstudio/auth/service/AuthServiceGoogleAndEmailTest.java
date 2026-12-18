@@ -22,6 +22,7 @@ import com.catalogstudio.business.repository.BusinessRepository;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.email.service.TemplatedEmailService;
+import com.catalogstudio.otp.entity.OtpChallenge;
 import com.catalogstudio.otp.service.OtpService;
 import com.catalogstudio.referral.service.ReferralService;
 import com.catalogstudio.security.JwtService;
@@ -29,6 +30,7 @@ import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
+import com.catalogstudio.user.service.MobileVerificationService;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +53,7 @@ class AuthServiceGoogleAndEmailTest {
     private JwtService jwtService;
     private AuditService auditService;
     private OtpService otpService;
+    private MobileVerificationService mobileVerificationService;
     private TemplatedEmailService templatedEmailService;
     private FeatureAccessService featureAccessService;
     private SessionCacheService sessionCacheService;
@@ -69,6 +72,7 @@ class AuthServiceGoogleAndEmailTest {
         subscriptionAccessService = mock(SubscriptionAccessService.class);
         auditService = mock(AuditService.class);
         otpService = mock(OtpService.class);
+        mobileVerificationService = mock(MobileVerificationService.class);
         templatedEmailService = mock(TemplatedEmailService.class);
         featureAccessService = mock(FeatureAccessService.class);
         sessionCacheService = mock(SessionCacheService.class);
@@ -85,6 +89,7 @@ class AuthServiceGoogleAndEmailTest {
             return s;
         });
         when(featureAccessService.enabledKeys(any())).thenReturn(List.of("dashboard"));
+        when(mobileVerificationService.resolveRegisterMobileChannel(any())).thenReturn(OtpChallenge.Channel.WHATSAPP);
         when(subscriptionAccessService.statusOf(any(User.class))).thenReturn(
                 new SubscriptionStatusResponse(
                         "TRIAL", "ACTIVE", "ACTIVE",
@@ -113,6 +118,7 @@ class AuthServiceGoogleAndEmailTest {
                 props,
                 auditService,
                 otpService,
+                mobileVerificationService,
                 templatedEmailService,
                 featureAccessService,
                 sessionCacheService,
@@ -133,7 +139,8 @@ class AuthServiceGoogleAndEmailTest {
         RegisterRequest req = new RegisterRequest(
                 null, null, null,
                 "new.seller@gmail.com", "new.seller@gmail.com",
-                null, null,
+                "9560111849", "WHATSAPP",
+                null,
                 "password123", "password123",
                 true);
 
@@ -146,18 +153,42 @@ class AuthServiceGoogleAndEmailTest {
     }
 
     @Test
-    void googleLoginCreatesPasswordlessVerifiedUser() {
+    void googleLoginRequiresExistingAccount() {
         when(googleTokenVerifier.verify("valid-id-token", "google-client-id-123.apps.googleusercontent.com"))
                 .thenReturn(new GoogleTokenVerifier.VerifiedGoogleUser(
                         "sub-999", "shikha@gmail.com", true, "Shikha Mishra"));
         when(userRepository.findByGoogleSub("sub-999")).thenReturn(Optional.empty());
         when(userRepository.findByEmailIgnoreCase("shikha@gmail.com")).thenReturn(Optional.empty());
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
-            User u = inv.getArgument(0);
-            u.setId(99L);
-            u.setUuid(UUID.randomUUID());
-            return u;
-        });
+
+        assertThatThrownBy(() -> authService.loginWithGoogle(
+                new GoogleLoginRequest("valid-id-token", true, "Chrome", null),
+                "127.0.0.1", "Chrome"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Create your seller account first")
+                .extracting(ex -> ((ApiException) ex).getCode())
+                .isEqualTo("GOOGLE_NEEDS_ACCOUNT");
+    }
+
+    @Test
+    void googleLoginSignsInExistingActiveAccount() {
+        User existing = User.builder()
+                .id(99L)
+                .uuid(UUID.randomUUID())
+                .name("Shikha Mishra")
+                .email("shikha@gmail.com")
+                .passwordHash("hash")
+                .authProvider("LOCAL")
+                .role(User.Role.SELLER)
+                .status(User.UserStatus.ACTIVE)
+                .emailVerified(true)
+                .mobileVerified(true)
+                .mobile("919560111849")
+                .build();
+        when(googleTokenVerifier.verify("valid-id-token", "google-client-id-123.apps.googleusercontent.com"))
+                .thenReturn(new GoogleTokenVerifier.VerifiedGoogleUser(
+                        "sub-999", "shikha@gmail.com", true, "Shikha Mishra"));
+        when(userRepository.findByGoogleSub("sub-999")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("shikha@gmail.com")).thenReturn(Optional.of(existing));
 
         AuthFlowResponse flow = authService.loginWithGoogle(
                 new GoogleLoginRequest("valid-id-token", true, "Chrome", null),
@@ -166,8 +197,36 @@ class AuthServiceGoogleAndEmailTest {
         assertThat(flow.otpRequired()).isFalse();
         assertThat(flow.session()).isNotNull();
         assertThat(flow.session().user().email()).isEqualTo("shikha@gmail.com");
-        assertThat(flow.session().user().name()).isEqualTo("Shikha Mishra");
-        assertThat(flow.session().user().emailVerified()).isTrue();
+        assertThat(existing.getGoogleSub()).isEqualTo("sub-999");
+    }
+
+    @Test
+    void googleLoginRejectsPendingRegistration() {
+        User pending = User.builder()
+                .id(77L)
+                .uuid(UUID.randomUUID())
+                .name("Pending Seller")
+                .email("pending@gmail.com")
+                .passwordHash("hash")
+                .authProvider("LOCAL")
+                .role(User.Role.SELLER)
+                .status(User.UserStatus.PENDING)
+                .emailVerified(false)
+                .mobile("919560111849")
+                .build();
+        when(googleTokenVerifier.verify("valid-id-token", "google-client-id-123.apps.googleusercontent.com"))
+                .thenReturn(new GoogleTokenVerifier.VerifiedGoogleUser(
+                        "sub-pending", "pending@gmail.com", true, "Pending Seller"));
+        when(userRepository.findByGoogleSub("sub-pending")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("pending@gmail.com")).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> authService.loginWithGoogle(
+                new GoogleLoginRequest("valid-id-token", true, "Chrome", null),
+                "127.0.0.1", "Chrome"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Finish creating your Catalog Studio account first")
+                .extracting(ex -> ((ApiException) ex).getCode())
+                .isEqualTo("GOOGLE_COMPLETE_REGISTRATION");
     }
 
     @Test

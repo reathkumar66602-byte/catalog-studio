@@ -42,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -248,53 +249,29 @@ public class AuthService {
                 .or(() -> userRepository.findByEmailIgnoreCase(email))
                 .orElse(null);
 
-        if (user != null) {
-            if (user.getStatus() == User.UserStatus.DISABLED) {
-                throw ApiException.forbidden(
-                        "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
-            }
-            if (!StringUtils.hasText(user.getGoogleSub())) {
-                user.setGoogleSub(googleUser.sub());
-            }
-            user.setEmailVerified(true);
-            if (user.getStatus() == User.UserStatus.PENDING) {
-                user.setStatus(User.UserStatus.ACTIVE);
-            }
-            auditService.log(user, "GOOGLE_LOGIN_SUCCESS", "USER", user.getUuid().toString(), ip,
-                    Map.of("rememberDevice", request.rememberDevice()));
-        } else {
-            String displayName = StringUtils.hasText(googleUser.name())
-                    ? googleUser.name().trim()
-                    : defaultDisplayNameFromEmail(email);
-            if (displayName.length() > 120) {
-                displayName = displayName.substring(0, 120);
-            }
-            Instant termsAt = Instant.now();
-            String termsVersion = "2026-12-08";
-            user = userRepository.save(User.builder()
-                    .name(displayName)
-                    .username(null)
-                    .email(email)
-                    .passwordHash(null)
-                    .googleSub(googleUser.sub())
-                    .authProvider("GOOGLE")
-                    .role(User.Role.SELLER)
-                    .status(User.UserStatus.ACTIVE)
-                    .emailVerified(true)
-                    .termsAcceptedAt(termsAt)
-                    .termsVersion(termsVersion)
-                    .build());
-            businessRepository.save(Business.builder()
-                    .user(user)
-                    .businessName(displayName)
-                    .build());
-            assignPlan(user, request.referralCode());
-            auditService.log(user, "USER_REGISTERED_GOOGLE", "USER", user.getUuid().toString(), ip, Map.of(
-                    "email", user.getEmail(),
-                    "authProvider", "GOOGLE",
-                    "termsAccepted", true,
-                    "termsVersion", termsVersion));
+        // Google never creates seller accounts — business/mobile details come from Create account.
+        if (user == null) {
+            throw new ApiException(
+                    HttpStatus.NOT_FOUND,
+                    "No Catalog Studio account matches this Google sign-in. Create your seller account first with your business and mobile details, then use Google to sign in.",
+                    "GOOGLE_NEEDS_ACCOUNT");
         }
+        if (user.getStatus() == User.UserStatus.DISABLED) {
+            throw ApiException.forbidden(
+                    "This account was deactivated. Sign-in is locked. You can create a new account with this email only after permanent deletion (about 15 days after deactivation).");
+        }
+        if (user.getStatus() == User.UserStatus.PENDING) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Finish creating your Catalog Studio account first — verify email and mobile on Create account. Google sign-in works after registration is complete.",
+                    "GOOGLE_COMPLETE_REGISTRATION");
+        }
+        if (!StringUtils.hasText(user.getGoogleSub())) {
+            user.setGoogleSub(googleUser.sub());
+        }
+        user.setEmailVerified(true);
+        auditService.log(user, "GOOGLE_LOGIN_SUCCESS", "USER", user.getUuid().toString(), ip,
+                Map.of("rememberDevice", request.rememberDevice()));
 
         return AuthFlowResponse.session(issueTokens(user, request.rememberDevice(), request.deviceName(), ip, userAgent));
     }

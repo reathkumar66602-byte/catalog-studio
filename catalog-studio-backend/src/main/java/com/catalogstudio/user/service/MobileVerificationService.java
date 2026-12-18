@@ -75,22 +75,24 @@ public class MobileVerificationService {
 
     /**
      * Preferred channel for register step-2 (mobile OTP). Never returns EMAIL.
-     * Prefer WhatsApp whenever the auth OTP template is configured — MSG91 may accept
-     * DLT SMS without handset delivery (empty billable/failed logs). SMS is fallback only.
+     * Honours the client's SMS/WhatsApp choice when that channel is configured.
      */
     public OtpChallenge.Channel resolveRegisterMobileChannel(String requested) {
-        if (whatsAppOutboundService.otpConfigured()) {
-            return OtpChallenge.Channel.WHATSAPP;
-        }
         if (StringUtils.hasText(requested)) {
             try {
                 OtpChallenge.Channel channel = OtpChallenge.Channel.valueOf(requested.trim().toUpperCase());
+                if (channel == OtpChallenge.Channel.WHATSAPP && whatsAppOutboundService.otpConfigured()) {
+                    return OtpChallenge.Channel.WHATSAPP;
+                }
                 if (channel == OtpChallenge.Channel.SMS && smsOutboundService.otpConfigured()) {
                     return OtpChallenge.Channel.SMS;
                 }
             } catch (IllegalArgumentException ignored) {
                 // fall through
             }
+        }
+        if (whatsAppOutboundService.otpConfigured()) {
+            return OtpChallenge.Channel.WHATSAPP;
         }
         if (smsOutboundService.otpConfigured()) {
             return OtpChallenge.Channel.SMS;
