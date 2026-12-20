@@ -76,6 +76,7 @@ public class SupplierSecurityConfig {
                                 "/api/v1/wholesale/public-discounts",
                                 "/api/v1/files/**"
                         ).permitAll()
+                        .requestMatchers("/internal/v1/**").permitAll()
                         .requestMatchers("/api/v1/wholesale/**").authenticated()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

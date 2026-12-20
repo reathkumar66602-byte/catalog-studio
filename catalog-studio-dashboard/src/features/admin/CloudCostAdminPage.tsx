@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cloud, Database, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
@@ -59,6 +60,41 @@ type CloudCostDashboard = {
     tableReady: boolean;
     hint: string;
   };
+  payments?: {
+    totalBilledGross: number;
+    totalBilledCredits: number;
+    totalBilledTax: number;
+    totalBilledNet: number;
+    totalPaid: number;
+    computedRemaining: number;
+    amountDue: number;
+  };
+  invoices?: Array<{
+    invoiceMonth: string;
+    periodLabel: string;
+    grossCost: number;
+    tax: number;
+    credits: number;
+    netCost: number;
+    currentMonth: boolean;
+  }>;
+  paymentRows?: Array<{
+    id: number;
+    paidOn: string;
+    amount: number;
+    currency: string;
+    method: string;
+    reference: string;
+    notes: string;
+    createdAt: string;
+  }>;
+  balance?: {
+    remainingBalance: number;
+    asOf?: string | null;
+    notes?: string | null;
+    updatedAt?: string | null;
+    source: string;
+  };
 };
 
 function inr(value: number | undefined | null, currency = "INR") {
@@ -78,10 +114,30 @@ function statusTone(status: string) {
 
 export function CloudCostAdminPage() {
   const { t } = useI18n();
+  const qc = useQueryClient();
+  const [payMsg, setPayMsg] = useState<string | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["admin-cloud-cost"],
     queryFn: async () => (await api.get("/admin/cloud-cost")).data.data as CloudCostDashboard,
     refetchInterval: 5 * 60 * 1000,
+  });
+  const addPayment = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.post("/admin/cloud-cost/payments", payload),
+    onSuccess: () => {
+      setPayMsg("Payment recorded.");
+      qc.invalidateQueries({ queryKey: ["admin-cloud-cost"] });
+    },
+  });
+  const deletePayment = useMutation({
+    mutationFn: (id: number) => api.delete(`/admin/cloud-cost/payments/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-cloud-cost"] }),
+  });
+  const saveBalance = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.put("/admin/cloud-cost/balance", payload),
+    onSuccess: () => {
+      setPayMsg("GCP remaining balance saved.");
+      qc.invalidateQueries({ queryKey: ["admin-cloud-cost"] });
+    },
   });
 
   if (isLoading) return <p>{t("admin.cloudCost.loading")}</p>;
@@ -131,6 +187,237 @@ export function CloudCostAdminPage() {
         <StatCard label="Against ₹30k plan" value={inr(data.summary.periodSpendAgainstAnnual, data.currencyCode)} hint={`of ${inr(data.summary.annualBudget, data.currencyCode)}`} />
         <StatCard label="Remaining" value={inr(data.summary.remainingAgainstAnnual, data.currencyCode)} hint="Annual budget minus tracked spend" accent />
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">GCP bills, payments, and remaining balance</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Invoice totals come from the BigQuery billing export. Google does not provide a public API for payment receipts
+          or payments-account balance, so record each payment you made and paste the remaining balance from GCP Billing →
+          Payments overview.
+        </p>
+        {payMsg ? <p className="mt-2 text-sm text-teal-700">{payMsg}</p> : null}
+        {(addPayment.error || deletePayment.error || saveBalance.error) && (
+          <p className="mt-2 text-sm text-red-600">
+            {apiErrorMessage(addPayment.error || deletePayment.error || saveBalance.error, "Could not update GCP payments")}
+          </p>
+        )}
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="GCP billed (net)"
+            value={inr(data.payments?.totalBilledNet, data.currencyCode)}
+            hint={`Gross ${inr(data.payments?.totalBilledGross, data.currencyCode)} · tax ${inr(data.payments?.totalBilledTax, data.currencyCode)}`}
+          />
+          <StatCard
+            label="Total GCP payments"
+            value={inr(data.payments?.totalPaid, data.currencyCode)}
+            hint="Sum of payments you recorded"
+          />
+          <StatCard
+            label="GCP remaining balance"
+            value={inr(data.balance?.remainingBalance, data.currencyCode)}
+            hint={
+              data.balance?.source === "CONSOLE"
+                ? `From GCP console${data.balance.asOf ? ` · ${data.balance.asOf}` : ""}`
+                : "Payments recorded minus GCP net billed"
+            }
+            accent
+          />
+          <StatCard
+            label="Amount due"
+            value={inr(data.payments?.amountDue, data.currencyCode)}
+            hint="GCP net billed minus payments recorded"
+          />
+        </div>
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <form
+            className="space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-4"
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              setPayMsg(null);
+              const f = new FormData(event.currentTarget);
+              addPayment.mutate(
+                {
+                  paidOn: String(f.get("paidOn") || ""),
+                  amount: Number(f.get("amount") || 0),
+                  method: String(f.get("method") || "OTHER"),
+                  reference: String(f.get("reference") || ""),
+                  notes: String(f.get("notes") || ""),
+                },
+                { onSuccess: () => event.currentTarget.reset() }
+              );
+            }}
+          >
+            <h3 className="font-semibold text-slate-900">Record a GCP bill payment</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs text-slate-600">
+                Payment date
+                <input name="paidOn" type="date" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+              <label className="text-xs text-slate-600">
+                Amount (INR)
+                <input name="amount" type="number" min="0.01" step="0.01" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+              <label className="text-xs text-slate-600">
+                Method
+                <select name="method" defaultValue="UPI" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="BANK">Bank transfer</option>
+                  <option value="NETBANKING">Net banking</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+              <label className="text-xs text-slate-600">
+                Receipt / reference
+                <input name="reference" type="text" placeholder="UPI ref, invoice no." className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+            </div>
+            <label className="block text-xs text-slate-600">
+              Notes
+              <input name="notes" type="text" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+            <button
+              type="submit"
+              disabled={addPayment.isPending}
+              className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+            >
+              {addPayment.isPending ? "Saving..." : "Save payment"}
+            </button>
+          </form>
+
+          <form
+            className="space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-4"
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              setPayMsg(null);
+              const f = new FormData(event.currentTarget);
+              saveBalance.mutate({
+                remainingBalance: Number(f.get("remainingBalance") || 0),
+                asOf: String(f.get("asOf") || "") || null,
+                notes: String(f.get("balanceNotes") || ""),
+              });
+            }}
+          >
+            <h3 className="font-semibold text-slate-900">Update GCP remaining balance</h3>
+            <p className="text-xs text-slate-500">
+              Copy the current balance from Google Cloud Billing → Payments overview. Positive means credit left. Negative
+              means amount Google still shows as due.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs text-slate-600">
+                Remaining balance (INR)
+                <input
+                  name="remainingBalance"
+                  type="number"
+                  step="0.01"
+                  required
+                  defaultValue={data.balance?.source === "CONSOLE" ? data.balance.remainingBalance : ""}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="text-xs text-slate-600">
+                As of
+                <input
+                  name="asOf"
+                  type="date"
+                  defaultValue={data.balance?.asOf || ""}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+            <label className="block text-xs text-slate-600">
+              Notes
+              <input
+                name="balanceNotes"
+                type="text"
+                defaultValue={data.balance?.source === "CONSOLE" ? data.balance.notes || "" : ""}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={saveBalance.isPending}
+              className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+            >
+              {saveBalance.isPending ? "Saving..." : "Save remaining balance"}
+            </button>
+          </form>
+        </div>
+
+        <div className="mt-6 overflow-x-auto">
+          <h3 className="font-semibold text-slate-900">GCP bills received</h3>
+          {(data.invoices || []).length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">No invoice totals yet — waiting for BigQuery export data.</p>
+          ) : (
+            <table className="mt-3 min-w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-slate-500">
+                <tr>
+                  <th className="py-2 pr-4 font-medium">Invoice</th>
+                  <th className="py-2 pr-4 font-medium">Gross</th>
+                  <th className="py-2 pr-4 font-medium">Tax</th>
+                  <th className="py-2 pr-4 font-medium">Credits</th>
+                  <th className="py-2 pr-4 font-medium">Net billed</th>
+                  <th className="py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.invoices || []).map((row) => (
+                  <tr key={row.invoiceMonth || row.periodLabel} className="border-b border-slate-100">
+                    <td className="py-2.5 pr-4 font-medium text-slate-800">{row.periodLabel}</td>
+                    <td className="py-2.5 pr-4 tabular-nums">{inr(row.grossCost, data.currencyCode)}</td>
+                    <td className="py-2.5 pr-4 tabular-nums">{inr(row.tax, data.currencyCode)}</td>
+                    <td className="py-2.5 pr-4 tabular-nums text-emerald-700">{inr(row.credits, data.currencyCode)}</td>
+                    <td className="py-2.5 pr-4 tabular-nums">{inr(row.netCost, data.currencyCode)}</td>
+                    <td className="py-2.5 text-slate-600">{row.currentMonth ? "Current month (running)" : "Invoiced"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="mt-6 overflow-x-auto">
+          <h3 className="font-semibold text-slate-900">Payments you made to GCP</h3>
+          {(data.paymentRows || []).length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">No payments recorded yet. Add each GCP payment above.</p>
+          ) : (
+            <table className="mt-3 min-w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-slate-500">
+                <tr>
+                  <th className="py-2 pr-4 font-medium">Date</th>
+                  <th className="py-2 pr-4 font-medium">Amount</th>
+                  <th className="py-2 pr-4 font-medium">Method</th>
+                  <th className="py-2 pr-4 font-medium">Reference</th>
+                  <th className="py-2 pr-4 font-medium">Notes</th>
+                  <th className="py-2 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {(data.paymentRows || []).map((row) => (
+                  <tr key={row.id} className="border-b border-slate-100">
+                    <td className="py-2.5 pr-4">{row.paidOn}</td>
+                    <td className="py-2.5 pr-4 tabular-nums">{inr(row.amount, data.currencyCode)}</td>
+                    <td className="py-2.5 pr-4">{row.method}</td>
+                    <td className="py-2.5 pr-4">{row.reference || "—"}</td>
+                    <td className="py-2.5 pr-4 text-slate-600">{row.notes || "—"}</td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-red-600 hover:underline"
+                        onClick={() => deletePayment.mutate(row.id)}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
         {data.projects.map((project) => (

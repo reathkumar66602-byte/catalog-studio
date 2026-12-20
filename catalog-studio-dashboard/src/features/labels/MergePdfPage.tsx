@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { MergePdfLogo } from "./logos";
-import { FileRow, FlipkartToolLink, MeeshoToolLink, ToolCard } from "./LabelToolUi";
+import { AmazonToolLink, FileRow, FlipkartToolLink, MeeshoToolLink, ToolCard } from "./LabelToolUi";
 import { downloadPdf, mergeDownloadName } from "./pdf/download";
 import { mergePdfs } from "./pdf/mergePdfs";
 
@@ -121,6 +121,7 @@ export function MergePdfPage() {
       <div className="mt-6 flex flex-wrap gap-3">
         <FlipkartToolLink />
         <MeeshoToolLink />
+        <AmazonToolLink />
       </div>
     </ToolCard>
   );

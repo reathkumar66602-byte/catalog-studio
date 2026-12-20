@@ -30,10 +30,10 @@ public class MobileVerificationService {
     private final CatalogStudioProperties properties;
 
     public MobileOtpCapabilitiesResponse capabilities() {
-        boolean sms = smsOutboundService.otpConfigured();
         boolean wa = whatsAppOutboundService.otpConfigured();
-        // Prefer WhatsApp OTP (currently reliable); SMS remains available as fallback.
+        boolean sms = smsOtpOffered();
         String recommended = wa ? "WHATSAPP" : (sms ? "SMS" : "WHATSAPP");
+        String smsNote = smsOutboundService.otpCapabilityMessage();
         String guide = """
                 Signup verifies email and mobile with OTP. \
                 SMS: CATALOGSTUDIO_SMS_TEMPLATE_KEY_OTP must match the approved DLT OTP body. \
@@ -43,10 +43,22 @@ public class MobileVerificationService {
         return new MobileOtpCapabilitiesResponse(
                 sms,
                 wa,
-                smsOutboundService.otpCapabilityMessage(),
+                smsNote,
                 whatsAppOutboundService.otpCapabilityMessage(),
                 recommended,
                 guide.trim());
+    }
+
+    /** SMS OTP is offered whenever the MSG91 DLT OTP template is configured. */
+    public boolean smsOtpOffered() {
+        return smsOutboundService.otpConfigured();
+    }
+
+    public OtpChallenge.Channel preferDeliverableMobileChannel(OtpChallenge.Channel channel) {
+        if (channel == OtpChallenge.Channel.SMS && !smsOtpOffered() && whatsAppOutboundService.otpConfigured()) {
+            return OtpChallenge.Channel.WHATSAPP;
+        }
+        return channel;
     }
 
     public OtpChallenge.Channel parseChannel(String raw) {
@@ -65,7 +77,7 @@ public class MobileVerificationService {
     }
 
     public void ensureChannelReady(OtpChallenge.Channel channel) {
-        if (channel == OtpChallenge.Channel.SMS && !smsOutboundService.otpConfigured()) {
+        if (channel == OtpChallenge.Channel.SMS && !smsOtpOffered()) {
             throw ApiException.unavailable(smsOutboundService.otpCapabilityMessage());
         }
         if (channel == OtpChallenge.Channel.WHATSAPP && !whatsAppOutboundService.otpConfigured()) {
@@ -84,8 +96,11 @@ public class MobileVerificationService {
                 if (channel == OtpChallenge.Channel.WHATSAPP && whatsAppOutboundService.otpConfigured()) {
                     return OtpChallenge.Channel.WHATSAPP;
                 }
-                if (channel == OtpChallenge.Channel.SMS && smsOutboundService.otpConfigured()) {
+                if (channel == OtpChallenge.Channel.SMS && smsOtpOffered()) {
                     return OtpChallenge.Channel.SMS;
+                }
+                if (channel == OtpChallenge.Channel.SMS && whatsAppOutboundService.otpConfigured()) {
+                    return OtpChallenge.Channel.WHATSAPP;
                 }
             } catch (IllegalArgumentException ignored) {
                 // fall through
@@ -94,7 +109,7 @@ public class MobileVerificationService {
         if (whatsAppOutboundService.otpConfigured()) {
             return OtpChallenge.Channel.WHATSAPP;
         }
-        if (smsOutboundService.otpConfigured()) {
+        if (smsOtpOffered()) {
             return OtpChallenge.Channel.SMS;
         }
         // Last resort — WhatsApp path still attempted; deliver will surface a clear error + resend.
@@ -111,10 +126,10 @@ public class MobileVerificationService {
         }
         if (StringUtils.hasText(requested)) {
             OtpChallenge.Channel channel = parseChannel(requested);
-            if (channel == OtpChallenge.Channel.SMS && smsOutboundService.otpConfigured()) {
+            if (channel == OtpChallenge.Channel.SMS && smsOtpOffered()) {
                 return OtpChallenge.Channel.SMS;
             }
-            if (channel == OtpChallenge.Channel.WHATSAPP && whatsAppOutboundService.otpConfigured()) {
+            if (whatsAppOutboundService.otpConfigured()) {
                 return OtpChallenge.Channel.WHATSAPP;
             }
             return OtpChallenge.Channel.EMAIL;
@@ -122,7 +137,7 @@ public class MobileVerificationService {
         if (whatsAppOutboundService.otpConfigured()) {
             return OtpChallenge.Channel.WHATSAPP;
         }
-        if (smsOutboundService.otpConfigured()) {
+        if (smsOtpOffered()) {
             return OtpChallenge.Channel.SMS;
         }
         return OtpChallenge.Channel.EMAIL;
@@ -133,7 +148,7 @@ public class MobileVerificationService {
             User user, String rawMobile, String rawChannel, String ip, String userAgent
     ) {
         String mobile = MobileNumbers.requireMobile(rawMobile);
-        OtpChallenge.Channel channel = parseChannel(rawChannel);
+        OtpChallenge.Channel channel = preferDeliverableMobileChannel(parseChannel(rawChannel));
         ensureChannelReady(channel);
         boolean sameAsCurrent = false;
         try {

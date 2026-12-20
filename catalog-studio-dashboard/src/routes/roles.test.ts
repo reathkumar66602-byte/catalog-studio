@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasFeature, isStaff, isSuperAdmin, roleLabel } from "./roles";
+import { hasFeature, isStaff, isSuperAdmin, postAuthDestination, roleLabel } from "./roles";
 
 describe("workspace roles", () => {
   it("treats admin and super admin as staff", () => {
@@ -15,6 +15,12 @@ describe("workspace roles", () => {
     expect(hasFeature(user, "meesho_calculator")).toBe(false);
     expect(hasFeature(user, "labels")).toBe(true);
     expect(hasFeature({ role: "ADMIN" }, "meesho_calculator")).toBe(true);
+  });
+
+  it("sends invited store staff to the dashboard instead of Subscription", () => {
+    expect(postAuthDestination({ role: "TEAM_MEMBER", requiresRecharge: true })).toBe("/dashboard");
+    expect(postAuthDestination({ role: "USER", requiresRecharge: true })).toBe("/subscription");
+    expect(postAuthDestination({ role: "USER", requiresRecharge: false })).toBe("/dashboard");
   });
 
   it("labels seller accounts as User", () => {

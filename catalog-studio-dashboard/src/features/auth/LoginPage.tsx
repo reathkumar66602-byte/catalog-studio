@@ -6,6 +6,7 @@ import type { ApiResponse, AuthFlow } from "../../types";
 import { useAuth } from "../../store/auth";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { LanguageSelect } from "../../i18n/LanguageSelect";
+import { postAuthDestination, resolvePostAuthDestination } from "../../routes/roles";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 
 export function LoginPage() {
@@ -19,12 +20,9 @@ export function LoginPage() {
 
   if (ready && user) {
     const requested = params.get("next");
-    const target = user.requiresRecharge
-      ? "/subscription"
-      : requested && requested.startsWith("/") && !requested.startsWith("//")
-        ? requested
-        : "/dashboard";
-    return <Navigate to={target} replace />;
+    const fallback =
+      requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/dashboard";
+    return <Navigate to={postAuthDestination(user, fallback)} replace />;
   }
 
   function enterSession(flow: AuthFlow) {
@@ -39,12 +37,9 @@ export function LoginPage() {
       flow.session.expiresInSeconds,
     );
     const requested = params.get("next");
-    const next = flow.session.user.requiresRecharge
-      ? "/subscription"
-      : requested && requested.startsWith("/") && !requested.startsWith("//")
-        ? requested
-        : "/dashboard";
-    navigate(next);
+    const fallback =
+      requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/dashboard";
+    void resolvePostAuthDestination(flow.session.user, fallback).then((to) => navigate(to));
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {

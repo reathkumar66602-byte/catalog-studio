@@ -78,6 +78,10 @@ export function PrivacyPolicyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>Account details: name, email, mobile, business/GST billing fields you enter.</li>
           <li>Product photos, AI analysis results, inventory SKUs, and marketplace order mirrors you sync.</li>
+          <li>
+            Shipping-label PDFs you upload to Label Crop. They are processed in memory to build the print file and are
+            not stored.
+          </li>
           <li>Extension pairing keys (stored hashed) and listing fields you choose to fill.</li>
           <li>
             Optional marketplace panel credentials (for example Meesho panel login) when you connect OMS features —

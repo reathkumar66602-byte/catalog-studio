@@ -8,6 +8,7 @@ import java.util.UUID;
 /**
  * Phone is always exposed for public store pages.
  * Owner-only fields (gstin, email, GST status) are null on public listings.
+ * Lifecycle / membership fields are populated for workspace (supplier) views only.
  */
 public record StoreResponse(
         UUID id,
@@ -38,5 +39,13 @@ public record StoreResponse(
         String returnPolicyTitle,
         String returnPolicyDescription,
         String exchangePolicyTitle,
-        String exchangePolicyDescription
+        String exchangePolicyDescription,
+        Instant deletionRequestedAt,
+        Instant deletionVisibleUntil,
+        Instant purgeAfter,
+        Boolean readOnly,
+        Boolean deletionRevocable,
+        Boolean dataHidden,
+        String memberRole,
+        List<String> permissions
 ) {}

@@ -1,0 +1,21 @@
+{
+  "name": "labels-pdf-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Catalog Studio shipping-label crop API. Reuses the same cropShippingLabels engine as local QA.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.6.205",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.19.4"
+  }
+}

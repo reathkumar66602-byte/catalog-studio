@@ -6,12 +6,14 @@ import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
 import { SupplierOrderLifecyclePanel } from "./OrderLifecyclePanels";
+import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
 import {
   formatDateTime,
   formatInr,
   ORDER_STATUS_STYLE,
   type PageResult,
   type WholesaleOrder,
+  isStoreSeatSession,
   type WholesaleStore,
 } from "./wholesale";
 
@@ -35,13 +37,14 @@ export function SupplierOrdersPage() {
   const [page, setPage] = useState(0);
 
   const store = useQuery({
-    queryKey: ["ws-my-store"],
+    queryKey: ["ws-supplier-store"],
     queryFn: async () => ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
     retry: false,
   });
 
   const orders = useQuery({
     queryKey: ["ws-supplier-orders", status, page],
+    enabled: store.isSuccess && Boolean(store.data?.id) && !store.data?.dataHidden,
     queryFn: async () =>
       (
         await api.get("/wholesale/supplier/orders", { params: { status: status || undefined, page, size: 10 } })
@@ -58,13 +61,49 @@ export function SupplierOrdersPage() {
   }, [orders.data?.items, store.data?.id]);
 
   const storeName = store.data?.storeName;
-  const httpStatus = axios.isAxiosError(orders.error) ? orders.error.response?.status : undefined;
-  if (httpStatus === 403) {
+  const ordersHttp = axios.isAxiosError(orders.error) ? orders.error.response?.status : undefined;
+  const needsStore = (store.isSuccess && !store.data) || ordersHttp === 404;
+
+  if (ordersHttp === 402 || ordersHttp === 403) {
+    const seatOnly = Boolean(store.data?.memberRole && store.data.memberRole !== "OWNER") || isStoreSeatSession();
     return (
       <div className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
-        <p className="text-base font-semibold">{t("supplierOrders.noStore")}</p>
-        <p>{apiErrorMessage(orders.error)}</p>
-        <Link to="/supplier/store" className="inline-block rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">
+        <p className="text-base font-semibold">
+          {ordersHttp === 402 ? "Store plan is inactive" : seatOnly ? "You do not have access to orders" : t("supplierOrders.noStore")}
+        </p>
+        <p>
+          {ordersHttp === 402
+            ? "This store seat uses the owner’s supplier plan. Ask the store owner to recharge."
+            : seatOnly
+              ? "Your store role cannot manage orders. Ask the store owner if you need Billing clerk or Store manager access."
+              : "A supplier plan is required to receive and manage store orders."}
+        </p>
+        {!seatOnly && ordersHttp !== 402 && (
+          <Link to="/subscription" className="inline-block rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">
+            {t("common.viewPlans")}
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  if (store.data?.dataHidden) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <h1 className="text-2xl font-semibold">{t("supplierOrders.title")}</h1>
+        <StoreLifecycleBanner store={store.data} />
+      </div>
+    );
+  }
+
+  if (!store.isLoading && needsStore) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{t("supplierOrders.noStore")}</p>
+        <p className="text-slate-600 dark:text-slate-400">
+          Set up your supplier store to start receiving bookings, accepting orders, and fulfilling them from this page.
+        </p>
+        <Link to="/supplier/store" className="inline-block rounded-xl bg-teal-700 px-4 py-2.5 font-semibold text-white hover:bg-teal-800">
           {t("supplierInv.openStore")}
         </Link>
       </div>
@@ -121,9 +160,15 @@ export function SupplierOrdersPage() {
         ))}
       </div>
 
-      {orders.isLoading && <p className="text-sm text-slate-500">{t("supplierOrders.loading")}</p>}
-      {orders.isError && <p className="text-sm text-red-600">{apiErrorMessage(orders.error)}</p>}
-      {!orders.isLoading && items.length === 0 && (
+      {(store.isLoading || orders.isLoading) && (
+        <p className="text-sm text-slate-500">{t("supplierOrders.loading")}</p>
+      )}
+      {orders.isError && ordersHttp !== 404 && ordersHttp !== 403 && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+          {apiErrorMessage(orders.error)}
+        </div>
+      )}
+      {!store.isLoading && !orders.isLoading && !orders.isError && items.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
           {storeName ? `No orders for ${storeName} yet.` : t("supplierOrders.empty")}
         </div>

@@ -56,6 +56,10 @@ spring:
             - Path=/api/v1/support-files/**
           filters:
             - RewritePath=/api/v1/support-files/(?<segment>.*), /api/v1/support/attachments/${segment}/download
+        - id: labels-pdf-service
+          uri: ${LABELS_PDF_SERVICE_URI:http://localhost:8092}
+          predicates:
+            - Path=/api/v1/labels/**
         # Public API only. /internal/** and /actuator/** stay on the Docker network
         # (service-to-service), never through the public gateway.
         - id: platform-api

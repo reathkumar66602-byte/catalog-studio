@@ -74,6 +74,29 @@ public class KnowledgeIndexer {
     }
 
     @Transactional
+    public int backfillMissingVerified() {
+        if (!embeddingClient.available()) {
+            return 0;
+        }
+        int indexed = 0;
+        for (SupportKnowledgeArticle article : articleRepository.findAll()) {
+            if (!article.isActive() || !article.isVerified() || article.getId() == null) {
+                continue;
+            }
+            if (chunkStore.hasChunksForArticle(article.getId())) {
+                continue;
+            }
+            try {
+                indexArticle(article.getId());
+                indexed++;
+            } catch (Exception ex) {
+                log.warn("KB missing-article backfill failed for {}: {}", article.getSlug(), ex.toString());
+            }
+        }
+        return indexed;
+    }
+
+    @Transactional
     public int backfillAllVerified() {
         if (!embeddingClient.available()) {
             log.info("KB embedding backfill skipped — OpenAI RAG embeddings not configured");

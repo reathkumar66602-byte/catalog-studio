@@ -3,7 +3,8 @@ import { TicketPercent, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
-import { formatInr, type WholesaleCoupon } from "./wholesale";
+import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
+import { formatInr, type WholesaleCoupon, type WholesaleStore } from "./wholesale";
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-900";
@@ -18,9 +19,15 @@ export function SupplierCouponsPage() {
   const [maxDiscount, setMaxDiscount] = useState("");
   const [usageLimit, setUsageLimit] = useState("");
 
+  const store = useQuery({
+    queryKey: ["ws-supplier-store"],
+    queryFn: async () => ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
+    retry: false,
+  });
   const coupons = useQuery({
     queryKey: ["ws-supplier-coupons"],
     queryFn: async () => (await api.get("/wholesale/supplier/coupons")).data.data as WholesaleCoupon[],
+    retry: false,
   });
 
   const create = useMutation({
@@ -54,6 +61,11 @@ export function SupplierCouponsPage() {
   function submit(event: FormEvent) {
     event.preventDefault();
     create.mutate();
+  }
+
+  const couponHttp = storeHttpStatus(coupons.error) ?? storeHttpStatus(store.error);
+  if (couponHttp === 402 || couponHttp === 403) {
+    return <StoreWorkspaceNotice error={coupons.error || store.error} store={store.data} action="coupons" />;
   }
 
   return (

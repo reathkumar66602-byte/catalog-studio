@@ -4,15 +4,20 @@ import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.internal.InternalApiSupport;
 import com.catalogstudio.internal.dto.InternalUserResponse;
+import com.catalogstudio.internal.dto.StoreStaffInviteRequest;
+import com.catalogstudio.internal.dto.StoreStaffInviteResponse;
+import com.catalogstudio.internal.service.StoreStaffInviteService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +31,7 @@ public class InternalUserController {
 
     private final InternalApiSupport internalApiSupport;
     private final UserRepository userRepository;
+    private final StoreStaffInviteService storeStaffInviteService;
 
     @GetMapping("/{id}")
     public ApiResponse<InternalUserResponse> getById(@PathVariable Long id, HttpServletRequest request) {
@@ -49,6 +55,14 @@ public class InternalUserController {
                 .map(this::toResponse)
                 .toList();
         return ApiResponse.ok(users);
+    }
+
+    @PostMapping("/store-staff-invite")
+    public ApiResponse<StoreStaffInviteResponse> inviteStoreStaff(
+            @Valid @RequestBody StoreStaffInviteRequest body,
+            HttpServletRequest request) {
+        internalApiSupport.requireInternalKey(request);
+        return ApiResponse.ok("Store staff invited", storeStaffInviteService.invite(body));
     }
 
     @PutMapping("/{id}/mobile")

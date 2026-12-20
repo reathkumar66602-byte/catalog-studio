@@ -9,6 +9,7 @@ import com.catalogstudio.wholesale.dto.GstLookupRequest;
 import com.catalogstudio.wholesale.dto.GstLookupResponse;
 import com.catalogstudio.wholesale.dto.OtpIssueResponse;
 import com.catalogstudio.wholesale.dto.StoreCreateRequest;
+import com.catalogstudio.wholesale.dto.StoreDeletionRequest;
 import com.catalogstudio.wholesale.dto.StoreResponse;
 import com.catalogstudio.wholesale.dto.StoreUpdateRequest;
 import com.catalogstudio.wholesale.dto.SupplierBankOtpRequest;
@@ -19,10 +20,12 @@ import com.catalogstudio.wholesale.entity.WholesaleStoreCategory;
 import com.catalogstudio.wholesale.repository.WholesaleCategoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreCategoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import com.catalogstudio.wholesale.service.GstVerificationService.GstLookupNames;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +44,8 @@ import org.springframework.util.StringUtils;
 public class WholesaleStoreService {
 
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
+    private final WholesaleStoreTeamService teamService;
     private final GstVerificationService gstVerificationService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleCategoryRepository categoryRepository;
@@ -49,10 +55,50 @@ public class WholesaleStoreService {
     private final WholesaleOtpService otpService;
     private final UserDirectoryClient userDirectoryClient;
 
-    @Transactional(readOnly = true)
+    @Value("${catalogstudio.wholesale.store-deletion-grace-days:3}")
+    private int deletionGraceDays;
+
+    @Value("${catalogstudio.wholesale.store-purge-days:90}")
+    private int storePurgeDays;
+
+    @Transactional
     public Optional<StoreResponse> getMyStore(Long userId) {
-        accessService.requireSupplier(userId);
-        return storeRepository.findByOwnerUserId(userId).map(store -> mapper.store(store, true));
+        try {
+            accessService.requireSupplierAccess(userId);
+        } catch (ApiException ex) {
+            // Seat users still need the store payload so the UI can hide Subscription
+            // and show "ask the owner to recharge" instead of bouncing to seller billing.
+            if (!accessService.hasStaffSeat(userId)) {
+                throw ex;
+            }
+        }
+        teamService.activateOnLogin(userId);
+        return workspaceService.findWorkspace(userId)
+                .map(ws -> {
+                    if (ws.hidden()) {
+                        // Minimal payload so UI can show purge messaging without listing store data.
+                        WholesaleStore store = ws.store();
+                        return new StoreResponse(
+                                store.getUuid(),
+                                store.getStoreName(),
+                                store.getSlug(),
+                                null, null, null, null, null, null,
+                                store.getStatus().name(),
+                                0,
+                                List.of(),
+                                null, null, null, null, null, null, store.getGstPercent(),
+                                null, null, null, null, null, null, null, null, null, null,
+                                store.getDeletionRequestedAt(),
+                                store.getDeletionVisibleUntil(),
+                                store.getPurgeAfter(),
+                                true,
+                                false,
+                                true,
+                                ws.role().name(),
+                                List.of());
+                    }
+                    return mapper.store(ws.store(), true, ws);
+                });
     }
 
     /**
@@ -77,9 +123,12 @@ public class WholesaleStoreService {
 
     @Transactional
     public StoreResponse create(Long userId, StoreCreateRequest request) {
-        accessService.requireSupplier(userId);
+        workspaceService.requireOwnerSupplierPlan(userId);
         if (storeRepository.findByOwnerUserId(userId).isPresent()) {
             throw ApiException.conflict("You already have a wholesale store");
+        }
+        if (workspaceService.findWorkspace(userId).isPresent()) {
+            throw ApiException.conflict("You already belong to a wholesale store team. Leave that team before creating your own store.");
         }
         String gstin = GstVerificationService.normalizeGstin(request.gstin());
         if (storeRepository.existsByGstin(gstin)) {
@@ -116,6 +165,15 @@ public class WholesaleStoreService {
             throw ApiException.conflict("Store could not be created (duplicate store, name or GSTIN)");
         }
         syncCategories(store.getId(), categories);
+        StoreWorkspace workspace = new StoreWorkspace(
+                store,
+                com.catalogstudio.wholesale.entity.WholesaleStoreMember.Role.OWNER,
+                true,
+                java.util.EnumSet.allOf(StorePermission.class),
+                false,
+                false,
+                false);
+        workspaceService.ensureOwnerMembership(store);
         domainEventPublisher.storeCreated(new SupplierStoreCreatedEvent(
                 store.getUuid(),
                 store.getOwnerUserId(),
@@ -123,14 +181,56 @@ public class WholesaleStoreService {
                 store.getSlug(),
                 store.getGstin(),
                 Instant.now()));
-        return mapper.store(store, true);
+        return mapper.store(store, true, workspace);
+    }
+
+    @Transactional
+    public StoreResponse requestDeletion(Long userId, StoreDeletionRequest request) {
+        StoreWorkspace workspace = workspaceService.requireWritable(userId, StorePermission.STORE_DELETE);
+        WholesaleStore store = workspace.store();
+        if (!workspace.owner()) {
+            throw ApiException.forbidden("Only the store owner can delete the store.");
+        }
+        String confirm = request.confirmStoreName() == null ? "" : request.confirmStoreName().trim();
+        if (!store.getStoreName().equalsIgnoreCase(confirm)) {
+            throw ApiException.badRequest("Type the exact store name to confirm deletion.");
+        }
+        Instant now = Instant.now();
+        int grace = Math.max(deletionGraceDays, 1);
+        int purge = Math.max(storePurgeDays, grace + 1);
+        store.setStatus(WholesaleStore.Status.CLOSING);
+        store.setDeletionRequestedAt(now);
+        store.setDeletionVisibleUntil(now.plus(grace, ChronoUnit.DAYS));
+        store.setPurgeAfter(now.plus(purge, ChronoUnit.DAYS));
+        store.setDeletionRevokedAt(null);
+        store = storeRepository.save(store);
+        return mapper.store(store, true, workspaceService.findWorkspace(userId).orElse(workspace));
+    }
+
+    @Transactional
+    public StoreResponse revokeDeletion(Long userId) {
+        StoreWorkspace workspace = workspaceService.findWorkspace(userId)
+                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        if (!workspace.can(StorePermission.STORE_DELETE) || !workspace.owner()) {
+            throw ApiException.forbidden("Only the store owner can revoke store deletion.");
+        }
+        WholesaleStore store = workspace.store();
+        if (store.getStatus() != WholesaleStore.Status.CLOSING || !workspace.canRevokeDeletion()) {
+            throw ApiException.badRequest("Deletion can only be revoked within 3 days of the request.");
+        }
+        store.setStatus(WholesaleStore.Status.ACTIVE);
+        store.setDeletionRevokedAt(Instant.now());
+        store.setDeletionRequestedAt(null);
+        store.setDeletionVisibleUntil(null);
+        store.setPurgeAfter(null);
+        store = storeRepository.save(store);
+        return mapper.store(store, true, workspaceService.findWorkspace(userId).orElse(workspace));
     }
 
     @Transactional
     public StoreResponse update(Long userId, StoreUpdateRequest request) {
-        accessService.requireSupplier(userId);
-        WholesaleStore store = storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        StoreWorkspace workspace = workspaceService.requireWritable(userId, StorePermission.STORE_MANAGE);
+        WholesaleStore store = workspace.store();
         if (store.getStatus() == WholesaleStore.Status.SUSPENDED) {
             throw ApiException.forbidden("This store is suspended. Contact support.");
         }
@@ -185,15 +285,13 @@ public class WholesaleStoreService {
             }
             syncCategories(store.getId(), categories);
         }
-        return mapper.store(store, true);
+        return mapper.store(store, true, workspaceService.findWorkspace(userId).orElse(workspace));
     }
 
     /** Sends an OTP to the supplier's account email to authorise a bank detail change. */
     @Transactional
     public OtpIssueResponse requestBankOtp(Long userId, SupplierBankOtpRequest request) {
-        accessService.requireSupplier(userId);
-        WholesaleStore store = storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        WholesaleStore store = workspaceService.requireWritableStore(userId, StorePermission.STORE_MANAGE);
         if (store.getStatus() == WholesaleStore.Status.SUSPENDED) {
             throw ApiException.forbidden("This store is suspended. Contact support.");
         }
@@ -257,11 +355,10 @@ public class WholesaleStoreService {
         store.setBankBranch(branch);
     }
 
-    /** Store for a supplier user, or 404 when none exists yet. */
+    /** Store for a supplier user (owner or seat), or 404 when none exists yet. */
     @Transactional(readOnly = true)
     public WholesaleStore requireStore(Long userId) {
-        return storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        return workspaceService.requireVisibleStore(userId, StorePermission.STORE_VIEW);
     }
 
     private List<WholesaleCategory> resolveCategories(List<UUID> ids) {

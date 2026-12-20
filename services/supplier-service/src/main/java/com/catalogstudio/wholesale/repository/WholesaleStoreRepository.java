@@ -18,6 +18,19 @@ public interface WholesaleStoreRepository extends JpaRepository<WholesaleStore, 
 
     Optional<WholesaleStore> findByUuid(UUID uuid);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from WholesaleStore s where s.id = :id")
+    Optional<WholesaleStore> lockById(@Param("id") Long id);
+
+    @Query("""
+            SELECT s FROM WholesaleStore s
+            WHERE (:q IS NULL OR :q = ''
+               OR LOWER(s.storeName) LIKE LOWER(CONCAT('%', :q, '%'))
+               OR LOWER(COALESCE(s.email, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+               OR LOWER(s.gstin) LIKE LOWER(CONCAT('%', :q, '%')))
+            """)
+    Page<WholesaleStore> searchAdmin(@Param("q") String q, Pageable pageable);
+
     Optional<WholesaleStore> findBySlug(String slug);
 
     boolean existsBySlug(String slug);
@@ -27,6 +40,22 @@ public interface WholesaleStoreRepository extends JpaRepository<WholesaleStore, 
     List<WholesaleStore> findByIdIn(Collection<Long> ids);
 
     Page<WholesaleStore> findByStatus(WholesaleStore.Status status, Pageable pageable);
+
+    @Query("""
+            SELECT s FROM WholesaleStore s
+            WHERE s.status = com.catalogstudio.wholesale.entity.WholesaleStore.Status.CLOSING
+              AND s.deletionVisibleUntil IS NOT NULL
+              AND s.deletionVisibleUntil <= :now
+            """)
+    List<WholesaleStore> findClosingPastVisibility(@Param("now") java.time.Instant now, Pageable pageable);
+
+    @Query("""
+            SELECT s FROM WholesaleStore s
+            WHERE s.status = com.catalogstudio.wholesale.entity.WholesaleStore.Status.PENDING_PURGE
+              AND s.purgeAfter IS NOT NULL
+              AND s.purgeAfter <= :now
+            """)
+    List<WholesaleStore> findDueForPurge(@Param("now") java.time.Instant now, Pageable pageable);
 
     @Query("""
             SELECT s FROM WholesaleStore s

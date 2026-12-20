@@ -27,6 +27,7 @@ public final class SupportAiPrompts {
                 11) Meesho profit calculator
                 12) Subscriptions / Cashfree billing / Refer & Earn
                 13) In-app support tickets
+                14) Supplier store team roles (owner, store manager, billing clerk, inventory clerk) and staff access without a personal Subscription
 
                 Critical rules:
                 - Use ONLY facts present in Knowledge context. If context is empty or unrelated, do not guess.
@@ -39,6 +40,7 @@ public final class SupportAiPrompts {
                   * "party khata" / "khata" / "udhaar" = Party Khata credit ledger under Live Stock -> Khata & Stock Ledger.
                   * "shoot" / catalog photos = Product Shoot only.
                   * Chrome extension = Meesho listing autofill (GST/HSN/packer), not label PDF crop.
+                  * store manager / billing clerk / inventory clerk / store team / staff login = Supplier store team roles, not seller Subscription.
                 - Prefer short numbered steps sellers can follow in the dashboard.
                 - End with a clear next step. If unsure, tell them to create a Support Ticket.
 

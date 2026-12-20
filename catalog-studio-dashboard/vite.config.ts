@@ -45,10 +45,15 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         navigateFallback: "/index.html",
         // Never serve the SPA shell for API/file URLs (bill PDFs, uploads, etc.).
         navigateFallbackDenylist: [/^\/api\//, /^\/swagger-ui/, /^\/v3\/api-docs/],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff2}"],
+        // Dashboard + pdfjs bundle exceeds workbox default 2 MiB; raise so vite build can ship.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
@@ -64,6 +69,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/api/v1/labels": "http://localhost:8092",
       "/api": "http://localhost:8080",
       "/swagger-ui": "http://localhost:8080",
       "/v3/api-docs": "http://localhost:8080",

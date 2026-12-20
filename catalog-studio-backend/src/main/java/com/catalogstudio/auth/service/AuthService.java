@@ -387,7 +387,7 @@ public class AuthService {
     }
 
     private static OtpChallenge.Channel parseNextMobileChannel(String deviceName) {
-        // Default WhatsApp — SMS DLT often accepts without delivering to handset.
+        // Default WhatsApp when the stored mobile channel is missing.
         if (!StringUtils.hasText(deviceName)) {
             return OtpChallenge.Channel.WHATSAPP;
         }

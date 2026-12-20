@@ -9,6 +9,7 @@ import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesalePartyEntryRepository;
 import com.catalogstudio.wholesale.repository.WholesalePartyRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -38,6 +39,7 @@ public class WholesalePartyKhataService {
     private final WholesalePartyEntryRepository entryRepository;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
 
     @Transactional(readOnly = true)
     public List<PartyRow> listParties(Long supplierUserId) {
@@ -49,7 +51,7 @@ public class WholesalePartyKhataService {
 
     @Transactional
     public PartyRow createParty(Long supplierUserId, CreatePartyRequest req) {
-        WholesaleStore store = requireStore(supplierUserId);
+        WholesaleStore store = requireWritableStore(supplierUserId);
         BigDecimal opening = money(req.openingBalance());
         WholesaleParty party = partyRepository.save(WholesaleParty.builder()
                 .storeId(store.getId())
@@ -77,7 +79,7 @@ public class WholesalePartyKhataService {
 
     @Transactional
     public EntryRow recordEntry(Long supplierUserId, UUID partyUuid, RecordEntryRequest req) {
-        WholesaleStore store = requireStore(supplierUserId);
+        WholesaleStore store = requireWritableStore(supplierUserId);
         WholesaleParty party = partyRepository.findByUuidAndStoreId(partyUuid, store.getId())
                 .orElseThrow(() -> ApiException.notFound("Party not found"));
 
@@ -131,9 +133,11 @@ public class WholesalePartyKhataService {
     }
 
     private WholesaleStore requireStore(Long supplierUserId) {
-        accessService.requireSupplier(supplierUserId);
-        return storeRepository.findByOwnerUserId(supplierUserId)
-                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        return workspaceService.requireVisibleStore(supplierUserId, StorePermission.KHATA_MANAGE);
+    }
+
+    private WholesaleStore requireWritableStore(Long supplierUserId) {
+        return workspaceService.requireWritableStore(supplierUserId, StorePermission.KHATA_MANAGE);
     }
 
     private static BigDecimal money(BigDecimal v) {

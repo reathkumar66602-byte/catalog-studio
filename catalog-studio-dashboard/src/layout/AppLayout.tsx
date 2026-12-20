@@ -52,7 +52,14 @@ import type { LocaleCode } from "../i18n/catalog";
 import { useI18n } from "../i18n/LanguageProvider";
 import { LanguageSelect } from "../i18n/LanguageSelect";
 import { isStaff, isSuperAdmin, roleLabel } from "../routes/roles";
-import { canSupply } from "../features/wholesale/wholesale";
+import {
+  canAccessSupplierWorkspace,
+  isStoreSeatOnly,
+  markStoreSeatSession,
+  storeHasPermission,
+  storeSeatRoleLabel,
+  type WholesaleStore,
+} from "../features/wholesale/wholesale";
 
 type MenuLink = {
   to: string;
@@ -62,6 +69,8 @@ type MenuLink = {
   superAdminOnly?: boolean;
   /** Visible only when the plan allows running a wholesale supplier store. */
   supplierOnly?: boolean;
+  /** StorePermission name required for team seats. */
+  storePermission?: string;
 };
 
 type MenuGroup = {
@@ -95,6 +104,14 @@ export function AppLayout() {
     queryFn: async () => (await api.get("/referrals/config")).data.data as { referralProgramEnabled: boolean },
     enabled: Boolean(user),
     staleTime: 60_000,
+    retry: false,
+  });
+  const { data: supplierStore } = useQuery({
+    queryKey: ["ws-supplier-store"],
+    queryFn: async () =>
+      ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
+    enabled: Boolean(user),
+    staleTime: 30_000,
     retry: false,
   });
 
@@ -143,13 +160,31 @@ export function AppLayout() {
   const tutorialOnly = Boolean(
     !isStaff(role) && access?.accessEntitled && planCode.startsWith("TUTORIAL_"),
   );
+  const seatOnly = !isStaff(role) && isStoreSeatOnly(access, supplierStore, role);
+
+  useEffect(() => {
+    markStoreSeatSession(seatOnly);
+  }, [seatOnly]);
 
   const menu = useMemo(() => {
     const staffUser = isStaff(role);
+    const supplierAccess = staffUser || canAccessSupplierWorkspace(access, role, supplierStore);
     // Show every seller tool in the menu; recharge / API gates enforce access.
     // Tutorial SKU is library-only — hide seller / stock / supplier tools.
+    // Store seats inherit the owner plan: no Subscription, and only role-allowed supplier tools.
     const allow = (link: MenuLink) => {
-      if (link.supplierOnly && !(staffUser || canSupply(access))) return false;
+      if (link.supplierOnly && !supplierAccess) return false;
+      if (link.supplierOnly && link.storePermission && supplierStore && !staffUser) {
+        if (!storeHasPermission(supplierStore, link.storePermission)) return false;
+      }
+      if (seatOnly) {
+        return (
+          link.supplierOnly ||
+          link.to === "/dashboard" ||
+          link.to === "/settings" ||
+          link.to === "/support"
+        );
+      }
       if (!tutorialOnly) return true;
       return (
         link.to === "/dashboard" ||
@@ -230,12 +265,13 @@ export function AppLayout() {
         label: t("nav.groupSupplier"),
         icon: Warehouse,
         links: [
-          { to: "/supplier/store", label: t("nav.supplierStore"), icon: Warehouse, feature: "wholesale_supplier", supplierOnly: true },
-          { to: "/supplier/inventory", label: t("nav.supplierInventory"), icon: Boxes, feature: "wholesale_supplier", supplierOnly: true },
-          { to: "/supplier/coupons", label: t("nav.supplierCoupons"), icon: TicketPercent, feature: "wholesale_supplier", supplierOnly: true },
-          { to: "/supplier/orders", label: t("nav.supplierOrders"), icon: ClipboardList, feature: "wholesale_supplier", supplierOnly: true },
-          { to: "/supplier/bills", label: t("nav.supplierBills"), icon: Receipt, feature: "wholesale_supplier", supplierOnly: true },
-          { to: "/supplier/khata", label: "Khata & Stock Book", icon: ClipboardList, feature: "wholesale_supplier", supplierOnly: true },
+          { to: "/supplier/store", label: t("nav.supplierStore"), icon: Warehouse, feature: "wholesale_supplier", supplierOnly: true, storePermission: "STORE_VIEW" },
+          { to: "/supplier/inventory", label: t("nav.supplierInventory"), icon: Boxes, feature: "wholesale_supplier", supplierOnly: true, storePermission: "PRODUCT_READ" },
+          { to: "/supplier/coupons", label: t("nav.supplierCoupons"), icon: TicketPercent, feature: "wholesale_supplier", supplierOnly: true, storePermission: "COUPON_MANAGE" },
+          { to: "/supplier/orders", label: t("nav.supplierOrders"), icon: ClipboardList, feature: "wholesale_supplier", supplierOnly: true, storePermission: "ORDER_READ" },
+          { to: "/supplier/bills", label: t("nav.supplierBills"), icon: Receipt, feature: "wholesale_supplier", supplierOnly: true, storePermission: "BILL_READ" },
+          { to: "/supplier/khata", label: "Khata & Stock Book", icon: ClipboardList, feature: "wholesale_supplier", supplierOnly: true, storePermission: "KHATA_MANAGE" },
+          { to: "/supplier/team", label: "Store team", icon: Users, feature: "wholesale_supplier", supplierOnly: true, storePermission: "TEAM_MANAGE" },
         ].filter(allow),
       },
       {
@@ -266,6 +302,7 @@ export function AppLayout() {
       { to: "/admin/staff", label: t("nav.admin"), icon: Shield, superAdminOnly: true },
       { to: "/admin/site", label: t("nav.websiteSettings"), icon: Globe },
       { to: "/admin/coupons", label: "Coupons & Referrals", icon: TicketPercent },
+      { to: "/admin/stores", label: "Supplier stores", icon: Warehouse },
       { to: "/admin/billing", label: t("nav.trialPayment"), icon: Wallet },
       { to: "/admin/payments", label: t("nav.paymentLedger"), icon: Receipt },
       { to: "/admin/audit-logs", label: "Audit logs", icon: Shield },
@@ -279,7 +316,7 @@ export function AppLayout() {
       : [];
 
     return { overview, groups, staff };
-  }, [role, access, t, tutorialOnly, couponConfig?.referralProgramEnabled]);
+  }, [role, access, t, tutorialOnly, couponConfig?.referralProgramEnabled, supplierStore, seatOnly]);
 
   async function signOut() {
     try {
@@ -387,7 +424,9 @@ export function AppLayout() {
                 <p className="truncate text-xs text-slate-500 max-w-[7.5rem] sm:max-w-[14rem]">
                   {isStaff(role)
                     ? roleLabel(role, locale)
-                    : access?.trialActive
+                    : seatOnly
+                      ? storeSeatRoleLabel(supplierStore?.memberRole)
+                      : access?.trialActive
                       ? t("header.trialLeft", { days: access.daysRemaining })
                       : access?.awaitingFirstPlan
                         ? t("header.choosePlan")
@@ -399,7 +438,7 @@ export function AppLayout() {
             </div>
           </header>
           <main className="flex-1 overflow-x-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-8">
-            {access?.trialActive && (
+            {access?.trialActive && !seatOnly && (
               <div className="mb-4 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
                 {access.daysRemaining <= 0
                   ? t("trial.bannerToday", { plan: access.plan })
@@ -407,7 +446,7 @@ export function AppLayout() {
                 {t("trial.rechargeAfter")}
               </div>
             )}
-            {access?.requiresRecharge && !access?.awaitingFirstPlan && (
+            {access?.requiresRecharge && !access?.awaitingFirstPlan && !seatOnly && (
               <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                 {t("recharge.banner", {
                   headline: access.rechargeHeadline,

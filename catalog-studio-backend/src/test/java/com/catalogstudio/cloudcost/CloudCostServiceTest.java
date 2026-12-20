@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse;
+import com.catalogstudio.cloudcost.repository.GcpCloudBillingBalanceRepository;
+import com.catalogstudio.cloudcost.repository.GcpCloudPaymentRepository;
 import com.catalogstudio.cloudcost.service.CloudCostService;
 import com.catalogstudio.cloudcost.service.GcpBigQueryBillingClient;
 import com.catalogstudio.cloudcost.service.GcpBudgetClient;
@@ -26,6 +28,10 @@ class CloudCostServiceTest {
     private GcpBudgetClient budgetClient;
     @Mock
     private GcpBigQueryBillingClient bigQueryBillingClient;
+    @Mock
+    private GcpCloudPaymentRepository paymentRepository;
+    @Mock
+    private GcpCloudBillingBalanceRepository balanceRepository;
 
     private CloudCostService service;
 
@@ -48,7 +54,10 @@ class CloudCostServiceTest {
         );
         CatalogStudioProperties properties = org.mockito.Mockito.mock(CatalogStudioProperties.class);
         when(properties.cloudCost()).thenReturn(cloudCost);
-        service = new CloudCostService(properties, budgetClient, bigQueryBillingClient);
+        when(paymentRepository.findAllByOrderByPaidOnDescIdDesc()).thenReturn(List.of());
+        when(balanceRepository.findById(1)).thenReturn(Optional.empty());
+        service = new CloudCostService(
+                properties, budgetClient, bigQueryBillingClient, paymentRepository, balanceRepository);
     }
 
     @Test
@@ -87,6 +96,16 @@ class CloudCostServiceTest {
                         new BigDecimal("50.00"),
                         new BigDecimal("10443.00")
                 ));
+        when(bigQueryBillingClient.queryInvoices(any(), anyString(), anyString()))
+                .thenReturn(List.of(new CloudCostDashboardResponse.InvoiceBill(
+                        "202611",
+                        "Nov 2026",
+                        new BigDecimal("100.00"),
+                        new BigDecimal("18.00"),
+                        new BigDecimal("-10.00"),
+                        new BigDecimal("90.00"),
+                        false
+                )));
 
         CloudCostDashboardResponse response = service.dashboard();
 
@@ -94,5 +113,7 @@ class CloudCostServiceTest {
         assertThat(response.summary().monthToDate()).isEqualByComparingTo("100.00");
         assertThat(response.summary().remainingAgainstAnnual()).isEqualByComparingTo("19557.00");
         assertThat(response.services()).hasSize(1);
+        assertThat(response.payments().totalBilledNet()).isEqualByComparingTo("90.00");
+        assertThat(response.invoices()).hasSize(1);
     }
 }

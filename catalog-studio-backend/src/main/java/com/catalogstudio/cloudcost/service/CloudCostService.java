@@ -1,13 +1,23 @@
 package com.catalogstudio.cloudcost.service;
 
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse;
+import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.BalanceSnapshot;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.BudgetStatus;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.DailyCost;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ExportStatus;
+import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.InvoiceBill;
+import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.PaymentRow;
+import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.PaymentSummary;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ProjectCost;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ServiceCost;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.Summary;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.TrackedResource;
+import com.catalogstudio.cloudcost.dto.GcpCloudBalanceRequest;
+import com.catalogstudio.cloudcost.dto.GcpCloudPaymentRequest;
+import com.catalogstudio.cloudcost.entity.GcpCloudBillingBalance;
+import com.catalogstudio.cloudcost.entity.GcpCloudPayment;
+import com.catalogstudio.cloudcost.repository.GcpCloudBillingBalanceRepository;
+import com.catalogstudio.cloudcost.repository.GcpCloudPaymentRepository;
 import com.catalogstudio.cloudcost.service.GcpBigQueryBillingClient.CostBundle;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.config.CatalogStudioProperties;
@@ -17,20 +27,27 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CloudCostService {
 
+    private static final Set<String> PAYMENT_METHODS = Set.of("UPI", "CARD", "BANK", "NETBANKING", "OTHER");
+
     private final CatalogStudioProperties properties;
     private final GcpBudgetClient budgetClient;
     private final GcpBigQueryBillingClient bigQueryBillingClient;
+    private final GcpCloudPaymentRepository paymentRepository;
+    private final GcpCloudBillingBalanceRepository balanceRepository;
 
     public CloudCostDashboardResponse dashboard() {
         CatalogStudioProperties.CloudCost cfg = properties.cloudCost();
@@ -52,6 +69,7 @@ public class CloudCostService {
         boolean tableReady = false;
         CostBundle costs = null;
         String costError = null;
+        List<InvoiceBill> invoices = List.of();
         CatalogStudioProperties.CloudCost.BigQueryExport bq = cfg.bigQuery();
         if (bq != null && bq.enabled()) {
             try {
@@ -60,6 +78,11 @@ public class CloudCostService {
                     tableId = resolved.get();
                     tableReady = true;
                     costs = bigQueryBillingClient.queryCosts(bq, tableId, cfg.quotaProjectId(), tracked);
+                    try {
+                        invoices = bigQueryBillingClient.queryInvoices(bq, tableId, cfg.quotaProjectId());
+                    } catch (Exception invoiceEx) {
+                        log.warn("Cloud cost invoice totals unavailable: {}", invoiceEx.toString());
+                    }
                 }
             } catch (Exception ex) {
                 costError = ex.getMessage();
@@ -122,6 +145,12 @@ public class CloudCostService {
                 round(forecast)
         );
 
+        List<PaymentRow> paymentRows = paymentRepository.findAllByOrderByPaidOnDescIdDesc().stream()
+                .map(this::toPaymentRow)
+                .toList();
+        PaymentSummary paymentSummary = paymentSummary(invoices, paymentRows);
+        BalanceSnapshot balance = balanceSnapshot(paymentSummary);
+
         return new CloudCostDashboardResponse(
                 true,
                 status,
@@ -135,8 +164,168 @@ public class CloudCostService {
                 daily,
                 budgets,
                 defaultResources(tracked),
-                exportStatus
+                exportStatus,
+                paymentSummary,
+                invoices,
+                paymentRows,
+                balance
         );
+    }
+
+    @Transactional
+    public PaymentRow addPayment(GcpCloudPaymentRequest request) {
+        CatalogStudioProperties.CloudCost cfg = requireEnabled();
+        if (request.paidOn() == null) {
+            throw ApiException.badRequest("Payment date is required");
+        }
+        if (request.paidOn().isAfter(LocalDate.now().plusDays(1))) {
+            throw ApiException.badRequest("Payment date cannot be in the future");
+        }
+        if (request.amount() == null || request.amount().compareTo(new BigDecimal("0.01")) < 0) {
+            throw ApiException.badRequest("Payment amount must be at least 0.01");
+        }
+        if (request.amount().compareTo(new BigDecimal("1000000")) > 0) {
+            throw ApiException.badRequest("Payment amount is too large");
+        }
+
+        GcpCloudPayment row = new GcpCloudPayment();
+        row.setPaidOn(request.paidOn());
+        row.setAmount(round(request.amount()));
+        row.setCurrency(cfg.currencyCode() == null || cfg.currencyCode().isBlank() ? "INR" : cfg.currencyCode());
+        row.setMethod(normalizeMethod(request.method()));
+        row.setReference(trimTo(request.reference(), 120));
+        row.setNotes(trimTo(request.notes(), 2000));
+        row.setCreatedAt(Instant.now());
+        return toPaymentRow(paymentRepository.save(row));
+    }
+
+    @Transactional
+    public void deletePayment(Long id) {
+        requireEnabled();
+        if (id == null || !paymentRepository.existsById(id)) {
+            throw ApiException.notFound("Payment not found");
+        }
+        paymentRepository.deleteById(id);
+    }
+
+    @Transactional
+    public BalanceSnapshot saveBalance(GcpCloudBalanceRequest request) {
+        requireEnabled();
+        if (request.remainingBalance() == null) {
+            throw ApiException.badRequest("Remaining balance is required");
+        }
+        if (request.remainingBalance().abs().compareTo(new BigDecimal("10000000")) > 0) {
+            throw ApiException.badRequest("Remaining balance is too large");
+        }
+        GcpCloudBillingBalance row = balanceRepository.findById(1).orElseGet(() -> {
+            GcpCloudBillingBalance created = new GcpCloudBillingBalance();
+            created.setId(1);
+            return created;
+        });
+        row.setRemainingBalance(round(request.remainingBalance()));
+        row.setAsOf(request.asOf() == null ? LocalDate.now() : request.asOf());
+        row.setNotes(trimTo(request.notes(), 2000));
+        row.setUpdatedAt(Instant.now());
+        balanceRepository.save(row);
+        return new BalanceSnapshot(
+                row.getRemainingBalance(),
+                row.getAsOf(),
+                row.getNotes(),
+                row.getUpdatedAt(),
+                "CONSOLE"
+        );
+    }
+
+    private CatalogStudioProperties.CloudCost requireEnabled() {
+        CatalogStudioProperties.CloudCost cfg = properties.cloudCost();
+        if (cfg == null || !cfg.enabled()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Cloud cost dashboard is disabled");
+        }
+        return cfg;
+    }
+
+    private PaymentSummary paymentSummary(List<InvoiceBill> invoices, List<PaymentRow> payments) {
+        BigDecimal gross = BigDecimal.ZERO;
+        BigDecimal credits = BigDecimal.ZERO;
+        BigDecimal tax = BigDecimal.ZERO;
+        BigDecimal net = BigDecimal.ZERO;
+        for (InvoiceBill invoice : invoices) {
+            gross = gross.add(nvl(invoice.grossCost()));
+            credits = credits.add(nvl(invoice.credits()));
+            tax = tax.add(nvl(invoice.tax()));
+            net = net.add(nvl(invoice.netCost()));
+        }
+        BigDecimal paid = payments.stream()
+                .map(PaymentRow::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal computedRemaining = paid.subtract(net);
+        BigDecimal amountDue = net.subtract(paid).max(BigDecimal.ZERO);
+        return new PaymentSummary(
+                round(gross),
+                round(credits),
+                round(tax),
+                round(net),
+                round(paid),
+                round(computedRemaining),
+                round(amountDue)
+        );
+    }
+
+    private BalanceSnapshot balanceSnapshot(PaymentSummary summary) {
+        Optional<GcpCloudBillingBalance> saved = balanceRepository.findById(1);
+        if (saved.isPresent() && saved.get().getRemainingBalance() != null) {
+            GcpCloudBillingBalance row = saved.get();
+            return new BalanceSnapshot(
+                    round(row.getRemainingBalance()),
+                    row.getAsOf(),
+                    row.getNotes(),
+                    row.getUpdatedAt(),
+                    "CONSOLE"
+            );
+        }
+        return new BalanceSnapshot(
+                summary.computedRemaining(),
+                LocalDate.now(),
+                "Computed as payments recorded minus GCP net billed.",
+                Instant.now(),
+                "COMPUTED"
+        );
+    }
+
+    private PaymentRow toPaymentRow(GcpCloudPayment row) {
+        return new PaymentRow(
+                row.getId(),
+                row.getPaidOn(),
+                round(row.getAmount()),
+                row.getCurrency(),
+                row.getMethod(),
+                row.getReference(),
+                row.getNotes(),
+                row.getCreatedAt()
+        );
+    }
+
+    private static String normalizeMethod(String method) {
+        String value = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        if (value.isBlank()) {
+            return "OTHER";
+        }
+        if (!PAYMENT_METHODS.contains(value)) {
+            throw ApiException.badRequest("Payment method must be UPI, CARD, BANK, NETBANKING, or OTHER");
+        }
+        return value;
+    }
+
+    private static String trimTo(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.trim();
+        return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
+    }
+
+    private static BigDecimal nvl(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private List<CatalogStudioProperties.CloudCost.TrackedProject> trackedProjects(

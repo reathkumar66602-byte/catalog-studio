@@ -170,7 +170,7 @@ export function MobileOtpPanel({
             channel === "SMS" ? "border-teal-600 bg-white text-teal-900" : "border-slate-200 bg-white/70 text-slate-700"
           } disabled:opacity-40`}
         >
-          SMS {smsReady ? "" : "(pending template)"}
+          SMS {smsReady ? "" : "(unavailable)"}
         </button>
       </div>
 

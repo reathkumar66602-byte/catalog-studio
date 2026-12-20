@@ -107,6 +107,34 @@ public class TemplatedEmailService {
                         + "<p style=\"margin:0;color:#64748b;font-size:13px;\">This link expires in " + minutes
                         + " minutes. If you did not request it, you can ignore this email.</p>"
                         + "</div></div>";
+            } else if ("store-staff-invite".equalsIgnoreCase(slug)) {
+                String name = vars.getOrDefault("name", "there");
+                String storeName = vars.getOrDefault("storeName", "a store");
+                String roleLabel = vars.getOrDefault("roleLabel", "team member");
+                String invitedBy = vars.getOrDefault("invitedByName", "Store owner");
+                String temp = vars.getOrDefault("temporaryPassword", "");
+                String link = vars.getOrDefault("resetLink", "");
+                String minutes = vars.getOrDefault("expiresMinutes", "120");
+                subject = "You were invited to " + storeName + " on Catalog Studio";
+                text = "Hi " + name + ", " + invitedBy + " invited you to " + storeName + " as " + roleLabel
+                        + ". Login: " + vars.getOrDefault("email", "")
+                        + ". Temporary password: " + temp
+                        + ". Set a new password: " + link + " (expires in " + minutes + " minutes).";
+                html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;background:#f8fafc;padding:24px;\">"
+                        + "<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;\">"
+                        + "<p style=\"margin:0 0 8px;color:#0f766e;font-size:12px;letter-spacing:.16em;text-transform:uppercase;\">Catalog Studio</p>"
+                        + "<h1 style=\"margin:0 0 16px;font-size:22px;color:#0f172a;\">Welcome to " + storeName + "</h1>"
+                        + "<p style=\"margin:0 0 16px;color:#334155;line-height:1.6;\">Hi " + name + ", " + invitedBy
+                        + " invited you as <strong>" + roleLabel + "</strong>.</p>"
+                        + "<p style=\"margin:0 0 8px;color:#334155;\"><strong>Login email:</strong> "
+                        + vars.getOrDefault("email", "") + "</p>"
+                        + "<p style=\"margin:0 0 16px;color:#334155;\"><strong>Temporary password:</strong> " + temp + "</p>"
+                        + "<p style=\"margin:0 0 20px;\"><a href=\"" + link
+                        + "\" style=\"display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;"
+                        + "padding:12px 20px;border-radius:8px;font-weight:600;\">Set a new password</a></p>"
+                        + "<p style=\"margin:0;color:#64748b;font-size:13px;\">After changing your password, sign in. Link expires in "
+                        + minutes + " minutes.</p>"
+                        + "</div></div>";
             } else if (slug != null && slug.toLowerCase().startsWith("support-ticket-")) {
                 String name = vars.getOrDefault("name", "there");
                 String ticketNumber = vars.getOrDefault("ticketNumber", "");

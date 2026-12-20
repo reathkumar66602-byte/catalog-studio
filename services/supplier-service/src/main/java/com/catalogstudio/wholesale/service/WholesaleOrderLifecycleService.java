@@ -20,6 +20,7 @@ import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesaleOrderRepository;
 import com.catalogstudio.wholesale.repository.WholesaleOrderStatusHistoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
@@ -51,6 +52,7 @@ public class WholesaleOrderLifecycleService {
     private static final long MAX_RECEIPT_BYTES = 5L * 1024 * 1024;
 
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleOrderRepository orderRepository;
     private final WholesaleOrderStatusHistoryRepository historyRepository;
@@ -329,9 +331,7 @@ public class WholesaleOrderLifecycleService {
     }
 
     private WholesaleOrder lockSupplierOrder(Long supplierUserId, UUID orderId) {
-        accessService.requireSupplier(supplierUserId);
-        WholesaleStore store = storeRepository.findByOwnerUserId(supplierUserId)
-                .orElseThrow(() -> ApiException.forbidden("You do not have a wholesale store"));
+        WholesaleStore store = workspaceService.requireWritableStore(supplierUserId, StorePermission.ORDER_WRITE);
         WholesaleOrder order = orderRepository.lockByUuid(orderId)
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
         if (!order.getStoreId().equals(store.getId())) {

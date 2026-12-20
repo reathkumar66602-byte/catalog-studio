@@ -123,6 +123,23 @@ public class WholesaleStore {
     @Column(name = "product_count", nullable = false)
     private int productCount = 0;
 
+    /** Staff seats excluding the owner. Default 3; admin or paid extra-seat requests can raise this. */
+    @Builder.Default
+    @Column(name = "staff_seat_limit", nullable = false)
+    private int staffSeatLimit = 3;
+
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    @Column(name = "deletion_visible_until")
+    private Instant deletionVisibleUntil;
+
+    @Column(name = "purge_after")
+    private Instant purgeAfter;
+
+    @Column(name = "deletion_revoked_at")
+    private Instant deletionRevokedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -145,6 +162,21 @@ public class WholesaleStore {
     }
 
     public enum Status {
-        DRAFT, ACTIVE, SUSPENDED
+        DRAFT, ACTIVE, SUSPENDED, CLOSING, PENDING_PURGE
+    }
+
+    /** True while CLOSING and still inside the 3-day view window. */
+    public boolean isClosingVisible(Instant now) {
+        return status == Status.CLOSING
+                && deletionVisibleUntil != null
+                && now.isBefore(deletionVisibleUntil);
+    }
+
+    public boolean isHiddenFromWorkspace(Instant now) {
+        if (status == Status.PENDING_PURGE) {
+            return true;
+        }
+        return status == Status.CLOSING
+                && (deletionVisibleUntil == null || !now.isBefore(deletionVisibleUntil));
     }
 }

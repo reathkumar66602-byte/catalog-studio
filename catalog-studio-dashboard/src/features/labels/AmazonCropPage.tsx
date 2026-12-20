@@ -7,7 +7,7 @@ export function AmazonCropPage() {
     <LabelCropPage
       marketplace="amazon"
       title="Quick Amazon Shipping Label Crop Tool"
-      description="Crop Amazon shipping labels for a thermal label printer or A4 sheet, then optionally add a thank-you card with your review-link QR code."
+      description="Crop Amazon shipping labels with the same width and length rules as Meesho. Choose a label printer or A4 printer, then download a print-ready file."
       logo={<AmazonLogo />}
       extraLinks={
         <>

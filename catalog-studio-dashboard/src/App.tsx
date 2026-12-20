@@ -62,6 +62,9 @@ import { SupplierInventoryPage } from "./features/wholesale/SupplierInventoryPag
 import { SupplierKhataLedgerPage } from "./features/wholesale/SupplierKhataLedgerPage";
 import { SupplierOrdersPage } from "./features/wholesale/SupplierOrdersPage";
 import { SupplierCouponsPage } from "./features/wholesale/SupplierCouponsPage";
+import { SupplierTeamPage } from "./features/wholesale/SupplierTeamPage";
+import { StoreSeatPayPage } from "./features/wholesale/StoreSeatPayPage";
+import { StoreSeatsAdminPage } from "./features/admin/StoreSeatsAdminPage";
 import { useTheme } from "./hooks/useTheme";
 import { SiteProvider } from "./features/site/useSite";
 import { MarketingLayout } from "./features/site/MarketingLayout";
@@ -177,6 +180,8 @@ export default function App() {
                   </Route>
                   <Route element={<FeatureRoute feature="wholesale_supplier" />}>
                     <Route path="/supplier/store" element={<SupplierStorePage />} />
+                    <Route path="/supplier/team" element={<SupplierTeamPage />} />
+                    <Route path="/supplier/seat-pay" element={<StoreSeatPayPage />} />
                     <Route path="/supplier/inventory" element={<SupplierInventoryPage />} />
                     <Route path="/supplier/coupons" element={<SupplierCouponsPage />} />
                     <Route path="/supplier/orders" element={<SupplierOrdersPage />} />
@@ -209,6 +214,7 @@ export default function App() {
                     <Route path="/admin/access" element={<AccessAdminPage />} />
                     <Route path="/admin/site" element={<SiteAdminPage />} />
                     <Route path="/admin/coupons" element={<CouponsAdminPage />} />
+                    <Route path="/admin/stores" element={<StoreSeatsAdminPage />} />
                     <Route path="/admin/billing" element={<BillingAdminPage />} />
                     <Route path="/admin/payments" element={<AdminPaymentsPage />} />
                     <Route path="/admin/audit-logs" element={<AuditLogsAdminPage />} />

@@ -6,6 +6,12 @@ import { useI18n } from "../i18n/LanguageProvider";
 import { useAuth } from "../store/auth";
 import type { SubscriptionStatus } from "../types";
 import { ChannelBars, RevenueLineChart, formatInr } from "../features/analytics/chartPrimitives";
+import {
+  isStoreSeatOnly,
+  storeHasPermission,
+  storeSeatRoleLabel,
+  type WholesaleStore,
+} from "../features/wholesale/wholesale";
 
 type SalesAnalytics = {
   revenue: number | string;
@@ -21,48 +27,75 @@ type SalesAnalytics = {
 export function DashboardPage() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { data, isLoading } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: async () => (await api.get("/dashboard")).data.data,
-  });
+  const staff = user?.role === "ADMIN" || user?.role === "SUPERADMIN";
   const { data: sub } = useQuery({
     queryKey: ["sub"],
     queryFn: async () => (await api.get("/subscriptions/current")).data.data as SubscriptionStatus,
-    enabled: user != null && user.role !== "ADMIN" && user.role !== "SUPERADMIN",
+    enabled: user != null && !staff,
+  });
+  const storeQuery = useQuery({
+    queryKey: ["ws-supplier-store"],
+    queryFn: async () =>
+      ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
+    enabled: user != null && !staff,
+    retry: false,
+  });
+  const supplierStore = storeQuery.data;
+  const seatOnly = isStoreSeatOnly(sub, supplierStore, user?.role);
+  const { data, isLoading } = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: async () => (await api.get("/dashboard")).data.data,
+    enabled:
+      user != null &&
+      user.role !== "TEAM_MEMBER" &&
+      !seatOnly &&
+      !(Boolean(user.requiresRecharge) && !storeQuery.isFetched),
   });
   const sales = useQuery({
     queryKey: ["sales-analytics", 30],
     queryFn: async () => (await api.get("/analytics/sales", { params: { days: 30 } })).data.data as SalesAnalytics,
-    enabled: user != null && user.role !== "ADMIN" && user.role !== "SUPERADMIN",
+    enabled:
+      user != null &&
+      user.role !== "ADMIN" &&
+      user.role !== "SUPERADMIN" &&
+      user.role !== "TEAM_MEMBER" &&
+      !seatOnly &&
+      !(Boolean(user.requiresRecharge) && !storeQuery.isFetched),
   });
 
   const awaitingFirstPlan = Boolean(sub?.awaitingFirstPlan);
   const needsRecharge = Boolean(
-    !awaitingFirstPlan && (data?.requiresRecharge || sub?.requiresRecharge || user?.requiresRecharge),
+    !seatOnly && !awaitingFirstPlan && (data?.requiresRecharge || sub?.requiresRecharge || user?.requiresRecharge),
   );
 
-  const cards = [
-    { label: t("dash.aiThisMonth"), value: data?.aiAnalysesThisMonth ?? 0 },
-    {
-      label: t("dash.currentPlan"),
-      value: awaitingFirstPlan
-        ? t("sub.choosePlan")
-        : needsRecharge
-          ? `${data?.currentPlan ?? "FREE"} (Expired)`
-          : (data?.currentPlan ?? "FREE"),
-    },
-    { label: "Products", value: data?.totalProducts ?? 0 },
-    { label: "30d revenue", value: sales.isLoading ? "—" : formatInr(sales.data?.revenue) },
-    {
-      label: "Avg order value",
-      value: sales.isLoading ? "—" : formatInr(sales.data?.averageOrderValue),
-    },
-    {
-      label: "Low-stock SKUs",
-      value: sales.isLoading ? "—" : String(sales.data?.lowStockSkus ?? 0),
-    },
-  ];
-  const actions = [
+  const cards = seatOnly
+    ? [
+        { label: "Store role", value: storeSeatRoleLabel(supplierStore?.memberRole) },
+        { label: "Store", value: supplierStore?.storeName || "—" },
+        { label: "Plan", value: "Owner’s supplier plan" },
+      ]
+    : [
+        { label: t("dash.aiThisMonth"), value: data?.aiAnalysesThisMonth ?? 0 },
+        {
+          label: t("dash.currentPlan"),
+          value: awaitingFirstPlan
+            ? t("sub.choosePlan")
+            : needsRecharge
+              ? `${data?.currentPlan ?? "FREE"} (Expired)`
+              : (data?.currentPlan ?? "FREE"),
+        },
+        { label: "Products", value: data?.totalProducts ?? 0 },
+        { label: "30d revenue", value: sales.isLoading ? "—" : formatInr(sales.data?.revenue) },
+        {
+          label: "Avg order value",
+          value: sales.isLoading ? "—" : formatInr(sales.data?.averageOrderValue),
+        },
+        {
+          label: "Low-stock SKUs",
+          value: sales.isLoading ? "—" : String(sales.data?.lowStockSkus ?? 0),
+        },
+      ];
+  const sellerActions = [
     { to: "/trending", icon: TrendingUp, label: t("nav.trending") },
     { to: "/shoot", icon: Camera, label: t("nav.shoot") },
     { to: "/products/analyze", icon: Sparkles, label: t("nav.productAnalysis") },
@@ -74,6 +107,15 @@ export function DashboardPage() {
     { to: "/analysis", icon: History, label: t("nav.analysis") },
     { to: "/billing-address", icon: MapPin, label: t("nav.billing") },
   ];
+  const seatActions = [
+    { to: "/supplier/store", icon: Package, label: t("nav.supplierStore"), permission: "STORE_VIEW" },
+    { to: "/supplier/inventory", icon: Package, label: t("nav.supplierInventory"), permission: "PRODUCT_READ" },
+    { to: "/supplier/orders", icon: Package, label: t("nav.supplierOrders"), permission: "ORDER_READ" },
+    { to: "/supplier/bills", icon: Package, label: t("nav.supplierBills"), permission: "BILL_READ" },
+    { to: "/supplier/khata", icon: Package, label: "Khata & Stock Book", permission: "KHATA_MANAGE" },
+    { to: "/supplier/coupons", icon: Package, label: t("nav.supplierCoupons"), permission: "COUPON_MANAGE" },
+  ].filter((item) => storeHasPermission(supplierStore, item.permission));
+  const actions = seatOnly ? seatActions : sellerActions;
 
   const daily = (sales.data?.dailyRevenue || []).map((p) => ({
     date: p.date,
@@ -90,7 +132,11 @@ export function DashboardPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">{t("dash.title")}</h1>
-        <p className="text-slate-500">{t("dash.subtitle")}</p>
+        <p className="text-slate-500">
+          {seatOnly
+            ? `${storeSeatRoleLabel(supplierStore?.memberRole)} · this store uses the owner’s supplier plan`
+            : t("dash.subtitle")}
+        </p>
       </div>
 
       {needsRecharge && (
@@ -120,7 +166,7 @@ export function DashboardPage() {
         ))}
       </div>
 
-      {user?.role !== "ADMIN" && user?.role !== "SUPERADMIN" && (sales.data?.lowStockSkus || 0) > 0 && (
+      {user?.role !== "ADMIN" && user?.role !== "SUPERADMIN" && !seatOnly && (sales.data?.lowStockSkus || 0) > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           {sales.data?.lowStockSkus} SKUs need restock.{" "}
           <Link to="/inventory" className="font-semibold text-teal-800">
@@ -130,7 +176,7 @@ export function DashboardPage() {
         </div>
       )}
 
-      {user?.role !== "ADMIN" && user?.role !== "SUPERADMIN" && (
+      {user?.role !== "ADMIN" && user?.role !== "SUPERADMIN" && !seatOnly && (
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-2 flex items-center justify-between gap-2">

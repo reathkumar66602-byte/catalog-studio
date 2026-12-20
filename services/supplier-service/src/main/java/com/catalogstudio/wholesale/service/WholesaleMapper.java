@@ -93,38 +93,61 @@ public class WholesaleMapper {
                     .sorted(Comparator.comparingInt(WholesaleCategory::getSortOrder))
                     .map(this::category)
                     .toList();
-            result.add(new StoreResponse(
-                    store.getUuid(),
-                    store.getStoreName(),
-                    store.getSlug(),
-                    store.getDescription(),
-                    store.getCity(),
-                    store.getState(),
-                    ownerView ? store.getAddressLine() : null,
-                    ownerView ? store.getPincode() : null,
-                    ownerView ? store.getPan() : null,
-                    store.getStatus().name(),
-                    store.getProductCount(),
-                    storeCategories,
-                    ownerView ? store.getGstin() : null,
-                    ownerView ? store.getGstLegalName() : null,
-                    ownerView ? store.getGstVerificationStatus() : null,
-                    ownerView ? store.getGstVerifiedAt() : null,
-                    store.getPhone(),
-                    ownerView ? store.getEmail() : null,
-                    store.getGstPercent(),
-                    ownerView ? store.getBankAccountName() : null,
-                    ownerView ? store.getBankAccountNumber() : null,
-                    ownerView ? store.getBankName() : null,
-                    ownerView ? store.getBankIfsc() : null,
-                    ownerView ? store.getBankBranch() : null,
-                    ownerView ? store.getInvoiceTerms() : null,
-                    store.getReturnPolicyTitle(),
-                    store.getReturnPolicyDescription(),
-                    store.getExchangePolicyTitle(),
-                    store.getExchangePolicyDescription()));
+            result.add(toStoreResponse(store, storeCategories, ownerView, null));
         }
         return result;
+    }
+
+    public StoreResponse store(WholesaleStore store, boolean ownerView, StoreWorkspace workspace) {
+        List<CategoryResponse> storeCategories = stores(List.of(store), ownerView).get(0).categories();
+        return toStoreResponse(store, storeCategories, ownerView, workspace);
+    }
+
+    private StoreResponse toStoreResponse(
+            WholesaleStore store,
+            List<CategoryResponse> storeCategories,
+            boolean ownerView,
+            StoreWorkspace workspace) {
+        return new StoreResponse(
+                store.getUuid(),
+                store.getStoreName(),
+                store.getSlug(),
+                store.getDescription(),
+                store.getCity(),
+                store.getState(),
+                ownerView ? store.getAddressLine() : null,
+                ownerView ? store.getPincode() : null,
+                ownerView ? store.getPan() : null,
+                store.getStatus().name(),
+                store.getProductCount(),
+                storeCategories,
+                ownerView ? store.getGstin() : null,
+                ownerView ? store.getGstLegalName() : null,
+                ownerView ? store.getGstVerificationStatus() : null,
+                ownerView ? store.getGstVerifiedAt() : null,
+                store.getPhone(),
+                ownerView ? store.getEmail() : null,
+                store.getGstPercent(),
+                ownerView ? store.getBankAccountName() : null,
+                ownerView ? store.getBankAccountNumber() : null,
+                ownerView ? store.getBankName() : null,
+                ownerView ? store.getBankIfsc() : null,
+                ownerView ? store.getBankBranch() : null,
+                ownerView ? store.getInvoiceTerms() : null,
+                store.getReturnPolicyTitle(),
+                store.getReturnPolicyDescription(),
+                store.getExchangePolicyTitle(),
+                store.getExchangePolicyDescription(),
+                ownerView ? store.getDeletionRequestedAt() : null,
+                ownerView ? store.getDeletionVisibleUntil() : null,
+                ownerView ? store.getPurgeAfter() : null,
+                workspace == null ? null : workspace.readOnly(),
+                workspace == null ? null : workspace.canRevokeDeletion(),
+                workspace == null ? null : workspace.hidden(),
+                workspace == null ? null : workspace.role().name(),
+                workspace == null
+                        ? null
+                        : workspace.permissions().stream().map(Enum::name).sorted().toList());
     }
 
     // --- products -------------------------------------------------------------------------

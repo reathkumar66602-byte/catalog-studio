@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, History, Plus, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
+import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
+import type { WholesaleStore } from "./wholesale";
 
 type PartyRow = {
   id: string;
@@ -89,9 +91,15 @@ export function SupplierKhataLedgerPage() {
   const [note, setNote] = useState("");
   const [stockPage, setStockPage] = useState(0);
 
+  const store = useQuery({
+    queryKey: ["ws-supplier-store"],
+    queryFn: async () => ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
+    retry: false,
+  });
   const parties = useQuery({
     queryKey: ["ws-supplier-parties"],
     queryFn: async () => (await api.get("/wholesale/supplier/parties")).data.data as PartyRow[],
+    retry: false,
   });
 
   const activePartyId = selectedPartyId || parties.data?.[0]?.id || "";
@@ -159,6 +167,10 @@ export function SupplierKhataLedgerPage() {
   });
 
   const totalReceivable = (parties.data || []).reduce((acc, p) => acc + Number(p.currentBalance || 0), 0);
+  const khataHttp = storeHttpStatus(parties.error) ?? storeHttpStatus(store.error);
+  if (khataHttp === 402 || khataHttp === 403) {
+    return <StoreWorkspaceNotice error={parties.error || store.error} store={store.data} action="khata" />;
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">

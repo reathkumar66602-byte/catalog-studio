@@ -2,6 +2,7 @@ package com.catalogstudio.cloudcost.dto;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public record CloudCostDashboardResponse(
@@ -17,7 +18,11 @@ public record CloudCostDashboardResponse(
         List<DailyCost> daily,
         List<BudgetStatus> budgets,
         List<TrackedResource> resources,
-        ExportStatus exportStatus
+        ExportStatus exportStatus,
+        PaymentSummary payments,
+        List<InvoiceBill> invoices,
+        List<PaymentRow> paymentRows,
+        BalanceSnapshot balance
 ) {
     public record Summary(
             BigDecimal monthToDate,
@@ -76,5 +81,44 @@ public record CloudCostDashboardResponse(
             String tableId,
             boolean tableReady,
             String hint
+    ) {}
+
+    public record PaymentSummary(
+            BigDecimal totalBilledGross,
+            BigDecimal totalBilledCredits,
+            BigDecimal totalBilledTax,
+            BigDecimal totalBilledNet,
+            BigDecimal totalPaid,
+            BigDecimal computedRemaining,
+            BigDecimal amountDue
+    ) {}
+
+    public record InvoiceBill(
+            String invoiceMonth,
+            String periodLabel,
+            BigDecimal grossCost,
+            BigDecimal tax,
+            BigDecimal credits,
+            BigDecimal netCost,
+            boolean currentMonth
+    ) {}
+
+    public record PaymentRow(
+            Long id,
+            LocalDate paidOn,
+            BigDecimal amount,
+            String currency,
+            String method,
+            String reference,
+            String notes,
+            Instant createdAt
+    ) {}
+
+    public record BalanceSnapshot(
+            BigDecimal remainingBalance,
+            LocalDate asOf,
+            String notes,
+            Instant updatedAt,
+            String source
     ) {}
 }

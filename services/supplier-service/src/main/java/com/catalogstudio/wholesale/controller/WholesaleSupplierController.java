@@ -26,6 +26,9 @@ import com.catalogstudio.wholesale.dto.RefundActionRequest;
 import com.catalogstudio.wholesale.dto.RejectOrderRequest;
 import com.catalogstudio.wholesale.dto.StockAdjustRequest;
 import com.catalogstudio.wholesale.dto.StoreCreateRequest;
+import com.catalogstudio.wholesale.dto.StoreDeletionRequest;
+import com.catalogstudio.wholesale.dto.StoreMemberInviteRequest;
+import com.catalogstudio.wholesale.dto.StoreMemberResponse;
 import com.catalogstudio.wholesale.dto.StoreResponse;
 import com.catalogstudio.wholesale.dto.StoreUpdateRequest;
 import com.catalogstudio.wholesale.dto.SupplierBankOtpRequest;
@@ -38,10 +41,12 @@ import com.catalogstudio.wholesale.service.WholesaleOrderService;
 import com.catalogstudio.wholesale.service.WholesaleProductAutofillService;
 import com.catalogstudio.wholesale.service.WholesaleProductService;
 import com.catalogstudio.wholesale.service.WholesaleStoreService;
+import com.catalogstudio.wholesale.service.WholesaleStoreTeamService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -67,6 +72,8 @@ import org.springframework.web.servlet.view.RedirectView;
 public class WholesaleSupplierController {
 
     private final WholesaleStoreService storeService;
+    private final WholesaleStoreTeamService teamService;
+    private final com.catalogstudio.wholesale.service.WholesaleStoreSeatService seatService;
     private final WholesaleProductService productService;
     private final WholesaleProductAutofillService autofillService;
     private final WholesaleOrderService orderService;
@@ -111,6 +118,63 @@ public class WholesaleSupplierController {
     @PutMapping("/store")
     public ApiResponse<StoreResponse> updateStore(@Valid @RequestBody StoreUpdateRequest request) {
         return ApiResponse.ok("Store updated", storeService.update(SecurityUtils.currentUserId(), request));
+    }
+
+    @PostMapping("/store/deletion-request")
+    public ApiResponse<StoreResponse> requestStoreDeletion(@Valid @RequestBody StoreDeletionRequest request) {
+        return ApiResponse.ok(
+                "Store scheduled for deletion",
+                storeService.requestDeletion(SecurityUtils.currentUserId(), request));
+    }
+
+    @PostMapping("/store/deletion-revoke")
+    public ApiResponse<StoreResponse> revokeStoreDeletion() {
+        return ApiResponse.ok(
+                "Store deletion revoked",
+                storeService.revokeDeletion(SecurityUtils.currentUserId()));
+    }
+
+    // --- team -----------------------------------------------------------------------------
+
+    @GetMapping("/team")
+    public ApiResponse<List<StoreMemberResponse>> team() {
+        return ApiResponse.ok(teamService.list(SecurityUtils.currentUserId()));
+    }
+
+    @PostMapping("/team")
+    public ApiResponse<StoreMemberResponse> inviteTeamMember(@Valid @RequestBody StoreMemberInviteRequest request) {
+        return ApiResponse.ok("Invitation sent", teamService.invite(SecurityUtils.currentUserId(), request));
+    }
+
+    @PutMapping("/team/{memberId}")
+    public ApiResponse<StoreMemberResponse> updateTeamMember(
+            @PathVariable UUID memberId,
+            @RequestBody Map<String, String> body) {
+        String role = body == null ? null : body.get("role");
+        return ApiResponse.ok("Member updated", teamService.updateRole(SecurityUtils.currentUserId(), memberId, role));
+    }
+
+    @DeleteMapping("/team/{memberId}")
+    public ApiResponse<Void> removeTeamMember(@PathVariable UUID memberId) {
+        teamService.remove(SecurityUtils.currentUserId(), memberId);
+        return ApiResponse.ok("Member removed", null);
+    }
+
+    @GetMapping("/team/quota")
+    public ApiResponse<com.catalogstudio.wholesale.dto.StoreSeatQuotaResponse> teamQuota() {
+        return ApiResponse.ok(seatService.quotaForOwner(SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping("/team/seat-requests")
+    public ApiResponse<java.util.List<com.catalogstudio.wholesale.dto.StoreSeatRequestResponse>> mySeatRequests() {
+        return ApiResponse.ok(seatService.listOwnerRequests(SecurityUtils.currentUserId()));
+    }
+
+    @PostMapping("/team/seat-requests")
+    public ApiResponse<com.catalogstudio.wholesale.dto.StoreSeatRequestResponse> createSeatRequest(
+            @Valid @RequestBody com.catalogstudio.wholesale.dto.StoreSeatRequestCreate request
+    ) {
+        return ApiResponse.ok("Extra seat request sent to admin", seatService.createRequest(SecurityUtils.currentUserId(), request));
     }
 
     // --- products -------------------------------------------------------------------------

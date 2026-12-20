@@ -32,6 +32,7 @@ import { formatMoney } from "./format";
 import { useSite } from "./useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { useAuth } from "../../store/auth";
+import { postAuthDestination } from "../../routes/roles";
 
 export function LandingPage() {
   const { user, ready } = useAuth();
@@ -57,7 +58,7 @@ export function LandingPage() {
   });
 
   if (ready && user) {
-    return <Navigate to={user.requiresRecharge ? "/subscription" : "/dashboard"} replace />;
+    return <Navigate to={postAuthDestination(user)} replace />;
   }
   const accentColor = site.branding.accentColor || "#0f766e";
   const activeStoreOffers = storeDiscounts || [];

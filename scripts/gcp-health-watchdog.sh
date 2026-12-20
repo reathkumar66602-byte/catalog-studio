@@ -145,8 +145,24 @@ check_target() {
   fi
 }
 
+meesho_health_url() {
+  local raw
+  raw="$(env_get MEESHO_BROWSER_WORKER_URL http://127.0.0.1:8091)"
+  raw="${raw%/}"
+  # Host cron cannot resolve Docker DNS names; home-exit tunnel is published on the VM loopback.
+  raw="${raw/http:\/\/meesho-browser-worker:/http:\/\/127.0.0.1:}"
+  raw="${raw/http:\/\/host.docker.internal:/http:\/\/127.0.0.1:}"
+  if [[ "$raw" == */actuator/health || "$raw" == */health ]]; then
+    echo "$raw"
+  else
+    echo "${raw}/actuator/health"
+  fi
+}
+
 check_target "platform-api" "http://127.0.0.1:8082/actuator/health"
 check_target "supplier-service" "http://127.0.0.1:8081/actuator/health"
 check_target "support-service" "http://127.0.0.1:8083/actuator/health"
 check_target "api-gateway" "http://127.0.0.1:8080/actuator/health"
+check_target "labels-pdf-service" "http://127.0.0.1:8092/health"
+check_target "meesho-browser-worker" "$(meesho_health_url)"
 check_target "dashboard-https" "https://www.catalogstudio.in"

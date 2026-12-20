@@ -32,6 +32,7 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             "/api/v1/places",
             "/api/v1/admin",
             "/api/v1/payments",
+            "/api/v1/store-seats",
             "/api/v1/extension",
             "/api/v1/app-guide",
             "/api/v1/tutorials",
@@ -55,7 +56,9 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             return;
         }
         AuthUser user = SecurityUtils.optionalUser().orElse(null);
-        if (user == null || user.isStaff()) {
+        if (user == null || user.isStaff() || "TEAM_MEMBER".equals(user.role())) {
+            // Store staff inherit the owner's supplier plan. Seller APIs stay empty per-user;
+            // the dashboard EntitlementGate keeps TEAM_MEMBER inside the store workspace.
             filterChain.doFilter(request, response);
             return;
         }

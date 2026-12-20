@@ -84,6 +84,14 @@ public class KnowledgeChunkStore {
         return count == null ? 0L : count;
     }
 
+    public boolean hasChunksForArticle(long articleId) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM support_knowledge_chunks WHERE article_id = ?",
+                Long.class,
+                articleId);
+        return count != null && count > 0;
+    }
+
     private static ScoredChunk mapChunk(ResultSet rs) throws SQLException {
         return new ScoredChunk(
                 rs.getString("content"),

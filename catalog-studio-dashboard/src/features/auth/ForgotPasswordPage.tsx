@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import type { ApiResponse, AuthFlow } from "../../types";
 import { useAuth } from "../../store/auth";
+import { resolvePostAuthDestination } from "../../routes/roles";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { AccountShell, Field } from "./LoginPage";
 import { GoogleSignInButton } from "./GoogleSignInButton";
@@ -26,7 +27,7 @@ export function ForgotPasswordPage() {
       flow.session.refreshToken,
       flow.session.expiresInSeconds,
     );
-    navigate(flow.session.user.requiresRecharge ? "/subscription" : "/dashboard");
+    void resolvePostAuthDestination(flow.session.user).then((to) => navigate(to));
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {

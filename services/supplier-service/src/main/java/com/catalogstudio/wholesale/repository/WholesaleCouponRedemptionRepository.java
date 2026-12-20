@@ -10,4 +10,8 @@ public interface WholesaleCouponRedemptionRepository extends JpaRepository<Whole
     boolean existsByCouponId(Long couponId);
 
     boolean existsByCouponIdAndBuyerUserId(Long couponId, Long buyerUserId);
+
+    void deleteByOrderId(Long orderId);
+
+    void deleteByCouponId(Long couponId);
 }

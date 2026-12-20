@@ -26,6 +26,7 @@ import com.catalogstudio.wholesale.repository.WholesaleOrderRepository;
 import com.catalogstudio.wholesale.repository.WholesaleProductRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
 import com.catalogstudio.wholesale.repository.WholesaleVariantRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import com.catalogstudio.wholesale.service.WholesaleBillPdfService.StoredBill;
 import com.catalogstudio.wholesale.service.WholesaleCouponService.AppliedCoupon;
 import jakarta.persistence.OptimisticLockException;
@@ -74,6 +75,7 @@ public class WholesaleOrderService {
             WholesaleOrder.Status.READY_FOR_DISPATCH);
 
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleProductRepository productRepository;
     private final WholesaleVariantRepository variantRepository;
@@ -234,7 +236,7 @@ public class WholesaleOrderService {
 
     @Transactional(readOnly = true)
     public String getBillPdfUrl(Long supplierUserId, UUID orderId) {
-        WholesaleStore store = requireOwnStore(supplierUserId);
+        WholesaleStore store = workspaceService.requireVisibleStore(supplierUserId, StorePermission.BILL_READ);
         WholesaleOrder order = orderRepository.findByUuid(orderId)
                 .filter(o -> o.getStoreId().equals(store.getId()))
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
@@ -246,7 +248,7 @@ public class WholesaleOrderService {
 
     @Transactional
     public OrderResponse placeManualBill(Long supplierUserId, ManualBillRequest request) {
-        WholesaleStore store = requireOwnStore(supplierUserId);
+        WholesaleStore store = workspaceService.requireWritableStore(supplierUserId, StorePermission.BILL_WRITE);
         boolean creditSale = Boolean.TRUE.equals(request.creditSale());
         if (creditSale && request.partyId() == null) {
             throw ApiException.badRequest("Select a party for credit (udhaar) bills");
@@ -885,13 +887,15 @@ public class WholesaleOrderService {
     }
 
     private WholesaleStore requireOwnStore(Long userId) {
-        accessService.requireSupplier(userId);
-        return storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.forbidden("You do not have a wholesale store"));
+        return workspaceService.requireVisibleStore(userId, StorePermission.ORDER_READ);
+    }
+
+    private WholesaleStore requireWritableOwnStore(Long userId) {
+        return workspaceService.requireWritableStore(userId, StorePermission.ORDER_WRITE);
     }
 
     private WholesaleOrder lockOwnedOrder(Long supplierUserId, UUID orderId) {
-        WholesaleStore store = requireOwnStore(supplierUserId);
+        WholesaleStore store = requireWritableOwnStore(supplierUserId);
         WholesaleOrder order = orderRepository.lockByUuid(orderId)
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
         if (!order.getStoreId().equals(store.getId())) {

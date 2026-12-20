@@ -16,6 +16,7 @@ import {
   type ProductCard,
   type ProductDetail,
   type WholesaleCategory,
+  isStoreSeatSession,
   type WholesaleStore,
 } from "./wholesale";
 
@@ -56,7 +57,7 @@ export function SupplierInventoryPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const store = useQuery({
-    queryKey: ["ws-my-store"],
+    queryKey: ["ws-supplier-store"],
     queryFn: async () => ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
     retry: false,
   });
@@ -98,16 +99,37 @@ export function SupplierInventoryPage() {
 
   const status = axios.isAxiosError(products.error) ? products.error.response?.status : undefined;
   const items = products.data?.items || [];
+  const seatOnly = Boolean(store.data?.memberRole && store.data.memberRole !== "OWNER") || isStoreSeatSession();
 
-  if (status === 403 || status === 404) {
+  if (status === 402 || status === 403 || status === 404 || (store.isSuccess && !store.data)) {
+    const needsPlan = status === 403 && !seatOnly;
+    const noPermission = status === 403 && seatOnly;
+    const ownerPlanInactive = status === 402;
     return (
-      <div className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
-        <p className="text-base font-semibold">
-          {status === 403 ? t("store.planRequiredTitle") : t("supplierInv.createStoreFirst")}
+      <div className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          {ownerPlanInactive
+            ? "Store plan is inactive"
+            : noPermission
+              ? "You do not have access to inventory"
+              : needsPlan
+                ? t("store.planRequiredTitle")
+                : t("supplierInv.createStoreFirst")}
         </p>
-        <p>{apiErrorMessage(products.error)}</p>
-        <Link to={status === 403 ? "/subscription" : "/supplier/store"} className="inline-block rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">
-          {status === 403 ? t("common.viewPlans") : t("supplierInv.openStore")}
+        <p className="text-slate-600 dark:text-slate-400">
+          {ownerPlanInactive
+            ? "This store seat uses the owner’s supplier plan. Ask the store owner to recharge."
+            : noPermission
+              ? "Your store role cannot open products or stock. Ask the store owner if you need Inventory clerk or Store manager access."
+              : needsPlan
+                ? t("store.planRequiredBody")
+                : "Set up your supplier store to add products, manage stock, and create manual bills."}
+        </p>
+        <Link
+          to={needsPlan ? "/subscription" : "/supplier/store"}
+          className="inline-block rounded-xl bg-teal-700 px-4 py-2.5 font-semibold text-white hover:bg-teal-800"
+        >
+          {needsPlan ? t("common.viewPlans") : t("supplierInv.openStore")}
         </Link>
       </div>
     );

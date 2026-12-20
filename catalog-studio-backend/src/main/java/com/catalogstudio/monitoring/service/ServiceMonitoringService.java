@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,15 @@ public class ServiceMonitoringService {
     @Value("${catalogstudio.monitoring.catalog-search-health-url:http://catalog-search-service:8085/actuator/health}")
     private String catalogSearchHealthUrl;
 
+    @Value("${catalogstudio.monitoring.labels-pdf-health-url:http://labels-pdf-service:8092/health}")
+    private String labelsPdfHealthUrl;
+
+    @Value("${catalogstudio.monitoring.meesho-browser-health-url:}")
+    private String meeshoBrowserHealthUrl;
+
+    @Value("${catalogstudio.oms.meesho.browser-worker-url:http://meesho-browser-worker:8091}")
+    private String meeshoBrowserWorkerUrl;
+
     @Value("${server.port:8082}")
     private String platformPort;
 
@@ -76,14 +86,33 @@ public class ServiceMonitoringService {
     ) {}
 
     private List<MonitoredTarget> targets() {
-        return List.of(
-                new MonitoredTarget("platform-api", "Platform API", "http://127.0.0.1:" + platformPort + "/actuator/health"),
-                new MonitoredTarget("supplier-service", "Supplier Service", supplierHealthUrl),
-                new MonitoredTarget("support-service", "Support Service", supportHealthUrl),
-                new MonitoredTarget("api-gateway", "API Gateway", gatewayHealthUrl),
-                new MonitoredTarget("billing-ledger-service", "Billing Ledger Service", billingLedgerHealthUrl),
-                new MonitoredTarget("catalog-search-service", "Catalog Search Service", catalogSearchHealthUrl)
-        );
+        List<MonitoredTarget> monitored = new ArrayList<>();
+        monitored.add(new MonitoredTarget("platform-api", "Platform API", "http://127.0.0.1:" + platformPort + "/actuator/health"));
+        monitored.add(new MonitoredTarget("supplier-service", "Supplier Service", supplierHealthUrl));
+        monitored.add(new MonitoredTarget("support-service", "Support Service", supportHealthUrl));
+        monitored.add(new MonitoredTarget("api-gateway", "API Gateway", gatewayHealthUrl));
+        monitored.add(new MonitoredTarget("billing-ledger-service", "Billing Ledger Service", billingLedgerHealthUrl));
+        monitored.add(new MonitoredTarget("catalog-search-service", "Catalog Search Service", catalogSearchHealthUrl));
+        monitored.add(new MonitoredTarget("labels-pdf-service", "Labels PDF Service", labelsPdfHealthUrl));
+        String meeshoHealth = resolveMeeshoHealthUrl();
+        if (StringUtils.hasText(meeshoHealth)) {
+            monitored.add(new MonitoredTarget("meesho-browser-worker", "Meesho Browser Worker", meeshoHealth));
+        }
+        return monitored;
+    }
+
+    private String resolveMeeshoHealthUrl() {
+        if (StringUtils.hasText(meeshoBrowserHealthUrl)) {
+            return meeshoBrowserHealthUrl.trim();
+        }
+        if (!StringUtils.hasText(meeshoBrowserWorkerUrl)) {
+            return "";
+        }
+        String base = meeshoBrowserWorkerUrl.trim().replaceAll("/+$", "");
+        if (base.endsWith("/actuator/health") || base.endsWith("/health")) {
+            return base;
+        }
+        return base + "/actuator/health";
     }
 
     @Scheduled(fixedDelayString = "${catalogstudio.monitoring.poll-ms:60000}", initialDelayString = "45000")

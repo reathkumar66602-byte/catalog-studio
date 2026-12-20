@@ -3,6 +3,7 @@
  * (dashboard shows Welcome + PE ID). Registers dedicated SMS OTP DLT template CS_AUTH_OTP.
  *
  * Matches catalog-studio-backend otp-body-template + CATALOGSTUDIO_SMS_CONTENT_PREFIX.
+ * Approved TE (2026-12-16): 1277179734207707151 — set CATALOGSTUDIO_SMS_TEMPLATE_KEY_OTP to that.
  * Route: Service Inferred (non-bank OTP), category Communication/Broadcasting/IT (6), header CTLGST.
  */
 (async () => {

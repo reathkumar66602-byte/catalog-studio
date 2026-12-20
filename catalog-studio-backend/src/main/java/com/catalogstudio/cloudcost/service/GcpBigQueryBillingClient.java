@@ -1,14 +1,18 @@
 package com.catalogstudio.cloudcost.service;
 
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.DailyCost;
+import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.InvoiceBill;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ProjectCost;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ServiceCost;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -116,6 +120,47 @@ public class GcpBigQueryBillingClient {
 
         JsonNode rows = runQuery(cfg.projectId(), quotaProjectId, sql);
         return parse(rows, projects);
+    }
+
+    public List<InvoiceBill> queryInvoices(
+            CatalogStudioProperties.CloudCost.BigQueryExport cfg,
+            String tableId,
+            String quotaProjectId
+    ) throws Exception {
+        String fqTable = String.format("`%s.%s.%s`", cfg.projectId(), cfg.datasetId(), tableId);
+        String sql = """
+                SELECT
+                  IFNULL(invoice.month, '') AS invoice_month,
+                  SUM(cost) AS gross_cost,
+                  SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)) AS credits,
+                  SUM(CASE WHEN cost_type = 'tax' THEN cost ELSE 0 END) AS tax
+                FROM %s
+                GROUP BY invoice_month
+                ORDER BY invoice_month
+                """.formatted(fqTable);
+
+        JsonNode rows = runQuery(cfg.projectId(), quotaProjectId, sql);
+        List<InvoiceBill> invoices = new ArrayList<>();
+        String currentMonth = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMM"));
+        if (rows != null && rows.isArray()) {
+            for (JsonNode row : rows) {
+                JsonNode f = row.path("f");
+                String month = cell(f, 0);
+                BigDecimal gross = decimal(cell(f, 1));
+                BigDecimal credits = decimal(cell(f, 2));
+                BigDecimal tax = decimal(cell(f, 3));
+                invoices.add(new InvoiceBill(
+                        month,
+                        invoicePeriodLabel(month),
+                        gross,
+                        tax,
+                        credits,
+                        gross.add(credits),
+                        currentMonth.equals(month)
+                ));
+            }
+        }
+        return invoices;
     }
 
     private String buildProjectFilter(List<CatalogStudioProperties.CloudCost.TrackedProject> projects) {
@@ -226,6 +271,22 @@ public class GcpBigQueryBillingClient {
 
     private static String blankTo(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private static String invoicePeriodLabel(String yyyymm) {
+        if (yyyymm == null || yyyymm.length() != 6) {
+            return yyyymm == null || yyyymm.isBlank() ? "Unknown invoice" : yyyymm;
+        }
+        try {
+            LocalDate month = LocalDate.of(
+                    Integer.parseInt(yyyymm.substring(0, 4)),
+                    Integer.parseInt(yyyymm.substring(4, 6)),
+                    1
+            );
+            return month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH));
+        } catch (Exception ex) {
+            return yyyymm;
+        }
     }
 
     public record CostBundle(

@@ -46,7 +46,7 @@ describe("mergePdfs", () => {
 });
 
 describe("cropShippingLabels", () => {
-  it("rotates Meesho A4 labels into a 2x2 sheet", async () => {
+  it("places Meesho A4 labels portrait into a 2x2 sheet (no 90° rotate)", async () => {
     const src = await PDFDocument.create();
     const font = await src.embedFont(StandardFonts.Helvetica);
     for (let i = 0; i < 4; i++) {
@@ -59,6 +59,41 @@ describe("cropShippingLabels", () => {
     expect(doc.getPageCount()).toBe(1);
     expect(doc.getPage(0).getWidth()).toBeCloseTo(595.28, 0);
     expect(doc.getPage(0).getHeight()).toBeCloseTo(841.89, 0);
+    // Portrait: height must stay greater than width (no landscape page).
+    expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
+  });
+
+  it("crops Amazon with the same Meesho invoice path when no Amazon sample exists", async () => {
+    const src = await PDFDocument.create();
+    const font = await src.embedFont(StandardFonts.Helvetica);
+    const page = src.addPage([595.28, 841.89]);
+    page.drawText("Customer Address", { x: 19, y: 812, size: 10, font });
+    page.drawText("TAX INVOICE", { x: 266, y: 482, size: 10, font });
+    page.drawText("Total", { x: 19, y: 293, size: 10, font });
+    page.drawText("Tax is not payable on reverse charge basis.", { x: 16, y: 271, size: 7, font });
+    const bytes = await src.save();
+    const meesho = await cropShippingLabels(bytes, { marketplace: "meesho", printer: "a4" });
+    const amazon = await cropShippingLabels(bytes, { marketplace: "amazon", printer: "a4" });
+    const meeshoDoc = await PDFDocument.load(meesho);
+    const amazonDoc = await PDFDocument.load(amazon);
+    expect(amazonDoc.getPageCount()).toBe(meeshoDoc.getPageCount());
+    expect(amazonDoc.getPage(0).getWidth()).toBeCloseTo(meeshoDoc.getPage(0).getWidth(), 1);
+    expect(amazonDoc.getPage(0).getHeight()).toBeCloseTo(meeshoDoc.getPage(0).getHeight(), 1);
+  });
+
+  it("places Amazon A4 labels portrait like Flipkart/Meesho", async () => {
+    const src = await PDFDocument.create();
+    const font = await src.embedFont(StandardFonts.Helvetica);
+    for (let i = 0; i < 4; i++) {
+      const page = src.addPage([595.28, 841.89]);
+      page.drawText("Customer Address", { x: 19, y: 812, size: 10, font });
+      page.drawText("TAX INVOICE", { x: 266, y: 482, size: 10, font });
+    }
+    const cropped = await cropShippingLabels(await src.save(), { marketplace: "amazon", printer: "a4" });
+    const doc = await PDFDocument.load(cropped);
+    expect(doc.getPageCount()).toBe(1);
+    expect(doc.getPage(0).getWidth()).toBeCloseTo(595.28, 0);
+    expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
   });
 
   it("writes one 4x6 page per label for thermal printers", async () => {
@@ -114,7 +149,7 @@ describe("cropShippingLabels", () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it("appends one thank-you QR page per label when review URL is set", async () => {
+  it("draws store QR under each bill on the same label page (no extra pages)", async () => {
     const a = await samplePage("Flipkart 1");
     const b = await samplePage("Flipkart 2");
     const merged = await mergePdfs([a, b]);
@@ -129,16 +164,15 @@ describe("cropShippingLabels", () => {
     });
     const doc = await PDFDocument.load(cropped);
     const docWithout = await PDFDocument.load(without);
-    // 2 thermal labels + 2 thank-you inserts
-    expect(doc.getPageCount()).toBe(4);
+    // Same page count — QR sits under each bill, not on separate pages.
+    expect(doc.getPageCount()).toBe(2);
     expect(docWithout.getPageCount()).toBe(2);
-    // QR PNG must be embedded as Image XObjects (Width x Height present).
     const imageCount = countEmbeddedImages(doc);
     expect(imageCount).toBeGreaterThanOrEqual(1);
     expect(cropped.byteLength).toBeGreaterThan(without.byteLength);
   });
 
-  it("adds Amazon thank-you cards without breaking A4 crop", async () => {
+  it("adds Amazon store QR under the A4 bill without extra pages", async () => {
     const src = await PDFDocument.create();
     const font = await src.embedFont(StandardFonts.Helvetica);
     const page = src.addPage([595.28, 841.89]);
@@ -147,15 +181,17 @@ describe("cropShippingLabels", () => {
     const cropped = await cropShippingLabels(await src.save(), {
       marketplace: "amazon",
       printer: "a4",
-      reviewUrl: "amazon.in/review",
+      reviewUrl: "amazon.in/store",
     });
     const doc = await PDFDocument.load(cropped);
-    expect(doc.getPageCount()).toBeGreaterThanOrEqual(2);
+    expect(doc.getPageCount()).toBe(1);
+    expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
+    expect(countEmbeddedImages(doc)).toBeGreaterThanOrEqual(1);
   });
 });
 
-describe("review URL normalize", () => {
-  it("accepts bare domains and rejects junk", async () => {
+describe("store URL normalize + marketplace labels", () => {
+  it("accepts bare domains and rejects junk for all marketplaces", async () => {
     const { normalizeReviewUrl, marketplaceReviewLabel } = await import("./thankYouCard");
     expect(normalizeReviewUrl("https://meesho.com/store")).toContain("https://");
     expect(normalizeReviewUrl("meesho.com/store")).toContain("https://meesho.com");
@@ -163,5 +199,28 @@ describe("review URL normalize", () => {
     expect(marketplaceReviewLabel("meesho")).toBe("MEESHO");
     expect(marketplaceReviewLabel("flipkart")).toBe("FLIPKART");
     expect(marketplaceReviewLabel("amazon")).toBe("AMAZON");
+  });
+
+  it("embeds store QR under each bill for Meesho, Amazon, and Flipkart (label + A4)", async () => {
+    for (const marketplace of ["meesho", "amazon", "flipkart"] as const) {
+      for (const printer of ["label", "a4"] as const) {
+        const bytes = await samplePage(`${marketplace} ${printer}`);
+        const cropped = await cropShippingLabels(bytes, {
+          marketplace,
+          printer,
+          reviewUrl: `https://www.${marketplace}.com/store`,
+        });
+        const doc = await PDFDocument.load(cropped);
+        expect(doc.getPageCount()).toBe(1);
+        expect(countEmbeddedImages(doc)).toBeGreaterThanOrEqual(1);
+        if (printer === "label") {
+          expect(doc.getPage(0).getWidth()).toBe(288);
+          expect(doc.getPage(0).getHeight()).toBe(432);
+        } else {
+          expect(doc.getPage(0).getWidth()).toBeCloseTo(595.28, 0);
+          expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
+        }
+      }
+    }
   });
 });

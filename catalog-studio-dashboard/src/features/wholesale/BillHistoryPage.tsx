@@ -4,7 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { BillPdfButton } from "./BillPdfButton";
-import { formatDateTime, formatInr, ORDER_STATUS_STYLE, type PageResult } from "./wholesale";
+import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
+import { formatDateTime, formatInr, ORDER_STATUS_STYLE, type PageResult, type WholesaleStore } from "./wholesale";
 
 type BillRow = {
   id: string;
@@ -93,6 +94,12 @@ function BillHistoryView({ role }: { role: Role }) {
     return { from, to };
   }, [preset, from, to]);
 
+  const store = useQuery({
+    queryKey: ["ws-supplier-store"],
+    enabled: role === "supplier",
+    queryFn: async () => ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
+    retry: false,
+  });
   const history = useQuery({
     queryKey: ["ws-bills", role, range.from, range.to, page],
     queryFn: async () =>
@@ -101,6 +108,7 @@ function BillHistoryView({ role }: { role: Role }) {
           params: { from: range.from, to: range.to, page, size: 20 },
         })
       ).data.data as BillHistory,
+    retry: false,
   });
 
   const exportExcel = useMutation({
@@ -157,6 +165,10 @@ function BillHistoryView({ role }: { role: Role }) {
 
   const data = history.data;
   const items = data?.page?.items || [];
+  const billHttp = storeHttpStatus(history.error);
+  if (role === "supplier" && (billHttp === 402 || billHttp === 403)) {
+    return <StoreWorkspaceNotice error={history.error} store={store.data} action="bills" />;
+  }
   const title = role === "buyer" ? "My bills" : "Store bills";
   const subtitle =
     role === "buyer"

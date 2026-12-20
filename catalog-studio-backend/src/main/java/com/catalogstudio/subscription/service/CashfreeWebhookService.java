@@ -38,6 +38,7 @@ public class CashfreeWebhookService {
     private final CashfreeClient cashfreeClient;
     private final ObjectMapper objectMapper;
     private final PromoCampaignPaymentService promoCampaignPaymentService;
+    private final com.catalogstudio.storeseats.service.StoreSeatPaymentService storeSeatPaymentService;
     private final RewardCouponService rewardCouponService;
 
     @Transactional
@@ -106,6 +107,10 @@ public class CashfreeWebhookService {
         // Seller-paid promoted campaigns use PC-* order ids — claim before subscription checkout.
         if (PromoCampaignPaymentService.isPromoOrder(orderId)) {
             promoCampaignPaymentService.claimPaidWebhook(orderId, paymentId);
+            return;
+        }
+        if (com.catalogstudio.storeseats.service.StoreSeatPaymentService.isSeatOrder(orderId)) {
+            storeSeatPaymentService.claimPaidWebhook(orderId, paymentId);
             return;
         }
 

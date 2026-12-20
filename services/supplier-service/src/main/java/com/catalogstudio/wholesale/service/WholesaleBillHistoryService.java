@@ -10,6 +10,7 @@ import com.catalogstudio.wholesale.entity.WholesaleOrder;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesaleOrderRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -48,6 +49,7 @@ public class WholesaleBillHistoryService {
 
     private final WholesaleOrderRepository orderRepository;
     private final WholesaleStoreRepository storeRepository;
+    private final StoreWorkspaceService workspaceService;
     private final UserDirectoryClient userDirectoryClient;
     private final WholesaleAccessService accessService;
 
@@ -339,9 +341,7 @@ public class WholesaleBillHistoryService {
     }
 
     private WholesaleStore requireOwnStore(Long userId) {
-        accessService.requireSupplier(userId);
-        return storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.forbidden("You do not have a wholesale store"));
+        return workspaceService.requireVisibleStore(userId, StorePermission.BILL_READ);
     }
 
     static DateRange parseRange(String fromDate, String toDate) {

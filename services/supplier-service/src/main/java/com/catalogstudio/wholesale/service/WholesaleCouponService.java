@@ -14,6 +14,7 @@ import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesaleCouponRedemptionRepository;
 import com.catalogstudio.wholesale.repository.WholesaleCouponRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -40,6 +41,7 @@ public class WholesaleCouponService {
     private static final RoundingMode MONEY = RoundingMode.HALF_UP;
 
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleCouponRepository couponRepository;
     private final WholesaleCouponRedemptionRepository redemptionRepository;
@@ -57,7 +59,7 @@ public class WholesaleCouponService {
 
     @Transactional
     public CouponResponse create(Long supplierUserId, CouponCreateRequest request) {
-        WholesaleStore store = requireOwnStore(supplierUserId);
+        WholesaleStore store = requireWritableOwnStore(supplierUserId);
         String code = normalizeCode(request.code());
         if (couponRepository.existsByStoreIdAndCodeIgnoreCase(store.getId(), code)) {
             throw ApiException.conflict("A coupon with this code already exists");
@@ -90,7 +92,7 @@ public class WholesaleCouponService {
 
     @Transactional
     public CouponResponse update(Long supplierUserId, UUID couponId, CouponUpdateRequest request) {
-        WholesaleStore store = requireOwnStore(supplierUserId);
+        WholesaleStore store = requireWritableOwnStore(supplierUserId);
         WholesaleCoupon coupon = couponRepository.findByStoreIdAndUuid(store.getId(), couponId)
                 .orElseThrow(() -> ApiException.notFound("Coupon not found"));
 
@@ -158,7 +160,7 @@ public class WholesaleCouponService {
 
     @Transactional
     public void delete(Long supplierUserId, UUID couponId) {
-        WholesaleStore store = requireOwnStore(supplierUserId);
+        WholesaleStore store = requireWritableOwnStore(supplierUserId);
         WholesaleCoupon coupon = couponRepository.findByStoreIdAndUuid(store.getId(), couponId)
                 .orElseThrow(() -> ApiException.notFound("Coupon not found"));
         deleteOrDeactivate(coupon);
@@ -380,9 +382,11 @@ public class WholesaleCouponService {
     }
 
     private WholesaleStore requireOwnStore(Long userId) {
-        accessService.requireSupplier(userId);
-        return storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.forbidden("You do not have a wholesale store"));
+        return workspaceService.requireVisibleStore(userId, StorePermission.COUPON_MANAGE);
+    }
+
+    private WholesaleStore requireWritableOwnStore(Long userId) {
+        return workspaceService.requireWritableStore(userId, StorePermission.COUPON_MANAGE);
     }
 
     private CouponResponse toResponse(WholesaleCoupon coupon) {

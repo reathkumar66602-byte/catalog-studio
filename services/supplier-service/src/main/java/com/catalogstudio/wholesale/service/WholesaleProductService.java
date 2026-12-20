@@ -25,6 +25,7 @@ import com.catalogstudio.wholesale.repository.WholesaleProductRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreCategoryRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
 import com.catalogstudio.wholesale.repository.WholesaleVariantRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import jakarta.persistence.OptimisticLockException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -55,6 +56,7 @@ public class WholesaleProductService {
     static final String DEFAULT_SIZE = "Free";
 
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleCategoryRepository categoryRepository;
     private final WholesaleStoreCategoryRepository storeCategoryRepository;
@@ -70,7 +72,6 @@ public class WholesaleProductService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductCardResponse> listMyProducts(Long userId, String status, int page, int size) {
-        accessService.requireSupplier(userId);
         WholesaleStore store = requireStore(userId);
         PageRequest pageable = PageRequest.of(
                 Math.max(page, 0), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
@@ -85,7 +86,6 @@ public class WholesaleProductService {
 
     @Transactional(readOnly = true)
     public ProductDetailResponse getMyProduct(Long userId, UUID productId) {
-        accessService.requireSupplier(userId);
         return mapper.productDetail(ownedProduct(userId, productId), true);
     }
 
@@ -93,7 +93,6 @@ public class WholesaleProductService {
 
     @Transactional
     public ProductDetailResponse create(Long userId, ProductCreateRequest request) {
-        accessService.requireSupplier(userId);
         WholesaleStore store = requireActiveStore(userId);
         WholesaleCategory category = resolveCategory(request.categoryId(), request.categorySlug());
         String code = request.code().trim();
@@ -129,7 +128,6 @@ public class WholesaleProductService {
 
     @Transactional
     public ProductDetailResponse update(Long userId, UUID productId, ProductUpdateRequest request) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         if (StringUtils.hasText(request.title())) {
             product.setTitle(request.title().trim());
@@ -160,7 +158,6 @@ public class WholesaleProductService {
 
     @Transactional
     public ProductDetailResponse publish(Long userId, UUID productId) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         WholesaleStore store = requireActiveStore(userId);
         if (product.getStatus() == WholesaleProduct.Status.ACTIVE) {
@@ -184,17 +181,16 @@ public class WholesaleProductService {
 
     /**
      * Take a product off Live Stock while keeping it in inventory for offline Manual Bill.
-     * ACTIVE → DRAFT. Idempotent if already DRAFT. Archived products must be Published again.
+     * ACTIVE ? DRAFT. Idempotent if already DRAFT. Archived products must be Published again.
      */
     @Transactional
     public ProductDetailResponse unpublish(Long userId, UUID productId) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         if (product.getStatus() == WholesaleProduct.Status.DRAFT) {
             return mapper.productDetail(product, true);
         }
         if (product.getStatus() == WholesaleProduct.Status.ARCHIVED) {
-            throw ApiException.badRequest("Archived products cannot be unpublished — Publish them to Live Stock first");
+            throw ApiException.badRequest("Archived products cannot be unpublished - Publish them to Live Stock first");
         }
         product.setStatus(WholesaleProduct.Status.DRAFT);
         productRepository.saveAndFlush(product);
@@ -206,7 +202,6 @@ public class WholesaleProductService {
 
     @Transactional
     public ProductDetailResponse archive(Long userId, UUID productId) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         if (product.getStatus() == WholesaleProduct.Status.ARCHIVED) {
             return mapper.productDetail(product, true);
@@ -227,7 +222,6 @@ public class WholesaleProductService {
      */
     @Transactional
     public void deletePermanently(Long userId, UUID productId) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         List<WholesaleVariant> variants =
                 variantRepository.findByProductIdOrderByColorLabelAscSizeLabelAsc(product.getId());
@@ -271,7 +265,6 @@ public class WholesaleProductService {
 
     @Transactional
     public ProductImageResponse addImage(Long userId, UUID productId, MultipartFile file, String colorLabel) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         long existing = imageRepository.countByProductId(product.getId());
         if (existing >= MAX_IMAGES_PER_PRODUCT) {
@@ -294,7 +287,6 @@ public class WholesaleProductService {
 
     @Transactional
     public void deleteImage(Long userId, UUID productId, UUID imageId) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         WholesaleProductImage image = imageRepository.findByUuidAndProductId(imageId, product.getId())
                 .orElseThrow(() -> ApiException.notFound("Image not found"));
@@ -318,7 +310,6 @@ public class WholesaleProductService {
 
     @Transactional
     public VariantCell addVariant(Long userId, UUID productId, VariantInput input) {
-        accessService.requireSupplier(userId);
         WholesaleProduct product = ownedProduct(userId, productId);
         if (variantRepository.findByProductIdOrderByColorLabelAscSizeLabelAsc(product.getId()).size()
                 >= MAX_VARIANTS_PER_PRODUCT) {
@@ -337,10 +328,10 @@ public class WholesaleProductService {
 
     @Transactional
     public VariantCell adjustStock(Long userId, UUID variantId, StockAdjustRequest request) {
-        accessService.requireSupplier(userId);
         if (request.onHand() == null && request.delta() == null && request.price() == null) {
             throw ApiException.badRequest("Send onHand, delta or price");
         }
+        workspaceService.requireWritableStore(userId, StorePermission.INVENTORY_WRITE);
         WholesaleVariant variant = variantRepository.findByUuid(variantId)
                 .orElseThrow(() -> ApiException.notFound("Variant not found"));
         ownedProduct(userId, variant.getProductId());
@@ -388,16 +379,11 @@ public class WholesaleProductService {
     // --- helpers --------------------------------------------------------------------------
 
     private WholesaleStore requireStore(Long userId) {
-        return storeRepository.findByOwnerUserId(userId)
-                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        return workspaceService.requireVisibleStore(userId, StorePermission.PRODUCT_READ);
     }
 
     private WholesaleStore requireActiveStore(Long userId) {
-        WholesaleStore store = requireStore(userId);
-        if (store.getStatus() != WholesaleStore.Status.ACTIVE) {
-            throw ApiException.forbidden("Your store is not active. Complete GST verification or contact support.");
-        }
-        return store;
+        return workspaceService.requireWritableStore(userId, StorePermission.PRODUCT_WRITE);
     }
 
     private WholesaleProduct ownedProduct(Long userId, UUID productId) {

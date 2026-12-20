@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Download, Printer } from "lucide-react";
 import { printPdfBytes } from "../../utils/printPdf";
 import type { LabelMarketplace, PrinterMode } from "./pdf/cropLabels";
-import { cropShippingLabels } from "./pdf/cropLabels";
+import { cropShippingLabelsViaApi } from "./pdf/cropLabelsApi";
 import { cropDownloadName, downloadPdf } from "./pdf/download";
 import { marketplaceReviewLabel, normalizeReviewUrl } from "./pdf/thankYouCard";
 import { FileRow, ToolCard } from "./LabelToolUi";
@@ -18,16 +18,21 @@ type Props = {
   defaultPrinter?: PrinterMode;
 };
 
-function reviewStorageKey(marketplace: LabelMarketplace) {
-  return `cs-label-review-url-${marketplace}`;
+function storeLinkStorageKey(marketplace: LabelMarketplace) {
+  return `cs-label-store-url-${marketplace}`;
 }
 
 export function LabelCropPage({ marketplace, title, description, logo, extraLinks, defaultPrinter = "label" }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [printer, setPrinter] = useState<PrinterMode>(defaultPrinter);
-  const [reviewUrl, setReviewUrl] = useState(() => {
+  const [storeUrl, setStoreUrl] = useState(() => {
     try {
-      return localStorage.getItem(reviewStorageKey(marketplace)) || "";
+      // Prefer new key; fall back to older review-url key if present.
+      return (
+        localStorage.getItem(storeLinkStorageKey(marketplace)) ||
+        localStorage.getItem(`cs-label-review-url-${marketplace}`) ||
+        ""
+      );
     } catch {
       return "";
     }
@@ -59,15 +64,15 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
 
   useEffect(() => {
     try {
-      if (reviewUrl.trim()) {
-        localStorage.setItem(reviewStorageKey(marketplace), reviewUrl.trim());
+      if (storeUrl.trim()) {
+        localStorage.setItem(storeLinkStorageKey(marketplace), storeUrl.trim());
       } else {
-        localStorage.removeItem(reviewStorageKey(marketplace));
+        localStorage.removeItem(storeLinkStorageKey(marketplace));
       }
     } catch {
       // ignore storage failures
     }
-  }, [marketplace, reviewUrl]);
+  }, [marketplace, storeUrl]);
 
   useEffect(() => {
     if (!file) {
@@ -80,11 +85,11 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     setPrepared(null);
     void (async () => {
       try {
-        const normalized = normalizeReviewUrl(reviewUrl);
-        if (reviewUrl.trim() && !normalized) {
-          throw new Error("Enter a valid http(s) review link, or leave the field empty");
+        const normalized = normalizeReviewUrl(storeUrl);
+        if (storeUrl.trim() && !normalized) {
+          throw new Error("Enter a valid http(s) store link, or leave the field empty");
         }
-        const bytes = await cropShippingLabels(await file.arrayBuffer(), {
+        const bytes = await cropShippingLabelsViaApi(file, {
           marketplace,
           printer,
           reviewUrl: normalized || undefined,
@@ -102,7 +107,7 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     return () => {
       cancelled = true;
     };
-  }, [file, marketplace, printer, reviewUrl]);
+  }, [file, marketplace, printer, storeUrl]);
 
   function save(bytes: Uint8Array) {
     const name = cropDownloadName();
@@ -135,11 +140,21 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
   }
 
   const platform = marketplaceReviewLabel(marketplace);
-  const hasReviewLink = Boolean(normalizeReviewUrl(reviewUrl));
+  const hasStoreLink = Boolean(normalizeReviewUrl(storeUrl));
+
+  const buildId =
+    typeof window !== "undefined"
+      ? (window as Window & { __CS_LABEL_PDF_BUILD__?: string }).__CS_LABEL_PDF_BUILD__
+      : undefined;
 
   return (
     <ToolCard title={title}>
       <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{description}</p>
+      {buildId ? (
+        <p className="mt-1 font-mono text-[11px] text-slate-400" title="Label PDF crop build — must match after deploy">
+          crop build: {buildId}
+        </p>
+      ) : null}
       <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
         Simply upload a PDF file to use the auto-all label crop tool.
       </p>
@@ -174,23 +189,21 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
 
       <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/60">
         <label className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
-          Review / feedback link (optional)
+          Store link (optional)
         </label>
         <p className="mt-1 text-xs text-slate-500">
-          Paste your {platform} store review or feedback URL. We generate a QR and add a
-          &quot;Thank you for shopping with us · Rate us 5 star on {platform}&quot; card after each
-          cropped label. Leave empty to keep the existing crop-only PDF.
+          Paste your {platform} store link. We add a thank-you QR card directly under each bill.
         </p>
         <input
           type="url"
-          value={reviewUrl}
-          onChange={(e) => setReviewUrl(e.target.value)}
-          placeholder={`https://… your ${platform.toLowerCase()} review link`}
+          value={storeUrl}
+          onChange={(e) => setStoreUrl(e.target.value)}
+          placeholder={`https://… your ${platform.toLowerCase()} store link`}
           className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
         />
-        {hasReviewLink && (
+        {hasStoreLink && (
           <p className="mt-2 text-xs font-medium text-teal-800 dark:text-teal-300">
-            QR thank-you cards will be included for {platform}.
+            Thank-you QR cards will be included for {platform}.
           </p>
         )}
       </div>
@@ -226,10 +239,8 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
               Download again
             </button>
           )}
-          {hasReviewLink ? (
-            <span className="mt-1 block text-xs text-slate-500">
-              Includes thank-you + QR cards for {platform}.
-            </span>
+          {hasStoreLink ? (
+            <span className="mt-1 block text-xs text-slate-500">Includes thank-you + QR cards for {platform}.</span>
           ) : null}
         </p>
       )}

@@ -51,12 +51,13 @@ public class WholesaleProductAutofillService {
             Map.entry("teal", "#0d9488"));
 
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
     private final WholesaleCategoryRepository categoryRepository;
     private final AiAutofillClient aiAutofillClient;
     private final SupplierProperties properties;
 
     public ProductAutofillResponse autofill(Long userId, List<MultipartFile> images) {
-        accessService.requireSupplier(userId);
+        workspaceService.requireWritableStore(userId, com.catalogstudio.wholesale.security.StorePermission.PRODUCT_WRITE);
         List<MultipartFile> selected = validateAndTrim(images);
         List<ImagePayload> payloads = new ArrayList<>(selected.size());
         for (MultipartFile file : selected) {

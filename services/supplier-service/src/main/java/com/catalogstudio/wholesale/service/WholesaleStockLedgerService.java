@@ -9,6 +9,7 @@ import com.catalogstudio.wholesale.entity.WholesaleVariant;
 import com.catalogstudio.wholesale.repository.WholesaleStockMovementRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
 import com.catalogstudio.wholesale.repository.WholesaleVariantRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,7 @@ public class WholesaleStockLedgerService {
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleVariantRepository variantRepository;
     private final WholesaleAccessService accessService;
+    private final StoreWorkspaceService workspaceService;
 
     @Transactional
     public void record(
@@ -67,9 +69,7 @@ public class WholesaleStockLedgerService {
             int page,
             int size
     ) {
-        accessService.requireSupplier(supplierUserId);
-        WholesaleStore store = storeRepository.findByOwnerUserId(supplierUserId)
-                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        WholesaleStore store = workspaceService.requireVisibleStore(supplierUserId, StorePermission.INVENTORY_WRITE);
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 100);
         PageRequest pageable = PageRequest.of(safePage, safeSize);

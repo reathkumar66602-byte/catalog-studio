@@ -6,6 +6,7 @@ import { api, apiErrorMessage } from "../../api/client";
 import type { ApiResponse, AuthFlow } from "../../types";
 import type { CouponProgramConfig } from "../referrals/types";
 import { useAuth } from "../../store/auth";
+import { resolvePostAuthDestination } from "../../routes/roles";
 import { AccountShell, Field } from "./LoginPage";
 import { OtpChallengeForm } from "./OtpChallengeForm";
 import { useI18n } from "../../i18n/LanguageProvider";
@@ -94,7 +95,7 @@ export function RegisterPage() {
       flow.session.refreshToken,
       flow.session.expiresInSeconds,
     );
-    navigate(flow.session.user.requiresRecharge ? "/subscription" : "/dashboard");
+    void resolvePostAuthDestination(flow.session.user).then((to) => navigate(to));
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {

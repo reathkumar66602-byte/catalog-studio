@@ -138,6 +138,10 @@ fi
 echo "==> Smoke checks"
 curl -fsS http://127.0.0.1:8080/actuator/health || true
 echo
+curl -fsS http://127.0.0.1:8092/health || true
+echo
+curl -fsS http://127.0.0.1:8080/api/v1/labels/health || true
+echo
 curl -fsS http://127.0.0.1:8080/api/v1/site | head -c 200; echo
 curl -fsS http://127.0.0.1:8080/api/v1/wholesale/categories | head -c 200; echo
 curl -fsS -o /dev/null -w "public_site=%{http_code}\n" https://www.catalogstudio.in/api/v1/site || true

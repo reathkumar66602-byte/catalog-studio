@@ -1,5 +1,17 @@
 import axios from "axios";
 import { accessNeedsRefresh, refreshAccessToken } from "./session";
+import { isStoreSeatSession } from "../features/wholesale/wholesale";
+
+function storedAccountRole() {
+  try {
+    const raw = localStorage.getItem("cs_user");
+    if (!raw) return "";
+    const parsed = JSON.parse(raw) as { role?: string };
+    return parsed.role || "";
+  } catch {
+    return "";
+  }
+}
 
 const baseURL = import.meta.env.VITE_API_URL || "/api/v1";
 
@@ -63,7 +75,12 @@ api.interceptors.response.use(
     }
     if (error.response?.status === 402) {
       const here = window.location.pathname;
+      const requestUrl = String(error.config?.url || "");
+      const wholesaleCall = requestUrl.includes("/wholesale/");
       if (
+        !isStoreSeatSession() &&
+        storedAccountRole() !== "TEAM_MEMBER" &&
+        !wholesaleCall &&
         !here.startsWith("/subscription") &&
         !here.startsWith("/login") &&
         here !== "/forgot-password" &&

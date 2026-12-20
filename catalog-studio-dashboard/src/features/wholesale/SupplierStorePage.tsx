@@ -5,7 +5,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
-import { formatDateTime, type WholesaleCategory, type WholesaleStore } from "./wholesale";
+import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
+import { formatDateTime, storeHasPermission, type WholesaleCategory, type WholesaleStore } from "./wholesale";
 
 type StoreForm = {
   storeName: string;
@@ -83,12 +84,16 @@ export function SupplierStorePage() {
   });
 
   const store = useQuery({
-    queryKey: ["ws-my-store"],
+    queryKey: ["ws-supplier-store"],
     queryFn: async () => ((await api.get("/wholesale/supplier/store")).data.data as WholesaleStore | undefined) ?? null,
     retry: false,
   });
+  const [deleteConfirmName, setDeleteConfirmName] = useState("");
+  const [showDeletePanel, setShowDeletePanel] = useState(false);
 
-  const notSupplier = axios.isAxiosError(store.error) && store.error.response?.status === 403;
+  const storeHttp = axios.isAxiosError(store.error) ? store.error.response?.status : undefined;
+  const notSupplier = storeHttp === 403;
+  const storePlanInactive = storeHttp === 402;
   const current = store.data;
 
   useEffect(() => {
@@ -213,9 +218,24 @@ export function SupplierStorePage() {
     },
     onSuccess: async (result) => {
       setSaved(result?.message || t("store.saved"));
-      await qc.invalidateQueries({ queryKey: ["ws-my-store"] });
+      await qc.invalidateQueries({ queryKey: ["ws-supplier-store"] });
     },
     onError: () => setSaved(""),
+  });
+
+  const requestDeletion = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post("/wholesale/supplier/store/deletion-request", {
+          confirmStoreName: deleteConfirmName.trim(),
+        })
+      ).data.data as WholesaleStore,
+    onSuccess: async () => {
+      setShowDeletePanel(false);
+      setDeleteConfirmName("");
+      setSaved("Store scheduled for deletion. You can revoke within 3 days.");
+      await qc.invalidateQueries({ queryKey: ["ws-supplier-store"] });
+    },
   });
 
   function update<K extends keyof StoreForm>(key: K, value: StoreForm[K]) {
@@ -253,25 +273,43 @@ export function SupplierStorePage() {
 
   if (store.isLoading) return <p className="text-sm text-slate-500">{t("store.loading")}</p>;
 
-  if (notSupplier) {
+  if (notSupplier || storePlanInactive) {
     return (
       <div className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
         <p className="flex items-center gap-2 text-base font-semibold">
-          <ShieldAlert size={18} /> {t("store.planRequiredTitle")}
+          <ShieldAlert size={18} /> {storePlanInactive ? "Store plan is inactive" : t("store.planRequiredTitle")}
         </p>
-        <p>{t("store.planRequiredBody")}</p>
-        <Link to="/subscription" className="inline-block rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">
-          {t("common.viewPlans")}
-        </Link>
+        <p>
+          {storePlanInactive
+            ? "This store seat uses the owner’s supplier plan. Ask the store owner to recharge, then sign in again."
+            : t("store.planRequiredBody")}
+        </p>
+        {!storePlanInactive && (
+          <Link to="/subscription" className="inline-block rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">
+            {t("common.viewPlans")}
+          </Link>
+        )}
       </div>
     );
   }
 
   if (store.isError) return <p className="text-sm text-red-600">{apiErrorMessage(store.error)}</p>;
 
+  if (current?.dataHidden) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <h1 className="text-2xl font-semibold">{t("store.titleMine")}</h1>
+        <StoreLifecycleBanner store={current} />
+      </div>
+    );
+  }
+
   const verified = current?.gstVerificationStatus === "VERIFIED";
   const storeNameLocked = Boolean(current) || Boolean(gstLookup?.storeName);
   const canCreate = Boolean(current) || Boolean(gstLookup?.storeName);
+  const canDeleteStore = Boolean(current && (current.memberRole === "OWNER" || !current.memberRole) && current.status === "ACTIVE");
+  const canManageStore = !current || storeHasPermission(current, "STORE_MANAGE");
+  const formDisabled = Boolean(current?.readOnly) || Boolean(current && !canManageStore);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -279,6 +317,8 @@ export function SupplierStorePage() {
         <h1 className="text-2xl font-semibold">{current ? t("store.titleMine") : t("store.titleCreate")}</h1>
         <p className="text-sm text-slate-500">{current ? t("store.subMine") : t("store.subCreate")}</p>
       </div>
+
+      {current && <StoreLifecycleBanner store={current} />}
 
       {current && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
@@ -307,6 +347,7 @@ export function SupplierStorePage() {
       )}
 
       <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <fieldset disabled={formDisabled} className="space-y-4 disabled:opacity-90">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-sm sm:col-span-2">
             <span className="font-medium">{t("store.gstin")}</span>
@@ -548,6 +589,7 @@ export function SupplierStorePage() {
             })}
           </div>
         </fieldset>
+        </fieldset>
 
         {save.isError && (
           <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
@@ -559,7 +601,13 @@ export function SupplierStorePage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            disabled={save.isPending || lookupGst.isPending || form.categoryIds.length === 0 || (!current && !canCreate)}
+            disabled={
+              formDisabled ||
+              save.isPending ||
+              lookupGst.isPending ||
+              form.categoryIds.length === 0 ||
+              (!current && !canCreate)
+            }
             className="rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {save.isPending
@@ -572,13 +620,73 @@ export function SupplierStorePage() {
           </button>
           {!current && !canCreate && <span className="text-xs text-slate-500">{t("store.verifyFirst")}</span>}
           {form.categoryIds.length === 0 && <span className="text-xs text-slate-500">{t("store.selectCategory")}</span>}
-          {current && (
+          {current && storeHasPermission(current, "PRODUCT_READ") && (
             <Link to="/supplier/inventory" className="text-sm font-medium text-teal-700 hover:underline">
               {t("store.manageInventory")}
             </Link>
           )}
+          {current && storeHasPermission(current, "TEAM_MANAGE") && (
+            <Link to="/supplier/team" className="text-sm font-medium text-teal-700 hover:underline">
+              Store team
+            </Link>
+          )}
+          {current && !canManageStore && (
+            <span className="text-xs text-slate-500">Your store role can view this store. Ask the owner or store manager to edit it.</span>
+          )}
         </div>
       </form>
+
+      {canDeleteStore && (
+        <div className="rounded-2xl border border-red-200 bg-red-50/70 p-5 dark:border-red-900 dark:bg-red-950/30">
+          <h2 className="text-sm font-semibold text-red-900 dark:text-red-100">Delete store</h2>
+          {!showDeletePanel ? (
+            <button
+              type="button"
+              onClick={() => setShowDeletePanel(true)}
+              className="mt-3 rounded-xl border border-red-700 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-100"
+            >
+              Delete this store…
+            </button>
+          ) : (
+            <div className="mt-3 space-y-3">
+              <label className="block text-sm text-red-900 dark:text-red-100">
+                Type <span className="font-semibold">{current?.storeName}</span> to confirm
+                <input
+                  value={deleteConfirmName}
+                  onChange={(e) => setDeleteConfirmName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-red-300 bg-white px-3 py-2 text-sm dark:border-red-800 dark:bg-slate-950"
+                />
+              </label>
+              {requestDeletion.isError && (
+                <p className="text-sm text-red-700">{apiErrorMessage(requestDeletion.error)}</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    requestDeletion.isPending ||
+                    deleteConfirmName.trim().toLowerCase() !== (current?.storeName || "").toLowerCase()
+                  }
+                  onClick={() => requestDeletion.mutate()}
+                  className="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                >
+                  {requestDeletion.isPending ? "Scheduling…" : "Confirm delete"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeletePanel(false);
+                    setDeleteConfirmName("");
+                  }}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

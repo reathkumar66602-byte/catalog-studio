@@ -22,7 +22,7 @@ export function OtpChallengeForm({
   const [resending, setResending] = useState(false);
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const destination = challenge.maskedDestination || challenge.maskedEmail || t("enq.email");
-  const channel = (challenge.channel || "EMAIL").toUpperCase();
+  const [channel, setChannel] = useState((challenge.channel || "EMAIL").toUpperCase());
   const [info, setInfo] = useState(
     challenge.deliveryNote || t("otp.sent", { email: destination }),
   );
@@ -31,6 +31,7 @@ export function OtpChallengeForm({
   useEffect(() => {
     setDigits(Array(OTP_LEN).fill(""));
     setError("");
+    setChannel((challenge.channel || "EMAIL").toUpperCase());
     setInfo(challenge.deliveryNote || t("otp.sent", { email: destination }));
     inputsRef.current[0]?.focus();
   }, [challenge.challengeId, challenge.deliveryNote, challenge.channel, destination, t]);
@@ -75,6 +76,9 @@ export function OtpChallengeForm({
         challengeId: challenge.challengeId,
       });
       const dest = data.data.maskedDestination || data.data.maskedEmail || challenge.maskedEmail || "";
+      if (data.data.channel) {
+        setChannel(data.data.channel.toUpperCase());
+      }
       setDigits(Array(OTP_LEN).fill(""));
       setInfo(data.data.deliveryNote || t("otp.sent", { email: dest }));
       inputsRef.current[0]?.focus();

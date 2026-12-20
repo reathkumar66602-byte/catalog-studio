@@ -25,7 +25,11 @@ public class KnowledgeBackfillJob implements ApplicationRunner {
         try {
             long existing = chunkStore.countEmbeddedChunks();
             if (existing > 0) {
-                log.info("Support RAG: {} embedded chunks already present — startup backfill skipped", existing);
+                int indexed = knowledgeIndexer.backfillMissingVerified();
+                log.info(
+                        "Support RAG: {} embedded chunks already present — indexed {} new verified articles",
+                        existing,
+                        indexed);
                 return;
             }
             int indexed = knowledgeIndexer.backfillAllVerified();

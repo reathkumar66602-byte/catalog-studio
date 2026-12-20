@@ -91,6 +91,9 @@ services:
       MEESHO_OMS_ENABLED: ${MEESHO_OMS_ENABLED:-true}
       MEESHO_BROWSER_WORKER_URL: ${MEESHO_BROWSER_WORKER_URL:-http://meesho-browser-worker:8091}
       MEESHO_PANEL_BASE_URL: ${MEESHO_PANEL_BASE_URL:-https://supplier.meesho.com}
+      LABELS_PDF_HEALTH_URL: ${LABELS_PDF_HEALTH_URL:-http://labels-pdf-service:8092/health}
+      MEESHO_BROWSER_HEALTH_URL: ${MEESHO_BROWSER_HEALTH_URL:-}
+      CATALOGSTUDIO_MONITORING_SUPPLIER_HEALTH_URL: ${CATALOGSTUDIO_MONITORING_SUPPLIER_HEALTH_URL:-http://supplier-service:8081/actuator/health}
     ports:
       - "127.0.0.1:8082:8082"
     volumes:
@@ -251,6 +254,7 @@ services:
       PLATFORM_SERVICE_URI: http://platform-api:8082
       BILLING_LEDGER_SERVICE_URI: http://billing-ledger-service:8084
       CATALOG_SEARCH_SERVICE_URI: http://catalog-search-service:8085
+      LABELS_PDF_SERVICE_URI: http://labels-pdf-service:8092
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -259,6 +263,22 @@ services:
       - support-service
       - billing-ledger-service
       - catalog-search-service
+      - labels-pdf-service
+
+  labels-pdf-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/labels-pdf-service/Dockerfile
+    environment:
+      PORT: "8092"
+      NODE_ENV: production
+      PLATFORM_API_URL: http://platform-api:8082
+      CS_LABEL_PDF_BUILD: ${CS_LABEL_PDF_BUILD:-2026-12-19-labels-api-v28}
+    ports:
+      - "127.0.0.1:8092:8092"
+    depends_on:
+      - platform-api
 
   dashboard:
     restart: unless-stopped
@@ -276,6 +296,8 @@ services:
       context: ./services/meesho-browser-worker
     environment:
       PORT: "8091"
+      # Listen on all container interfaces so platform-api can reach the worker on the Docker network.
+      MEESHO_WORKER_BIND: ${MEESHO_WORKER_BIND:-0.0.0.0}
       MEESHO_PANEL_BASE_URL: ${MEESHO_PANEL_BASE_URL:-https://supplier.meesho.com}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-catalog-studio-internal}
       # Indian residential/ISP proxy — required for Base-style live Meesho panel login

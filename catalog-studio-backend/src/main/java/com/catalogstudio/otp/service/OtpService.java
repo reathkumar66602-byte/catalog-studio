@@ -53,6 +53,11 @@ public class OtpService {
         CatalogStudioProperties.Otp otp = properties.otp();
         String code = generateCode(otp.length());
         OtpChallenge.Channel resolved = channel == null ? OtpChallenge.Channel.EMAIL : channel;
+        // Honour SMS when the DLT OTP template is configured. WhatsApp is fallback only.
+        if (resolved == OtpChallenge.Channel.SMS && !smsOutboundService.otpConfigured()
+                && whatsAppOutboundService.otpConfigured()) {
+            resolved = OtpChallenge.Channel.WHATSAPP;
+        }
         String normalizedMobile = StringUtils.hasText(mobile) ? MobileNumbers.requireMobile(mobile) : null;
         if (resolved != OtpChallenge.Channel.EMAIL && !StringUtils.hasText(normalizedMobile)) {
             throw ApiException.badRequest("Mobile number is required for SMS / WhatsApp OTP");
@@ -129,6 +134,10 @@ public class OtpService {
             challenge.setExpiresAt(Instant.now().plus(otp.ttlMinutes(), ChronoUnit.MINUTES));
             challenge.setAttempts(0);
             challenge.setLastSentAt(Instant.now());
+            if (challenge.getChannel() == OtpChallenge.Channel.SMS && !smsOutboundService.otpConfigured()
+                    && whatsAppOutboundService.otpConfigured()) {
+                challenge.setChannel(OtpChallenge.Channel.WHATSAPP);
+            }
             User user = challenge.getUser();
             if (user != null) {
                 user.getEmail();
@@ -185,6 +194,10 @@ public class OtpService {
         OtpChallenge.Channel channel = challenge.getChannel() == null
                 ? OtpChallenge.Channel.EMAIL
                 : challenge.getChannel();
+        if (channel == OtpChallenge.Channel.SMS && !smsOutboundService.otpConfigured()
+                && whatsAppOutboundService.otpConfigured()) {
+            channel = OtpChallenge.Channel.WHATSAPP;
+        }
         if (properties.otp().logCode()) {
             log.info("OTP for {} [{}]/{}] is {}",
                     challenge.getEmail(), channel, challenge.getPurpose(), code);

@@ -172,6 +172,25 @@ export type WholesaleStore = {
   returnPolicyDescription?: string | null;
   exchangePolicyTitle?: string | null;
   exchangePolicyDescription?: string | null;
+  deletionRequestedAt?: string | null;
+  deletionVisibleUntil?: string | null;
+  purgeAfter?: string | null;
+  readOnly?: boolean | null;
+  deletionRevocable?: boolean | null;
+  dataHidden?: boolean | null;
+  memberRole?: string | null;
+  permissions?: string[] | null;
+};
+
+export type StoreMember = {
+  id: string;
+  userId: number;
+  email?: string | null;
+  name?: string | null;
+  role: string;
+  status: string;
+  invitedAt?: string | null;
+  activatedAt?: string | null;
 };
 
 export type WholesaleCoupon = {
@@ -306,6 +325,73 @@ export function canOpenSupplierStore(
 ) {
   if (role === "ADMIN" || role === "SUPERADMIN") return true;
   return canSupply(access);
+}
+
+/** Owner plan or store seat (team member). */
+export function canAccessSupplierWorkspace(
+  access?: Pick<SubscriptionStatus, "plan" | "features" | "accessEntitled"> | null,
+  role?: string | null,
+  store?: Pick<WholesaleStore, "memberRole"> | null,
+) {
+  if (role === "ADMIN" || role === "SUPERADMIN") return true;
+  if (canSupply(access)) return true;
+  return Boolean(store?.memberRole);
+}
+
+/** Seat-only users should not see buyer Live Stock / My bookings menus. */
+export function isStoreSeatOnly(
+  access?: Pick<SubscriptionStatus, "plan" | "features" | "accessEntitled"> | null,
+  store?: Pick<WholesaleStore, "memberRole"> | null,
+  accountRole?: string | null,
+) {
+  const ownSupplierPlan = Boolean(canSupply(access) && access?.accessEntitled);
+  if (accountRole === "TEAM_MEMBER" && !ownSupplierPlan) return true;
+  const role = store?.memberRole;
+  if (!role || role === "OWNER" || ownSupplierPlan) return false;
+  // Existing entitled sellers invited onto a store keep their own seller workspace.
+  if (access?.accessEntitled) return false;
+  return true;
+}
+
+export function isStoreSeatMember(store?: Pick<WholesaleStore, "memberRole"> | null) {
+  return Boolean(store?.memberRole && store.memberRole !== "OWNER");
+}
+
+export function storeHasPermission(
+  store: Pick<WholesaleStore, "permissions" | "memberRole"> | null | undefined,
+  permission: string,
+) {
+  if (!store) return false;
+  if (store.memberRole === "OWNER" || store.permissions == null) return true;
+  return store.permissions.includes(permission);
+}
+
+const STORE_SEAT_SESSION_KEY = "cs_store_seat";
+
+/** Remember seat-only sessions so a 402 from seller APIs does not bounce staff to Subscription. */
+export function markStoreSeatSession(seatOnly: boolean) {
+  try {
+    if (seatOnly) sessionStorage.setItem(STORE_SEAT_SESSION_KEY, "1");
+    else sessionStorage.removeItem(STORE_SEAT_SESSION_KEY);
+  } catch {
+    /* ignore private-mode storage failures */
+  }
+}
+
+export function isStoreSeatSession() {
+  try {
+    return sessionStorage.getItem(STORE_SEAT_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function storeSeatRoleLabel(role?: string | null) {
+  if (role === "MANAGER") return "Store manager";
+  if (role === "BILLING") return "Billing clerk";
+  if (role === "INVENTORY") return "Inventory clerk";
+  if (role === "OWNER") return "Store owner";
+  return "Store team";
 }
 
 export const ORDER_STATUS_STYLE: Record<string, string> = {

@@ -70,6 +70,11 @@ springdoc:
     tags-sorter: alpha
 
 catalogstudio:
+  monitoring:
+    enabled: ${CATALOGSTUDIO_MONITORING_ENABLED:true}
+    labels-pdf-health-url: ${LABELS_PDF_HEALTH_URL:http://labels-pdf-service:8092/health}
+    # Empty = derive from catalogstudio.oms.meesho.browser-worker-url (supports home-exit tunnel).
+    meesho-browser-health-url: ${MEESHO_BROWSER_HEALTH_URL:}
   worker:
     enabled: false
   messaging:
