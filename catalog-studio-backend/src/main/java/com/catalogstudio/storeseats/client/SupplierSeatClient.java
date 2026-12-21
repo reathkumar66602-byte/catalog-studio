@@ -42,6 +42,24 @@ public class SupplierSeatClient {
         return read(send("GET", "/internal/v1/store-seats/requests/" + requestId, null));
     }
 
+    public java.util.Optional<StoreQuotaSnapshot> findOwnerQuota(Long ownerUserId) {
+        try {
+            return java.util.Optional.of(readQuota(send("GET", "/internal/v1/store-seats/owners/" + ownerUserId + "/quota", null)));
+        } catch (ApiException ex) {
+            if (ex.getStatus() == org.springframework.http.HttpStatus.NOT_FOUND) {
+                return java.util.Optional.empty();
+            }
+            throw ex;
+        }
+    }
+
+    public StoreQuotaSnapshot grantAddon(Long ownerUserId, int extraSeats, String orderId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("extraSeats", extraSeats);
+        body.put("orderId", orderId);
+        return readQuota(send("POST", "/internal/v1/store-seats/owners/" + ownerUserId + "/grant", body));
+    }
+
     public SeatRequestSnapshot markContacted(UUID requestId, Long adminUserId, String adminNote) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("adminUserId", adminUserId);
@@ -79,6 +97,9 @@ public class SupplierSeatClient {
                 builder.POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body == null ? Map.of() : body)));
             }
             HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 404) {
+                throw ApiException.notFound(extractMessage(response.body(), "Store not found"));
+            }
             if (response.statusCode() >= 400) {
                 log.warn("Supplier seat API {} {} -> {}", method, path, response.statusCode());
                 throw ApiException.badRequest(extractMessage(response.body(), "Supplier seat service rejected the request"));
@@ -95,6 +116,20 @@ public class SupplierSeatClient {
     private SeatRequestSnapshot read(String json) {
         try {
             ApiResponse<SeatRequestSnapshot> parsed = objectMapper.readValue(json, new TypeReference<>() {});
+            if (parsed.data() == null) {
+                throw ApiException.unavailable("Supplier seat service returned no data");
+            }
+            return parsed.data();
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw ApiException.unavailable("Could not read supplier seat response");
+        }
+    }
+
+    private StoreQuotaSnapshot readQuota(String json) {
+        try {
+            ApiResponse<StoreQuotaSnapshot> parsed = objectMapper.readValue(json, new TypeReference<>() {});
             if (parsed.data() == null) {
                 throw ApiException.unavailable("Supplier seat service returned no data");
             }
@@ -135,5 +170,15 @@ public class SupplierSeatClient {
             Instant paidAt,
             Instant fulfilledAt,
             Instant createdAt
+    ) {}
+
+    public record StoreQuotaSnapshot(
+            long storeNumber,
+            String storeName,
+            String storeEmail,
+            int staffSeatLimit,
+            long staffUsed,
+            int staffRemaining,
+            SeatRequestSnapshot openRequest
     ) {}
 }

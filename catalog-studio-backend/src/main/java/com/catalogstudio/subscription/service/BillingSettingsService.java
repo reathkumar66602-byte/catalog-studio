@@ -88,6 +88,12 @@ public class BillingSettingsService {
         if (allowServiceChargeEdit && request.serviceChargePercent() != null) {
             settings.setServiceChargePercent(request.serviceChargePercent().max(BigDecimal.ZERO));
         }
+        if (request.storeStaffAddonPriceInr() != null) {
+            settings.setStoreStaffAddonPriceInr(request.storeStaffAddonPriceInr().max(BigDecimal.ZERO));
+        }
+        if (request.storeStaffAddonSeats() != null) {
+            settings.setStoreStaffAddonSeats(Math.min(50, Math.max(1, request.storeStaffAddonSeats())));
+        }
         if (StringUtils.hasText(fromProperty())) {
             settings.setWhatsappNumber(fromProperty());
         }
@@ -141,6 +147,8 @@ public class BillingSettingsService {
                 .parentCompanyName("Shritaji")
                 .serviceChargePercent(BigDecimal.ZERO)
                 .gstPercent(new BigDecimal("18"))
+                .storeStaffAddonPriceInr(new BigDecimal("499.00"))
+                .storeStaffAddonSeats(3)
                 .build());
     }
 
@@ -170,7 +178,11 @@ public class BillingSettingsService {
                 settings.getCompanyGstin(),
                 settings.getParentCompanyName(),
                 settings.getServiceChargePercent() == null ? BigDecimal.ZERO : settings.getServiceChargePercent(),
-                settings.getGstPercent() == null ? new BigDecimal("18") : settings.getGstPercent()
+                settings.getGstPercent() == null ? new BigDecimal("18") : settings.getGstPercent(),
+                settings.getStoreStaffAddonPriceInr() == null
+                        ? new BigDecimal("499.00")
+                        : settings.getStoreStaffAddonPriceInr(),
+                settings.getStoreStaffAddonSeats() < 1 ? 3 : settings.getStoreStaffAddonSeats()
         );
     }
 }

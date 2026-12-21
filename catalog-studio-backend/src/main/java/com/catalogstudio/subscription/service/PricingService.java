@@ -33,9 +33,19 @@ public class PricingService {
     }
 
     @Transactional(readOnly = true)
+    public PriceBreakdown quoteAmount(BigDecimal amount) {
+        return quoteAmount(amount, null, null);
+    }
+
+    @Transactional(readOnly = true)
     public PriceBreakdown quote(SubscriptionPlan plan, String promoCode, Long userId) {
+        return quoteAmount(plan.getPrice(), promoCode, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public PriceBreakdown quoteAmount(BigDecimal amount, String promoCode, Long userId) {
         BillingSettings billing = billingSettingsService.current();
-        BigDecimal base = money(plan.getPrice());
+        BigDecimal base = money(amount);
         BigDecimal discount = BigDecimal.ZERO.setScale(2, MONEY);
         String code = null;
         String label = null;

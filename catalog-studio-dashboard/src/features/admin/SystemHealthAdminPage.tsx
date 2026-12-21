@@ -28,6 +28,7 @@ type MonitoringConfig = {
   alertEmails: string;
   whatsappEnabled: boolean;
   alertWhatsappNumbers: string;
+  mutedServices?: string;
 };
 
 type OverviewResponse = {
@@ -129,6 +130,12 @@ export function SystemHealthAdminPage() {
 
   const overview = overviewQuery.data;
   const incidents = incidentsQuery.data?.content || [];
+  const mutedServices = new Set(
+    (form?.mutedServices || overview?.config?.mutedServices || "")
+      .split(/[,;\s]+/)
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean)
+  );
 
   const statusBadge = (status: string) => {
     switch (status?.toUpperCase()) {
@@ -217,7 +224,14 @@ export function SystemHealthAdminPage() {
                 <div className="font-semibold text-slate-900 dark:text-white">{svc.displayName}</div>
                 <div className="text-xs text-slate-500">{svc.serviceName}</div>
               </div>
-              {statusBadge(svc.status)}
+              <div className="flex items-center gap-2">
+                {mutedServices.has(svc.serviceName.toLowerCase()) && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    Alerts muted
+                  </span>
+                )}
+                {statusBadge(svc.status)}
+              </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-400">
               <div>Latency: {svc.responseTimeMs != null ? `${svc.responseTimeMs} ms` : "—"}</div>
@@ -334,6 +348,20 @@ export function SystemHealthAdminPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Muted services</label>
+            <input
+              type="text"
+              value={form.mutedServices || ""}
+              onChange={(e) => setForm({ ...form, mutedServices: e.target.value })}
+              placeholder="meesho-browser-worker"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+            />
+            <p className="text-xs text-slate-500">
+              Comma-separated service names that stay on the health board but do not send DOWN, recovery, or error alerts.
+            </p>
           </div>
 
           <div>

@@ -21,5 +21,7 @@ public record BillingSettingsRequest(
         @Size(max = 20) String companyGstin,
         @Size(max = 120) String parentCompanyName,
         @DecimalMin("0") BigDecimal serviceChargePercent,
-        @DecimalMin("0") BigDecimal gstPercent
+        @DecimalMin("0") BigDecimal gstPercent,
+        @DecimalMin("0") BigDecimal storeStaffAddonPriceInr,
+        @Min(1) Integer storeStaffAddonSeats
 ) {}

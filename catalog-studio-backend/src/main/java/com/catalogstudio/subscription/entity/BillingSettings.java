@@ -93,6 +93,14 @@ public class BillingSettings {
     @Column(name = "gst_percent", nullable = false, precision = 6, scale = 2)
     private BigDecimal gstPercent = new BigDecimal("18");
 
+    @Builder.Default
+    @Column(name = "store_staff_addon_price_inr", nullable = false, precision = 12, scale = 2)
+    private BigDecimal storeStaffAddonPriceInr = new BigDecimal("499.00");
+
+    @Builder.Default
+    @Column(name = "store_staff_addon_seats", nullable = false)
+    private int storeStaffAddonSeats = 3;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -165,6 +173,12 @@ public class BillingSettings {
         }
         if (gstPercent == null || gstPercent.signum() < 0) {
             gstPercent = new BigDecimal("18");
+        }
+        if (storeStaffAddonPriceInr == null || storeStaffAddonPriceInr.signum() < 0) {
+            storeStaffAddonPriceInr = new BigDecimal("499.00");
+        }
+        if (storeStaffAddonSeats < 1 || storeStaffAddonSeats > 50) {
+            storeStaffAddonSeats = 3;
         }
         if (trialDays < 0) {
             trialDays = 0;

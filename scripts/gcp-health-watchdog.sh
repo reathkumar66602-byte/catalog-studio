@@ -52,6 +52,21 @@ WA_TOKEN="$(env_get CATALOGSTUDIO_WHATSAPP_API_TOKEN "")"
 WA_PHONE_ID="$(env_get CATALOGSTUDIO_WHATSAPP_FROM_NUMBER "")"
 WA_TEMPLATE="$(env_get CATALOGSTUDIO_WHATSAPP_TEMPLATE_ALIAS "")"
 WA_LANG="$(env_get CATALOGSTUDIO_WHATSAPP_TEMPLATE_LANGUAGE en)"
+MUTED_SERVICES="$(env_get WATCHDOG_MUTED_SERVICES meesho-browser-worker)"
+
+alerts_muted() {
+  local name="$1"
+  local item
+  IFS=',' read -ra ITEMS <<< "$MUTED_SERVICES"
+  for item in "${ITEMS[@]}"; do
+    item="$(echo "$item" | xargs | tr '[:upper:]' '[:lower:]')"
+    [[ -z "$item" ]] && continue
+    if [[ "$item" == "$(echo "$name" | tr '[:upper:]' '[:lower:]')" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
 
 send_email_alert() {
   local subject="$1"
@@ -129,8 +144,12 @@ check_target() {
       echo "UP" > "$state_file"
       local msg="Service ${name} is BACK UP (${url}) at $(date -Is)"
       echo "[$(date -Is)] RECOVERED: $msg"
-      send_email_alert "[Catalog Studio RECOVERED] ${name} is BACK UP" "$msg"
-      send_whatsapp_alert "$msg"
+      if alerts_muted "$name"; then
+        echo "[$(date -Is)] MUTED: skipped recovery alert for ${name}"
+      else
+        send_email_alert "[Catalog Studio RECOVERED] ${name} is BACK UP" "$msg"
+        send_whatsapp_alert "$msg"
+      fi
     fi
   else
     fails=$((fails + 1))
@@ -139,8 +158,12 @@ check_target() {
       echo "DOWN" > "$state_file"
       local msg="Service ${name} is DOWN! Failed ${fails} consecutive checks on ${url} at $(date -Is)"
       echo "[$(date -Is)] CRITICAL: $msg"
-      send_email_alert "[Catalog Studio CRITICAL] ${name} is DOWN" "$msg"
-      send_whatsapp_alert "$msg"
+      if alerts_muted "$name"; then
+        echo "[$(date -Is)] MUTED: skipped DOWN alert for ${name}"
+      else
+        send_email_alert "[Catalog Studio CRITICAL] ${name} is DOWN" "$msg"
+        send_whatsapp_alert "$msg"
+      fi
     fi
   fi
 }

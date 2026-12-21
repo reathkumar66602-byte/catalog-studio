@@ -303,6 +303,7 @@ export function AppLayout() {
       { to: "/admin/site", label: t("nav.websiteSettings"), icon: Globe },
       { to: "/admin/coupons", label: "Coupons & Referrals", icon: TicketPercent },
       { to: "/admin/stores", label: "Supplier stores", icon: Warehouse },
+      { to: "/admin/gst-multi-store", label: "GST multi-store", icon: Warehouse, superAdminOnly: true },
       { to: "/admin/billing", label: t("nav.trialPayment"), icon: Wallet },
       { to: "/admin/payments", label: t("nav.paymentLedger"), icon: Receipt },
       { to: "/admin/audit-logs", label: "Audit logs", icon: Shield },

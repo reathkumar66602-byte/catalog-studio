@@ -19,4 +19,6 @@ public interface StoreSeatPaymentRepository extends JpaRepository<StoreSeatPayme
     Optional<StoreSeatPayment> lockByOrderId(@Param("orderId") String orderId);
 
     List<StoreSeatPayment> findByRequestUuidOrderByCreatedAtDesc(UUID requestUuid);
+
+    List<StoreSeatPayment> findByOwnerUserIdAndKindOrderByCreatedAtDesc(Long ownerUserId, StoreSeatPayment.Kind kind);
 }

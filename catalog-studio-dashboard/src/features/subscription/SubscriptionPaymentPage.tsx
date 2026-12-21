@@ -6,7 +6,7 @@ import { api, apiErrorMessage } from "../../api/client";
 import { useAuth } from "../../store/auth";
 import type { BillingPromoOption, PaymentCheckout, PriceBreakdown, PlanCard, SubscriptionStatus } from "../../types";
 import { openCashfreeCheckout } from "./cashfreeCheckout";
-import { billedPhrase, planTitle } from "./planDisplay";
+import { billedPhrase, includesStore, planTitle, storeStaffUsers } from "./planDisplay";
 import { MobileOtpPanel } from "../auth/MobileOtpPanel";
 import type { AccountProfile } from "../../types";
 
@@ -143,6 +143,14 @@ export function SubscriptionPaymentPage() {
             <p className="mt-1 text-sm text-slate-500">
               {plan ? `${planTitle(plan)} · ${billedPhrase(plan.billingCycle)}` : "Loading plan…"}
             </p>
+            {plan && includesStore(plan) && (
+              <ul className="mt-3 space-y-1 text-sm text-slate-600">
+                <li>GST-verified wholesale store</li>
+                <li className="font-medium text-teal-800">
+                  Create {storeStaffUsers(plan)} store users · owner not counted
+                </li>
+              </ul>
+            )}
           </div>
 
           {showCoupons && (

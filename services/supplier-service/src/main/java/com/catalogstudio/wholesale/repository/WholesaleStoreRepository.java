@@ -37,6 +37,20 @@ public interface WholesaleStoreRepository extends JpaRepository<WholesaleStore, 
 
     boolean existsByGstin(String gstin);
 
+    long countByGstin(String gstin);
+
+    /**
+     * Serializes store-create attempts for one GSTIN after the unique GSTIN index
+     * was relaxed for super-admin allowlisted numbers.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "INSERT INTO wholesale_gstin_registry (gstin) VALUES (:gstin) ON CONFLICT (gstin) DO NOTHING",
+            nativeQuery = true)
+    int ensureGstinRegistry(@Param("gstin") String gstin);
+
+    @Query(value = "SELECT gstin FROM wholesale_gstin_registry WHERE gstin = :gstin FOR UPDATE", nativeQuery = true)
+    String lockGstinRegistry(@Param("gstin") String gstin);
+
     List<WholesaleStore> findByIdIn(Collection<Long> ids);
 
     Page<WholesaleStore> findByStatus(WholesaleStore.Status status, Pageable pageable);

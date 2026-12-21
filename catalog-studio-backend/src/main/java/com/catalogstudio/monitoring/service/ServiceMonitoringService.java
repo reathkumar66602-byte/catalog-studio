@@ -14,8 +14,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -191,8 +193,9 @@ public class ServiceMonitoringService {
                 String downtimeNote = row.getLastDownAt() != null
                         ? "Service recovered after being down since " + row.getLastDownAt()
                         : "Service is back UP.";
-                MonitoringAlertDispatcher.DispatchResult dispatch = alertDispatcher.dispatch(
+                MonitoringAlertDispatcher.DispatchResult dispatch = dispatchUnlessMuted(
                         config,
+                        target.serviceName(),
                         "RECOVERED",
                         target.displayName(),
                         target.displayName() + " is BACK UP",
@@ -230,8 +233,9 @@ public class ServiceMonitoringService {
                     String details = "Health check failed " + failures + " consecutive time(s).\n"
                             + "URL: " + target.healthUrl() + "\n"
                             + "Error: " + errorDetail;
-                    MonitoringAlertDispatcher.DispatchResult dispatch = alertDispatcher.dispatch(
+                    MonitoringAlertDispatcher.DispatchResult dispatch = dispatchUnlessMuted(
                             config,
+                            target.serviceName(),
                             "CRITICAL",
                             target.displayName(),
                             target.displayName() + " is DOWN",
@@ -274,6 +278,7 @@ public class ServiceMonitoringService {
         Instant lastAlert = errorAlertCooldownMap.get(dedupeKey);
         int cooldownMinutes = Math.max(1, config.getErrorAlertCooldownMinutes());
         boolean shouldNotify = config.isEnabled()
+                && !isServiceMuted(config, serviceName)
                 && (lastAlert == null || lastAlert.isBefore(now.minus(cooldownMinutes, ChronoUnit.MINUTES)));
 
         boolean emailSent = false;
@@ -363,6 +368,9 @@ public class ServiceMonitoringService {
         current.setAlertEmails(incoming.getAlertEmails() == null ? "" : incoming.getAlertEmails().trim());
         current.setWhatsappEnabled(incoming.isWhatsappEnabled());
         current.setAlertWhatsappNumbers(incoming.getAlertWhatsappNumbers() == null ? "" : incoming.getAlertWhatsappNumbers().trim());
+        if (incoming.getMutedServices() != null) {
+            current.setMutedServices(normalizeMutedServices(incoming.getMutedServices()));
+        }
         current.setUpdatedAt(Instant.now());
         return configRepository.save(current);
     }
@@ -384,6 +392,48 @@ public class ServiceMonitoringService {
             cfg.setId(1);
             return configRepository.save(cfg);
         });
+    }
+
+    private MonitoringAlertDispatcher.DispatchResult dispatchUnlessMuted(
+            MonitoringAlertConfig config,
+            String serviceName,
+            String severity,
+            String displayName,
+            String title,
+            String details
+    ) {
+        if (isServiceMuted(config, serviceName)) {
+            log.info("Monitoring alert muted for service {}", serviceName);
+            return new MonitoringAlertDispatcher.DispatchResult(false, false, "Alerts muted for " + serviceName);
+        }
+        return alertDispatcher.dispatch(config, severity, displayName, title, details);
+    }
+
+    public static boolean isServiceMuted(MonitoringAlertConfig config, String serviceName) {
+        if (config == null || !StringUtils.hasText(serviceName) || !StringUtils.hasText(config.getMutedServices())) {
+            return false;
+        }
+        String needle = serviceName.trim().toLowerCase(Locale.ROOT);
+        return Arrays.stream(config.getMutedServices().split("[,;\\s]+"))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .map(value -> value.toLowerCase(Locale.ROOT))
+                .anyMatch(needle::equals);
+    }
+
+    public static String normalizeMutedServices(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "";
+        }
+        String normalized = Arrays.stream(raw.split("[,;\\s]+"))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .map(value -> value.toLowerCase(Locale.ROOT))
+                .filter(value -> value.matches("[a-z0-9._-]{1,64}"))
+                .distinct()
+                .reduce((left, right) -> left + "," + right)
+                .orElse("");
+        return normalized.length() <= 500 ? normalized : normalized.substring(0, 500);
     }
 
     private static String truncate(String s, int max) {

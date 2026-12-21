@@ -187,9 +187,15 @@ export function SupplierTeamPage() {
         >
           <h2 className="text-sm font-semibold uppercase tracking-wide text-amber-900">Request extra staff users</h2>
           <p className="mt-1 text-sm text-amber-950">
-            This store already has the default staff limit. Send a request. Admin will email store #
-            {quota.data.storeNumber} and share a payment link valid for 48 hours.
+            This store already has the included staff users. Buy 3 extra store users on Subscription, or send a request
+            for a custom count. Admin can still email store #{quota.data.storeNumber} a 48-hour payment link.
           </p>
+          <Link
+            to="/subscription"
+            className="mt-3 inline-block rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+          >
+            Buy extra store users
+          </Link>
           {quota.data.openRequest ? (
             <p className="mt-3 text-sm font-medium text-amber-950">
               Open request: {quota.data.openRequest.extraSeats} seat(s) · {quota.data.openRequest.status}

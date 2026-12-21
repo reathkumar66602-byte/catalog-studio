@@ -65,6 +65,7 @@ import { SupplierCouponsPage } from "./features/wholesale/SupplierCouponsPage";
 import { SupplierTeamPage } from "./features/wholesale/SupplierTeamPage";
 import { StoreSeatPayPage } from "./features/wholesale/StoreSeatPayPage";
 import { StoreSeatsAdminPage } from "./features/admin/StoreSeatsAdminPage";
+import { GstMultiStoreAdminPage } from "./features/admin/GstMultiStoreAdminPage";
 import { useTheme } from "./hooks/useTheme";
 import { SiteProvider } from "./features/site/useSite";
 import { MarketingLayout } from "./features/site/MarketingLayout";
@@ -227,6 +228,7 @@ export default function App() {
                   </Route>
                   <Route element={<SuperAdminRoute />}>
                     <Route path="/admin/staff" element={<StaffAdminPage />} />
+                    <Route path="/admin/gst-multi-store" element={<GstMultiStoreAdminPage />} />
                     <Route path="/admin/cloud-cost" element={<CloudCostAdminPage />} />
                     <Route path="/admin/integrations" element={<IntegrationsAdminPage />} />
                     <Route path="/admin/support-settings" element={<SupportSettingsAdminPage />} />

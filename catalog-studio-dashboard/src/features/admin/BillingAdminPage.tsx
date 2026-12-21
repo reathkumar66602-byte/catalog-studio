@@ -57,6 +57,8 @@ export function BillingAdminPage() {
       parentCompanyName: String(f.get("parentCompanyName") || "Shritaji"),
       gstPercent: Number(f.get("gstPercent") || 18),
       serviceChargePercent: Number(f.get("serviceChargePercent") || 0),
+      storeStaffAddonPriceInr: Number(f.get("storeStaffAddonPriceInr") || 0),
+      storeStaffAddonSeats: Number(f.get("storeStaffAddonSeats") || 3),
     });
   }
 
@@ -149,6 +151,32 @@ export function BillingAdminPage() {
             <label className="block text-sm font-medium">
               GST %
               <input name="gstPercent" type="number" min={0} step="0.01" defaultValue={data.gstPercent ?? 18} className="mt-1 w-full rounded-xl border px-3 py-2" />
+            </label>
+            <label className="block text-sm font-medium">
+              Store staff add-on price ₹
+              <input
+                name="storeStaffAddonPriceInr"
+                type="number"
+                min={0}
+                step="0.01"
+                defaultValue={data.storeStaffAddonPriceInr ?? 499}
+                className="mt-1 w-full rounded-xl border px-3 py-2"
+              />
+              <span className="mt-1 block text-xs text-slate-500">
+                Shown on Subscription as a one-time pack. GST is added at checkout. Set 0 to hide sales.
+              </span>
+            </label>
+            <label className="block text-sm font-medium">
+              Store staff add-on seats
+              <input
+                name="storeStaffAddonSeats"
+                type="number"
+                min={1}
+                max={50}
+                defaultValue={data.storeStaffAddonSeats ?? 3}
+                className="mt-1 w-full rounded-xl border px-3 py-2"
+              />
+              <span className="mt-1 block text-xs text-slate-500">Default pack is 3 extra store users.</span>
             </label>
             <label className="block text-sm font-medium sm:col-span-2">
               Service charge %

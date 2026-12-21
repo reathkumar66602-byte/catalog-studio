@@ -47,6 +47,7 @@ public class WholesaleStoreService {
     private final StoreWorkspaceService workspaceService;
     private final WholesaleStoreTeamService teamService;
     private final GstVerificationService gstVerificationService;
+    private final GstMultiStoreAllowService gstMultiStoreAllowService;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleCategoryRepository categoryRepository;
     private final WholesaleStoreCategoryRepository storeCategoryRepository;
@@ -109,9 +110,7 @@ public class WholesaleStoreService {
     public GstLookupResponse lookupGst(Long userId, GstLookupRequest request) {
         accessService.requireSupplier(userId);
         String gstin = GstVerificationService.normalizeGstin(request.gstin());
-        if (storeRepository.existsByGstin(gstin)) {
-            throw ApiException.conflict("A store is already registered with this GSTIN");
-        }
+        gstMultiStoreAllowService.assertGstinAvailableForLookup(gstin);
         GstLookupNames gst = gstVerificationService.lookup(gstin);
         return new GstLookupResponse(
                 gst.gstin(),
@@ -131,9 +130,7 @@ public class WholesaleStoreService {
             throw ApiException.conflict("You already belong to a wholesale store team. Leave that team before creating your own store.");
         }
         String gstin = GstVerificationService.normalizeGstin(request.gstin());
-        if (storeRepository.existsByGstin(gstin)) {
-            throw ApiException.conflict("A store is already registered with this GSTIN");
-        }
+        gstMultiStoreAllowService.assertGstinAvailableForCreate(gstin);
         List<WholesaleCategory> categories = resolveCategories(request.categoryIds());
         if (categories.isEmpty()) {
             throw ApiException.badRequest("Select at least one category for your store");

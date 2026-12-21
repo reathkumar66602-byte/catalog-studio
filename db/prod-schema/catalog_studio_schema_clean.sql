@@ -1139,6 +1139,7 @@ CREATE TABLE public.monitoring_alert_config (
     alert_emails text DEFAULT 'support@catalogstudio.in'::text NOT NULL,
     whatsapp_enabled boolean DEFAULT false NOT NULL,
     alert_whatsapp_numbers text DEFAULT ''::text NOT NULL,
+    muted_services text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT monitoring_alert_config_id_check CHECK ((id = 1))
 );

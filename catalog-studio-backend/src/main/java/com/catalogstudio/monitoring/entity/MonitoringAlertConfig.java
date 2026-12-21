@@ -41,6 +41,9 @@ public class MonitoringAlertConfig {
     @Column(name = "alert_whatsapp_numbers", nullable = false, columnDefinition = "TEXT")
     private String alertWhatsappNumbers = "";
 
+    @Column(name = "muted_services", nullable = false, columnDefinition = "TEXT")
+    private String mutedServices = "meesho-browser-worker";
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 }

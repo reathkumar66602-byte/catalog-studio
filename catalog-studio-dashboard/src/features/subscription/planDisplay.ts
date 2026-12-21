@@ -88,3 +88,9 @@ export function includesStore(plan: { name: string; features?: Record<string, un
   const flag = plan.features?.wholesaleSupplier;
   return flag === true || flag === "true";
 }
+
+export function storeStaffUsers(plan: { name: string; features?: Record<string, unknown> }) {
+  if (!includesStore(plan)) return 0;
+  const stored = Number(plan.features?.storeStaffUsers);
+  return Number.isFinite(stored) && stored > 0 ? stored : 3;
+}

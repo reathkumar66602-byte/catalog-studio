@@ -35,8 +35,13 @@ public class StoreSeatPayment {
     @Column(nullable = false, unique = true, updatable = false)
     private UUID uuid;
 
-    @Column(name = "request_uuid", nullable = false)
+    @Column(name = "request_uuid")
     private UUID requestUuid;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private Kind kind = Kind.REQUEST;
 
     @Column(name = "store_number", nullable = false)
     private Long storeNumber;
@@ -88,6 +93,9 @@ public class StoreSeatPayment {
         if (uuid == null) {
             uuid = UUID.randomUUID();
         }
+        if (kind == null) {
+            kind = Kind.REQUEST;
+        }
         createdAt = now;
         updatedAt = now;
     }
@@ -99,5 +107,9 @@ public class StoreSeatPayment {
 
     public enum Status {
         CREATED, SENT, PAID, EXPIRED, CANCELLED
+    }
+
+    public enum Kind {
+        REQUEST, ADDON
     }
 }

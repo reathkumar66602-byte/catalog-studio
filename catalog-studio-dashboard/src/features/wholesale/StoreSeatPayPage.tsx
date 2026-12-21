@@ -101,9 +101,14 @@ export function StoreSeatPayPage() {
         </>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <Link to="/supplier/team" className="inline-block text-sm font-medium text-teal-700 hover:underline">
-        Back to store team
-      </Link>
+      <div className="flex flex-wrap gap-3">
+        <Link to="/supplier/team" className="inline-block text-sm font-medium text-teal-700 hover:underline">
+          Back to store team
+        </Link>
+        <Link to="/subscription" className="inline-block text-sm font-medium text-teal-700 hover:underline">
+          Back to subscription
+        </Link>
+      </div>
     </div>
   );
 }

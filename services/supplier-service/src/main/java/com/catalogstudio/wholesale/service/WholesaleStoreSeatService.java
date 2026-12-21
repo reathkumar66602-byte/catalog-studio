@@ -10,9 +10,11 @@ import com.catalogstudio.wholesale.dto.StoreSeatRequestCreate;
 import com.catalogstudio.wholesale.dto.StoreSeatRequestResponse;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.entity.WholesaleStoreMember;
+import com.catalogstudio.wholesale.entity.WholesaleStoreSeatGrant;
 import com.catalogstudio.wholesale.entity.WholesaleStoreSeatRequest;
 import com.catalogstudio.wholesale.repository.WholesaleStoreMemberRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.repository.WholesaleStoreSeatGrantRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreSeatRequestRepository;
 import com.catalogstudio.wholesale.security.StorePermission;
 import java.math.BigDecimal;
@@ -46,12 +48,52 @@ public class WholesaleStoreSeatService {
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleStoreMemberRepository memberRepository;
     private final WholesaleStoreSeatRequestRepository requestRepository;
+    private final WholesaleStoreSeatGrantRepository grantRepository;
     private final UserDirectoryClient userDirectoryClient;
 
     @Transactional(readOnly = true)
     public StoreSeatQuotaResponse quotaForOwner(Long actorUserId) {
         StoreWorkspace workspace = requireOwnerWorkspace(actorUserId, false);
         return quotaOf(workspace.store());
+    }
+
+    @Transactional(readOnly = true)
+    public StoreSeatQuotaResponse quotaForOwnerUserId(Long ownerUserId) {
+        WholesaleStore store = storeRepository.findByOwnerUserId(ownerUserId)
+                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        return quotaOf(store);
+    }
+
+    @Transactional
+    public StoreSeatQuotaResponse grantPaidAddon(Long ownerUserId, int extraSeats, String orderId) {
+        if (ownerUserId == null) {
+            throw ApiException.badRequest("Store owner is required");
+        }
+        if (!StringUtils.hasText(orderId)) {
+            throw ApiException.badRequest("Payment order id is required");
+        }
+        if (extraSeats < 1 || extraSeats > 50) {
+            throw ApiException.badRequest("Extra seats must be between 1 and 50");
+        }
+        WholesaleStore store = storeRepository.findByOwnerUserId(ownerUserId)
+                .orElseThrow(() -> ApiException.notFound("Store not found"));
+        WholesaleStore locked = storeRepository.lockById(store.getId())
+                .orElseThrow(() -> ApiException.notFound("Store not found"));
+        if (grantRepository.existsByOrderId(orderId.trim())) {
+            return quotaOf(locked);
+        }
+        int nextLimit = locked.getStaffSeatLimit() + extraSeats;
+        if (nextLimit > 200) {
+            throw ApiException.badRequest("Staff seat limit cannot go above 200.");
+        }
+        grantRepository.saveAndFlush(WholesaleStoreSeatGrant.builder()
+                .orderId(orderId.trim())
+                .storeId(locked.getId())
+                .extraSeats(extraSeats)
+                .build());
+        locked.setStaffSeatLimit(nextLimit);
+        storeRepository.save(locked);
+        return quotaOf(locked);
     }
 
     @Transactional
@@ -62,7 +104,7 @@ public class WholesaleStoreSeatService {
         int limit = Math.max(locked.getStaffSeatLimit(), 1);
         if (used >= limit) {
             throw ApiException.conflict(
-                    "This store already has " + limit + " staff users. Raise a request for extra seats.");
+                    "This store already has " + limit + " staff users. Buy extra store users on Subscription, or raise a request.");
         }
     }
 

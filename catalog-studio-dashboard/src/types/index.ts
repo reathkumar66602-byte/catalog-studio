@@ -211,6 +211,8 @@ export type BillingSettings = {
   parentCompanyName?: string;
   serviceChargePercent?: number;
   gstPercent?: number;
+  storeStaffAddonPriceInr?: number;
+  storeStaffAddonSeats?: number;
 };
 
 export type AccountProfile = {

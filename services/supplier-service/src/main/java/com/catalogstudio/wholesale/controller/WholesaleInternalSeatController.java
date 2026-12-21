@@ -29,6 +29,32 @@ public class WholesaleInternalSeatController {
     private final SupplierProperties properties;
     private final WholesaleStoreSeatService seatService;
 
+    @GetMapping("/owners/{ownerUserId}/quota")
+    public ApiResponse<com.catalogstudio.wholesale.dto.StoreSeatQuotaResponse> ownerQuota(
+            @PathVariable Long ownerUserId,
+            HttpServletRequest request
+    ) {
+        requireInternalKey(request);
+        return ApiResponse.ok(seatService.quotaForOwnerUserId(ownerUserId));
+    }
+
+    @PostMapping("/owners/{ownerUserId}/grant")
+    public ApiResponse<com.catalogstudio.wholesale.dto.StoreSeatQuotaResponse> grantAddon(
+            @PathVariable Long ownerUserId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request
+    ) {
+        requireInternalKey(request);
+        int extraSeats = 0;
+        if (body != null && body.get("extraSeats") instanceof Number number) {
+            extraSeats = number.intValue();
+        } else if (body != null && body.get("extraSeats") != null) {
+            extraSeats = Integer.parseInt(String.valueOf(body.get("extraSeats")));
+        }
+        String orderId = body == null || body.get("orderId") == null ? null : String.valueOf(body.get("orderId"));
+        return ApiResponse.ok(seatService.grantPaidAddon(ownerUserId, extraSeats, orderId));
+    }
+
     @GetMapping("/requests/{id}")
     public ApiResponse<StoreSeatRequestResponse> get(@PathVariable UUID id, HttpServletRequest request) {
         requireInternalKey(request);

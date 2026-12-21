@@ -18,5 +18,7 @@ public record BillingSettingsResponse(
         String companyGstin,
         String parentCompanyName,
         BigDecimal serviceChargePercent,
-        BigDecimal gstPercent
+        BigDecimal gstPercent,
+        BigDecimal storeStaffAddonPriceInr,
+        int storeStaffAddonSeats
 ) {}
