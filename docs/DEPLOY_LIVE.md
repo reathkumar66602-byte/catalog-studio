@@ -30,7 +30,17 @@ First publish can take 1–3 days. Later version bumps are usually faster.
 
 ## B. Backend JAR + dashboard (GCP VM)
 
-Do this on the VM (`/opt/catalog-studio`), not on your Windows PC. Docker builds `catalog-studio-backend-1.0.0-SNAPSHOT.jar` from `catalog-studio-backend/Dockerfile` and runs it as `java -jar`.
+Preferred path from the Windows laptop (no Cloud Shell browser):
+
+```powershell
+powershell -File scripts/prod-login.ps1          # once
+powershell -File scripts/prod-analyze.ps1 -Quick
+powershell -File scripts/prod-deploy.ps1 -Service platform-api
+```
+
+See [`docs/PROD_OPS.md`](PROD_OPS.md). Docker still builds `catalog-studio-backend-1.0.0-SNAPSHOT.jar` on the VM from `catalog-studio-backend/Dockerfile`.
+
+Manual fallback on the VM (`/opt/catalog-studio`):
 
 1. Copy the new code onto the VM (git pull or file sync) into `/opt/catalog-studio`.
 2. Rebuild and restart:

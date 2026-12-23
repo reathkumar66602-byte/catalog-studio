@@ -141,6 +141,15 @@ Load `catalog-studio-extension/dist` in Chrome (`chrome://extensions` → Develo
 
 ## Production (GCP)
 
+From the laptop:
+
+```powershell
+powershell -File scripts/prod-analyze.ps1 -Quick
+powershell -File scripts/prod-deploy.ps1 -Service platform-api
+```
+
+See [`docs/PROD_OPS.md`](docs/PROD_OPS.md). On the VM, the full-stack rebuild remains:
+
 ```bash
 scripts/gcp-deploy-microservices.sh
 ```

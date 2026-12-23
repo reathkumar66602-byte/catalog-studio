@@ -1,0 +1,16 @@
+---
+description: Catalog Studio production deploy and analysis — use local scripts, never Cloud Shell browser
+alwaysApply: true
+---
+
+# Production ops
+
+When the user asks to deploy, check prod, inspect logs, or analyze production:
+
+1. Do **not** open Cloud Shell or SSH in the browser. That path is slow and does not scale across agents.
+2. Analyze with `powershell -File scripts/prod-analyze.ps1 -Quick` first. Use full `scripts/prod-analyze.ps1` only when VM logs are required.
+3. Deploy with `powershell -File scripts/prod-deploy.ps1 -Service platform-api` (or the services that actually changed). Default source is git HEAD.
+4. If gcloud is logged out, stop and tell the user to run `powershell -File scripts/prod-login.ps1` once. Do not invent a browser workaround.
+5. One deploy at a time. If `prod-deploy.lock` is held, wait; do not start a second rebuild.
+6. Do not print secrets, OTP codes, tokens, or `.env.gcp`.
+7. Do not copy a Windows JAR to the VM. Docker builds on the VM.
