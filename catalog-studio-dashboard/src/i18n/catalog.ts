@@ -434,7 +434,7 @@ export const CATALOG: Catalog = {
     zh: "GCP 云费用",
   },
   "admin.cloudCost.subtitle": {
-    en: "Catalog Studio + Think2Win usage, databases, budgets, and remaining balance in one place.",
+    en: "This month's GCP bill, total bills, payments, and remaining balance.",
     hi: "Catalog Studio और Think2Win उपयोग, डेटाबेस, बजट और शेष राशि एक जगह।",
     bn: "Catalog Studio ও Think2Win ব্যবহার, ডেটাবেস, বাজেট ও অবশিষ্ট ব্যালেন্স এক জায়গায়।",
     mr: "Catalog Studio आणि Think2Win वापर, डेटाबेस, बजेट आणि उर्वरित शिल्लक एकत्र.",

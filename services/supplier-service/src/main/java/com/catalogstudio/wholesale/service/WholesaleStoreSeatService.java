@@ -51,14 +51,16 @@ public class WholesaleStoreSeatService {
     private final WholesaleStoreSeatGrantRepository grantRepository;
     private final UserDirectoryClient userDirectoryClient;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public StoreSeatQuotaResponse quotaForOwner(Long actorUserId) {
+        expireStalePaymentLinks();
         StoreWorkspace workspace = requireOwnerWorkspace(actorUserId, false);
         return quotaOf(workspace.store());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public StoreSeatQuotaResponse quotaForOwnerUserId(Long ownerUserId) {
+        expireStalePaymentLinks();
         WholesaleStore store = storeRepository.findByOwnerUserId(ownerUserId)
                 .orElseThrow(() -> ApiException.notFound("Create your store first"));
         return quotaOf(store);
@@ -104,7 +106,7 @@ public class WholesaleStoreSeatService {
         int limit = Math.max(locked.getStaffSeatLimit(), 1);
         if (used >= limit) {
             throw ApiException.conflict(
-                    "This store already has " + limit + " staff users. Buy extra store users on Subscription, or raise a request.");
+                    "This store already has " + limit + " staff users. Raise a request from Store team for extra users.");
         }
     }
 
@@ -116,6 +118,7 @@ public class WholesaleStoreSeatService {
         if (staffUsed(store.getId()) < Math.max(store.getStaffSeatLimit(), 1)) {
             throw ApiException.badRequest("This store still has staff seats available. Invite users first.");
         }
+        expireStalePaymentLinks();
         requestRepository.findFirstByStoreIdAndStatusInOrderByCreatedAtDesc(store.getId(), OPEN)
                 .ifPresent(open -> {
                     throw ApiException.conflict("An extra-seat request is already open for this store.");
@@ -132,6 +135,7 @@ public class WholesaleStoreSeatService {
 
     @Transactional(readOnly = true)
     public List<StoreSeatRequestResponse> listOwnerRequests(Long actorUserId) {
+        expireStalePaymentLinks();
         StoreWorkspace workspace = requireOwnerWorkspace(actorUserId, false);
         WholesaleStore store = workspace.store();
         return requestRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()).stream()
@@ -176,6 +180,7 @@ public class WholesaleStoreSeatService {
 
     @Transactional(readOnly = true)
     public Page<StoreSeatRequestResponse> listAdminRequests(String status, int page, int size) {
+        expireStalePaymentLinks();
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50));
         Page<WholesaleStoreSeatRequest> rows;
         if (StringUtils.hasText(status)) {
@@ -204,6 +209,26 @@ public class WholesaleStoreSeatService {
         request.setReviewedBy(adminUserId);
         if (StringUtils.hasText(adminNote)) {
             request.setAdminNote(adminNote.trim());
+        }
+        return toResponse(requestRepository.save(request), storeOf(request));
+    }
+
+    @Transactional
+    public StoreSeatRequestResponse markPaid(UUID requestId, String orderId) {
+        WholesaleStoreSeatRequest request = requestRepository.lockByUuid(requestId)
+                .orElseThrow(() -> ApiException.notFound("Seat request not found"));
+        if (request.getStatus() == WholesaleStoreSeatRequest.Status.FULFILLED
+                || request.getStatus() == WholesaleStoreSeatRequest.Status.PAID) {
+            return toResponse(request, storeOf(request));
+        }
+        if (request.getStatus() == WholesaleStoreSeatRequest.Status.REJECTED
+                || request.getStatus() == WholesaleStoreSeatRequest.Status.EXPIRED) {
+            throw ApiException.conflict("This seat request is closed and cannot be marked paid.");
+        }
+        request.setStatus(WholesaleStoreSeatRequest.Status.PAID);
+        request.setPaidAt(Instant.now());
+        if (StringUtils.hasText(orderId)) {
+            request.setPaymentOrderId(orderId.trim());
         }
         return toResponse(requestRepository.save(request), storeOf(request));
     }
@@ -247,18 +272,56 @@ public class WholesaleStoreSeatService {
                 || request.getStatus() == WholesaleStoreSeatRequest.Status.EXPIRED) {
             throw ApiException.conflict("This seat request is closed and cannot be fulfilled.");
         }
+        if (request.getStatus() != WholesaleStoreSeatRequest.Status.PAID) {
+            throw ApiException.badRequest("Apply extra seats only after payment is marked paid.");
+        }
         WholesaleStore store = storeRepository.lockById(request.getStoreId())
                 .orElseThrow(() -> ApiException.notFound("Store not found"));
         Instant now = Instant.now();
-        request.setStatus(WholesaleStoreSeatRequest.Status.FULFILLED);
-        request.setPaidAt(now);
-        request.setFulfilledAt(now);
-        if (StringUtils.hasText(orderId)) {
-            request.setPaymentOrderId(orderId);
+        String grantOrderId = StringUtils.hasText(orderId) ? orderId.trim() : request.getPaymentOrderId();
+        if (!StringUtils.hasText(grantOrderId)) {
+            throw ApiException.badRequest("Payment order id is required to apply extra seats");
         }
-        store.setStaffSeatLimit(store.getStaffSeatLimit() + request.getExtraSeats());
-        storeRepository.save(store);
+        if (!grantRepository.existsByOrderId(grantOrderId)) {
+            int nextLimit = store.getStaffSeatLimit() + request.getExtraSeats();
+            if (nextLimit > 200) {
+                throw ApiException.badRequest("Staff seat limit cannot go above 200.");
+            }
+            grantRepository.saveAndFlush(WholesaleStoreSeatGrant.builder()
+                    .orderId(grantOrderId)
+                    .storeId(store.getId())
+                    .extraSeats(request.getExtraSeats())
+                    .build());
+            store.setStaffSeatLimit(nextLimit);
+            storeRepository.save(store);
+        }
+        request.setStatus(WholesaleStoreSeatRequest.Status.FULFILLED);
+        request.setFulfilledAt(now);
+        request.setPaymentOrderId(grantOrderId);
+        if (request.getPaidAt() == null) {
+            request.setPaidAt(now);
+        }
         return toResponse(requestRepository.save(request), store);
+    }
+
+    @Transactional
+    public int expireStalePaymentLinks() {
+        Instant now = Instant.now();
+        int expired = 0;
+        for (WholesaleStoreSeatRequest row : requestRepository.findByStatusAndPaymentExpiresAtBefore(
+                WholesaleStoreSeatRequest.Status.PAYMENT_SENT, now)) {
+            WholesaleStoreSeatRequest locked = requestRepository.lockByUuid(row.getUuid()).orElse(null);
+            if (locked == null
+                    || locked.getStatus() != WholesaleStoreSeatRequest.Status.PAYMENT_SENT
+                    || locked.getPaymentExpiresAt() == null
+                    || !locked.getPaymentExpiresAt().isBefore(now)) {
+                continue;
+            }
+            locked.setStatus(WholesaleStoreSeatRequest.Status.EXPIRED);
+            requestRepository.save(locked);
+            expired++;
+        }
+        return expired;
     }
 
     public long staffUsed(Long storeId) {
@@ -345,12 +408,16 @@ public class WholesaleStoreSeatService {
     }
 
     private StoreSeatRequestResponse toResponse(WholesaleStoreSeatRequest request, WholesaleStore store) {
+        String ownerEmail = userDirectoryClient.findById(store.getOwnerUserId())
+                .map(UserSnapshot::email)
+                .orElse(null);
         return new StoreSeatRequestResponse(
                 request.getUuid(),
                 store.getId(),
                 store.getStoreName(),
                 store.getEmail(),
                 store.getOwnerUserId(),
+                ownerEmail,
                 request.getExtraSeats(),
                 request.getNote(),
                 request.getStatus().name(),

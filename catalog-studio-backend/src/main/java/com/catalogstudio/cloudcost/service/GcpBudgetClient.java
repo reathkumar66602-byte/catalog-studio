@@ -9,6 +9,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 @Component
 @RequiredArgsConstructor
@@ -20,23 +21,53 @@ public class GcpBudgetClient {
 
     public List<BudgetStatus> listBudgets(String billingAccountId, String quotaProjectId) throws Exception {
         String token = tokenProvider.accessToken();
-        String body = restClient.get()
-                .uri("https://billingbudgets.googleapis.com/v1/billingAccounts/{id}/budgets", billingAccountId)
-                .header("Authorization", "Bearer " + token)
-                .header("x-goog-user-project", quotaProjectId)
-                .retrieve()
-                .body(String.class);
-
-        JsonNode root = objectMapper.readTree(body == null ? "{}" : body);
-        JsonNode budgets = root.path("budgets");
+        String accountId = billingAccountId == null ? "" : billingAccountId.replace("billingAccounts/", "").trim();
         List<BudgetStatus> out = new ArrayList<>();
-        if (!budgets.isArray()) {
-            return out;
-        }
-        for (JsonNode budget : budgets) {
-            out.add(mapBudget(budget));
+        String pageToken = "";
+        int pages = 0;
+        try {
+            do {
+                String tokenParam = pageToken;
+                String body = restClient.get()
+                        .uri(uriBuilder -> {
+                            var builder = uriBuilder
+                                    .scheme("https")
+                                    .host("billingbudgets.googleapis.com")
+                                    .path("/v1/billingAccounts/{id}/budgets")
+                                    .queryParam("pageSize", 100);
+                            if (tokenParam != null && !tokenParam.isBlank()) {
+                                builder.queryParam("pageToken", tokenParam);
+                            }
+                            return builder.build(accountId);
+                        })
+                        .header("Authorization", "Bearer " + token)
+                        .header("x-goog-user-project", quotaProjectId)
+                        .retrieve()
+                        .body(String.class);
+
+                JsonNode root = objectMapper.readTree(body == null ? "{}" : body);
+                JsonNode budgets = root.path("budgets");
+                if (budgets.isArray()) {
+                    for (JsonNode budget : budgets) {
+                        out.add(mapBudget(budget));
+                    }
+                }
+                pageToken = root.path("nextPageToken").asText("");
+                pages++;
+            } while (!pageToken.isBlank() && pages < 10);
+        } catch (RestClientResponseException ex) {
+            throw new IllegalStateException(budgetApiError(ex), ex);
         }
         return out;
+    }
+
+    private static String budgetApiError(RestClientResponseException ex) {
+        String body = ex.getResponseBodyAsString();
+        String detail = body == null || body.isBlank() ? ex.getStatusText() : body.replaceAll("\\s+", " ").trim();
+        if (detail.length() > 280) {
+            detail = detail.substring(0, 280);
+        }
+        return "Budgets API " + ex.getStatusCode().value() + ": " + detail;
     }
 
     private BudgetStatus mapBudget(JsonNode budget) {

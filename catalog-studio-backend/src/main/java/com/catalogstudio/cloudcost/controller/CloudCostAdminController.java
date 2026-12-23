@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -30,8 +31,10 @@ public class CloudCostAdminController {
     private final CloudCostService cloudCostService;
 
     @GetMapping
-    public ApiResponse<CloudCostDashboardResponse> dashboard() {
-        return ApiResponse.ok(cloudCostService.dashboard());
+    public ApiResponse<CloudCostDashboardResponse> dashboard(
+            @RequestParam(defaultValue = "false") boolean refresh
+    ) {
+        return ApiResponse.ok(cloudCostService.dashboard(refresh));
     }
 
     @PostMapping("/payments")

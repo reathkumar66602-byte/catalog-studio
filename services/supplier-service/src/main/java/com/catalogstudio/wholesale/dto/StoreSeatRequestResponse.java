@@ -10,6 +10,7 @@ public record StoreSeatRequestResponse(
         String storeName,
         String storeEmail,
         Long ownerUserId,
+        String ownerEmail,
         int extraSeats,
         String note,
         String status,

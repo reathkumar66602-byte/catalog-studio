@@ -7,6 +7,7 @@ import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ServiceCost;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -86,7 +87,7 @@ public class GcpBigQueryBillingClient {
                     cost,
                     IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0) AS credit_amount
                   FROM %s
-                  WHERE DATE(usage_start_time) >= DATE '2026-09-01'
+                  WHERE usage_start_time >= TIMESTAMP('2026-09-01')
                     %s
                 )
                 SELECT 'project' AS kind, project_id AS k1, project_name AS k2, '' AS k3,
@@ -135,6 +136,7 @@ public class GcpBigQueryBillingClient {
                   SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)) AS credits,
                   SUM(CASE WHEN cost_type = 'tax' THEN cost ELSE 0 END) AS tax
                 FROM %s
+                WHERE usage_start_time >= TIMESTAMP('2025-01-01')
                 GROUP BY invoice_month
                 ORDER BY invoice_month
                 """.formatted(fqTable);
@@ -149,18 +151,48 @@ public class GcpBigQueryBillingClient {
                 BigDecimal gross = decimal(cell(f, 1));
                 BigDecimal credits = decimal(cell(f, 2));
                 BigDecimal tax = decimal(cell(f, 3));
+                boolean running = currentMonth.equals(month) || month == null || month.isBlank();
                 invoices.add(new InvoiceBill(
                         month,
-                        invoicePeriodLabel(month),
+                        running && (month == null || month.isBlank()) ? "Current month (running)" : invoicePeriodLabel(month),
                         gross,
                         tax,
                         credits,
                         gross.add(credits),
-                        currentMonth.equals(month)
+                        running
                 ));
             }
         }
         return invoices;
+    }
+
+    public List<DailyCost> queryDaily(
+            CatalogStudioProperties.CloudCost.BigQueryExport cfg,
+            String tableId,
+            String quotaProjectId,
+            List<CatalogStudioProperties.CloudCost.TrackedProject> projects
+    ) throws Exception {
+        String fqTable = String.format("`%s.%s.%s`", cfg.projectId(), cfg.datasetId(), tableId);
+        String projectFilter = buildProjectFilter(projects);
+        String sql = """
+                SELECT CAST(DATE(usage_start_time) AS STRING) AS usage_date,
+                       SUM(cost) AS cost
+                FROM %s
+                WHERE usage_start_time >= TIMESTAMP(DATE_TRUNC(CURRENT_DATE(), MONTH))
+                  %s
+                GROUP BY usage_date
+                ORDER BY usage_date
+                """.formatted(fqTable, projectFilter);
+        JsonNode rows = runQuery(cfg.projectId(), quotaProjectId, sql);
+        List<DailyCost> daily = new ArrayList<>();
+        if (rows != null && rows.isArray()) {
+            for (JsonNode row : rows) {
+                JsonNode f = row.path("f");
+                daily.add(new DailyCost(cell(f, 0), decimal(cell(f, 1))));
+            }
+        }
+        daily.sort((a, b) -> a.date().compareTo(b.date()));
+        return daily;
     }
 
     private String buildProjectFilter(List<CatalogStudioProperties.CloudCost.TrackedProject> projects) {
@@ -184,6 +216,7 @@ public class GcpBigQueryBillingClient {
                 .put("query", sql)
                 .put("useLegacySql", false)
                 .put("timeoutMs", 60000)
+                .put("maxResults", 10000)
                 .toString();
         String body = restClient.post()
                 .uri("https://bigquery.googleapis.com/bigquery/v2/projects/{project}/queries", projectId)
@@ -197,10 +230,86 @@ public class GcpBigQueryBillingClient {
         if (root.path("error").has("message")) {
             throw new IllegalStateException(root.path("error").path("message").asText("BigQuery query failed"));
         }
+        String jobId = root.path("jobReference").path("jobId").asText("");
+        String location = root.path("jobReference").path("location").asText("");
         if (!root.path("jobComplete").asBoolean(true)) {
-            throw new IllegalStateException("BigQuery query did not complete in time");
+            if (jobId.isBlank()) {
+                throw new IllegalStateException("BigQuery query did not complete in time");
+            }
+            root = waitForQuery(projectId, quotaProjectId, jobId, location, token);
         }
-        return root.path("rows");
+        ArrayNode rows = objectMapper.createArrayNode();
+        appendRows(rows, root.path("rows"));
+        String pageToken = root.path("pageToken").asText("");
+        int pages = 0;
+        while (!pageToken.isBlank() && !jobId.isBlank() && pages < 20) {
+            root = getQueryResults(projectId, quotaProjectId, jobId, location, pageToken, token);
+            appendRows(rows, root.path("rows"));
+            pageToken = root.path("pageToken").asText("");
+            pages++;
+        }
+        return rows;
+    }
+
+    private JsonNode getQueryResults(
+            String projectId,
+            String quotaProjectId,
+            String jobId,
+            String location,
+            String pageToken,
+            String token
+    ) throws Exception {
+        String body = restClient.get()
+                .uri(uriBuilder -> {
+                    var builder = uriBuilder
+                            .scheme("https")
+                            .host("bigquery.googleapis.com")
+                            .path("/bigquery/v2/projects/{project}/queries/{jobId}")
+                            .queryParam("maxResults", 10000)
+                            .queryParam("timeoutMs", 60000);
+                    if (location != null && !location.isBlank()) {
+                        builder.queryParam("location", location);
+                    }
+                    if (pageToken != null && !pageToken.isBlank()) {
+                        builder.queryParam("pageToken", pageToken);
+                    }
+                    return builder.build(projectId, jobId);
+                })
+                .header("Authorization", "Bearer " + token)
+                .header("x-goog-user-project", quotaProjectId)
+                .retrieve()
+                .body(String.class);
+        JsonNode root = objectMapper.readTree(body == null ? "{}" : body);
+        if (root.path("error").has("message")) {
+            throw new IllegalStateException(root.path("error").path("message").asText("BigQuery query failed"));
+        }
+        return root;
+    }
+
+    private JsonNode waitForQuery(
+            String projectId,
+            String quotaProjectId,
+            String jobId,
+            String location,
+            String token
+    ) throws Exception {
+        JsonNode root = objectMapper.createObjectNode();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            root = getQueryResults(projectId, quotaProjectId, jobId, location, null, token);
+            if (root.path("jobComplete").asBoolean(false)) {
+                return root;
+            }
+            Thread.sleep(1000L);
+        }
+        throw new IllegalStateException("BigQuery query did not complete in time");
+    }
+
+    private static void appendRows(ArrayNode target, JsonNode rows) {
+        if (rows != null && rows.isArray()) {
+            for (JsonNode row : rows) {
+                target.add(row);
+            }
+        }
     }
 
     private CostBundle parse(JsonNode rows, List<CatalogStudioProperties.CloudCost.TrackedProject> projects) {

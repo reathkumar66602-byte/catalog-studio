@@ -87,6 +87,17 @@ public class WholesaleInternalSeatController {
         return ApiResponse.ok(seatService.markPaymentSent(id, adminId, amount, orderId, expiresAt));
     }
 
+    @PostMapping("/requests/{id}/paid")
+    public ApiResponse<StoreSeatRequestResponse> paid(
+            @PathVariable UUID id,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request
+    ) {
+        requireInternalKey(request);
+        String orderId = body == null || body.get("orderId") == null ? null : String.valueOf(body.get("orderId"));
+        return ApiResponse.ok(seatService.markPaid(id, orderId));
+    }
+
     @PostMapping("/requests/{id}/fulfill")
     public ApiResponse<StoreSeatRequestResponse> fulfill(
             @PathVariable UUID id,
@@ -96,6 +107,18 @@ public class WholesaleInternalSeatController {
         requireInternalKey(request);
         String orderId = body == null || body.get("orderId") == null ? null : String.valueOf(body.get("orderId"));
         return ApiResponse.ok(seatService.fulfillPaid(id, orderId));
+    }
+
+    @PostMapping("/requests/{id}/reject")
+    public ApiResponse<StoreSeatRequestResponse> reject(
+            @PathVariable UUID id,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request
+    ) {
+        requireInternalKey(request);
+        Long adminId = longVal(body, "adminUserId");
+        String note = body == null || body.get("adminNote") == null ? null : String.valueOf(body.get("adminNote"));
+        return ApiResponse.ok(seatService.reject(id, adminId, note));
     }
 
     private void requireInternalKey(HttpServletRequest request) {

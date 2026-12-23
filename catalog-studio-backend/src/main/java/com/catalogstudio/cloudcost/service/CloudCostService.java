@@ -12,6 +12,7 @@ import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ProjectCost;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.ServiceCost;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.Summary;
 import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.TrackedResource;
+import com.catalogstudio.cloudcost.dto.CloudCostDashboardResponse.WalletSummary;
 import com.catalogstudio.cloudcost.dto.GcpCloudBalanceRequest;
 import com.catalogstudio.cloudcost.dto.GcpCloudPaymentRequest;
 import com.catalogstudio.cloudcost.entity.GcpCloudBillingBalance;
@@ -25,11 +26,15 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -42,57 +47,75 @@ import org.springframework.transaction.annotation.Transactional;
 public class CloudCostService {
 
     private static final Set<String> PAYMENT_METHODS = Set.of("UPI", "CARD", "BANK", "NETBANKING", "OTHER");
+    private static final Duration DASHBOARD_CACHE_TTL = Duration.ofMinutes(2);
 
     private final CatalogStudioProperties properties;
     private final GcpBudgetClient budgetClient;
     private final GcpBigQueryBillingClient bigQueryBillingClient;
     private final GcpCloudPaymentRepository paymentRepository;
     private final GcpCloudBillingBalanceRepository balanceRepository;
+    private final Object dashboardLock = new Object();
+    private volatile CachedDashboard dashboardCache;
 
     public CloudCostDashboardResponse dashboard() {
+        return dashboard(false);
+    }
+
+    public CloudCostDashboardResponse dashboard(boolean refresh) {
+        CachedDashboard cached = dashboardCache;
+        if (!refresh && cached != null && cached.expiresAt().isAfter(Instant.now())) {
+            return cached.response();
+        }
+        synchronized (dashboardLock) {
+            cached = dashboardCache;
+            if (!refresh && cached != null && cached.expiresAt().isAfter(Instant.now())) {
+                return cached.response();
+            }
+            CloudCostDashboardResponse response = loadDashboard();
+            dashboardCache = new CachedDashboard(response, Instant.now().plus(DASHBOARD_CACHE_TTL));
+            return response;
+        }
+    }
+
+    private CloudCostDashboardResponse loadDashboard() {
         CatalogStudioProperties.CloudCost cfg = properties.cloudCost();
         if (cfg == null || !cfg.enabled()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Cloud cost dashboard is disabled");
         }
 
         List<CatalogStudioProperties.CloudCost.TrackedProject> tracked = trackedProjects(cfg);
-        List<BudgetStatus> budgets = List.of();
-        String budgetError = null;
-        try {
-            budgets = budgetClient.listBudgets(cfg.billingAccountId(), cfg.quotaProjectId());
-        } catch (Exception ex) {
-            budgetError = ex.getMessage();
-            log.warn("Cloud cost budgets unavailable: {}", ex.toString());
+        CatalogStudioProperties.CloudCost.BigQueryExport bq = cfg.bigQuery();
+
+        BudgetLoad budgetLoad;
+        BillingLoad billingLoad;
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture<BudgetLoad> budgetsFuture = CompletableFuture.supplyAsync(() -> loadBudgets(cfg), executor);
+            CompletableFuture<BillingLoad> billingFuture = CompletableFuture.supplyAsync(() -> loadBilling(cfg, bq, tracked), executor);
+            budgetLoad = budgetsFuture.join();
+            billingLoad = billingFuture.join();
         }
 
-        String tableId = null;
-        boolean tableReady = false;
-        CostBundle costs = null;
-        String costError = null;
-        List<InvoiceBill> invoices = List.of();
-        CatalogStudioProperties.CloudCost.BigQueryExport bq = cfg.bigQuery();
-        if (bq != null && bq.enabled()) {
-            try {
-                Optional<String> resolved = bigQueryBillingClient.resolveTableId(bq, cfg.quotaProjectId());
-                if (resolved.isPresent()) {
-                    tableId = resolved.get();
-                    tableReady = true;
-                    costs = bigQueryBillingClient.queryCosts(bq, tableId, cfg.quotaProjectId(), tracked);
-                    try {
-                        invoices = bigQueryBillingClient.queryInvoices(bq, tableId, cfg.quotaProjectId());
-                    } catch (Exception invoiceEx) {
-                        log.warn("Cloud cost invoice totals unavailable: {}", invoiceEx.toString());
-                    }
-                }
-            } catch (Exception ex) {
-                costError = ex.getMessage();
-                log.warn("Cloud cost BigQuery unavailable: {}", ex.toString());
-            }
-        }
+        List<BudgetStatus> budgets = budgetLoad.budgets();
+        String budgetError = budgetLoad.error();
+        String tableId = billingLoad.tableId();
+        boolean tableReady = billingLoad.tableReady();
+        CostBundle costs = billingLoad.costs();
+        String costError = billingLoad.costError();
+        List<InvoiceBill> invoices = billingLoad.invoices();
 
         List<ProjectCost> projectCosts = costs != null ? costs.projects() : placeholderProjects(tracked);
         List<ServiceCost> services = costs != null ? costs.services() : List.of();
         List<DailyCost> daily = costs != null ? costs.daily() : List.of();
+        if ((daily == null || daily.isEmpty()) && tableReady && tableId != null && bq != null) {
+            try {
+                List<DailyCost> dedicatedDaily = bigQueryBillingClient.queryDaily(bq, tableId, cfg.quotaProjectId(), tracked);
+                if (dedicatedDaily != null && !dedicatedDaily.isEmpty()) {
+                    daily = dedicatedDaily;
+                }
+            } catch (Exception dailyEx) {
+                log.warn("Cloud cost daily spend unavailable: {}", dailyEx.toString());
+            }
+        }
 
         BigDecimal mtd = projectCosts.stream()
                 .map(ProjectCost::cost)
@@ -122,7 +145,7 @@ public class CloudCostService {
             status = "BUDGETS_ONLY";
             message = "BigQuery export is disabled. Showing budgets and tracked resources only.";
         }
-        if (budgetError != null && costs == null) {
+        if (budgetError != null) {
             message = message + " Budget API: " + budgetError;
         }
 
@@ -150,6 +173,7 @@ public class CloudCostService {
                 .toList();
         PaymentSummary paymentSummary = paymentSummary(invoices, paymentRows);
         BalanceSnapshot balance = balanceSnapshot(paymentSummary);
+        WalletSummary wallet = walletSummary(invoices, paymentSummary, mtd, annualSpend);
 
         return new CloudCostDashboardResponse(
                 true,
@@ -168,7 +192,9 @@ public class CloudCostService {
                 paymentSummary,
                 invoices,
                 paymentRows,
-                balance
+                balance,
+                budgetError,
+                wallet
         );
     }
 
@@ -196,7 +222,9 @@ public class CloudCostService {
         row.setReference(trimTo(request.reference(), 120));
         row.setNotes(trimTo(request.notes(), 2000));
         row.setCreatedAt(Instant.now());
-        return toPaymentRow(paymentRepository.save(row));
+        PaymentRow saved = toPaymentRow(paymentRepository.save(row));
+        invalidateDashboardCache();
+        return saved;
     }
 
     @Transactional
@@ -206,6 +234,7 @@ public class CloudCostService {
             throw ApiException.notFound("Payment not found");
         }
         paymentRepository.deleteById(id);
+        invalidateDashboardCache();
     }
 
     @Transactional
@@ -227,6 +256,7 @@ public class CloudCostService {
         row.setNotes(trimTo(request.notes(), 2000));
         row.setUpdatedAt(Instant.now());
         balanceRepository.save(row);
+        invalidateDashboardCache();
         return new BalanceSnapshot(
                 row.getRemainingBalance(),
                 row.getAsOf(),
@@ -234,6 +264,75 @@ public class CloudCostService {
                 row.getUpdatedAt(),
                 "CONSOLE"
         );
+    }
+
+    private BudgetLoad loadBudgets(CatalogStudioProperties.CloudCost cfg) {
+        try {
+            return new BudgetLoad(budgetClient.listBudgets(cfg.billingAccountId(), cfg.quotaProjectId()), null);
+        } catch (Exception ex) {
+            log.warn("Cloud cost budgets unavailable: {}", ex.toString());
+            return new BudgetLoad(List.of(), ex.getMessage());
+        }
+    }
+
+    private BillingLoad loadBilling(
+            CatalogStudioProperties.CloudCost cfg,
+            CatalogStudioProperties.CloudCost.BigQueryExport bq,
+            List<CatalogStudioProperties.CloudCost.TrackedProject> tracked
+    ) {
+        if (bq == null || !bq.enabled()) {
+            return new BillingLoad(null, false, null, null, List.of());
+        }
+        try {
+            Optional<String> resolved = bigQueryBillingClient.resolveTableId(bq, cfg.quotaProjectId());
+            if (resolved.isEmpty()) {
+                return new BillingLoad(null, false, null, null, List.of());
+            }
+            String tableId = resolved.get();
+            CostBundle costs = null;
+            String costError = null;
+            List<InvoiceBill> invoices = List.of();
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                CompletableFuture<CostBundle> costsFuture = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return bigQueryBillingClient.queryCosts(bq, tableId, cfg.quotaProjectId(), tracked);
+                    } catch (Exception ex) {
+                        throw new IllegalStateException(ex.getMessage(), ex);
+                    }
+                }, executor);
+                CompletableFuture<List<InvoiceBill>> invoicesFuture = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return bigQueryBillingClient.queryInvoices(bq, tableId, cfg.quotaProjectId());
+                    } catch (Exception ex) {
+                        log.warn("Cloud cost invoice totals unavailable: {}", ex.toString());
+                        return List.of();
+                    }
+                }, executor);
+                try {
+                    costs = costsFuture.join();
+                } catch (Exception ex) {
+                    costError = rootMessage(ex);
+                    log.warn("Cloud cost BigQuery unavailable: {}", ex.toString());
+                }
+                invoices = invoicesFuture.join();
+            }
+            return new BillingLoad(tableId, true, costs, costError, invoices);
+        } catch (Exception ex) {
+            log.warn("Cloud cost BigQuery unavailable: {}", ex.toString());
+            return new BillingLoad(null, false, null, ex.getMessage(), List.of());
+        }
+    }
+
+    private void invalidateDashboardCache() {
+        dashboardCache = null;
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable current = error;
+        while (current.getCause() != null && current.getCause() != current) {
+            current = current.getCause();
+        }
+        return current.getMessage();
     }
 
     private CatalogStudioProperties.CloudCost requireEnabled() {
@@ -271,24 +370,57 @@ public class CloudCostService {
         );
     }
 
+    private WalletSummary walletSummary(
+            List<InvoiceBill> invoices,
+            PaymentSummary payments,
+            BigDecimal monthToDate,
+            BigDecimal annualSpend
+    ) {
+        BigDecimal currentMonthBill = BigDecimal.ZERO;
+        boolean foundCurrent = false;
+        for (InvoiceBill invoice : invoices) {
+            if (invoice.currentMonth()) {
+                currentMonthBill = currentMonthBill.add(payable(invoice));
+                foundCurrent = true;
+            }
+        }
+        if (!foundCurrent) {
+            currentMonthBill = nvl(monthToDate);
+        }
+        BigDecimal totalBills = nvl(payments.totalBilledNet()).add(nvl(payments.totalBilledTax()));
+        if (totalBills.compareTo(BigDecimal.ZERO) == 0) {
+            totalBills = nvl(annualSpend).compareTo(BigDecimal.ZERO) > 0 ? nvl(annualSpend) : nvl(monthToDate);
+        }
+        BigDecimal totalPaid = nvl(payments.totalPaid());
+        BigDecimal remaining = totalPaid.subtract(totalBills);
+        BigDecimal amountDue = totalBills.subtract(totalPaid).max(BigDecimal.ZERO);
+        return new WalletSummary(
+                round(currentMonthBill),
+                round(totalBills),
+                round(totalPaid),
+                round(remaining),
+                round(amountDue)
+        );
+    }
+
+    private static BigDecimal payable(InvoiceBill invoice) {
+        return nvl(invoice.netCost()).add(nvl(invoice.tax()));
+    }
+
     private BalanceSnapshot balanceSnapshot(PaymentSummary summary) {
+        // Google does not publish remaining wallet/credit on a public API.
+        // Remaining is always reconstructed from recorded payments minus live GCP invoice totals.
         Optional<GcpCloudBillingBalance> saved = balanceRepository.findById(1);
-        if (saved.isPresent() && saved.get().getRemainingBalance() != null) {
-            GcpCloudBillingBalance row = saved.get();
-            return new BalanceSnapshot(
-                    round(row.getRemainingBalance()),
-                    row.getAsOf(),
-                    row.getNotes(),
-                    row.getUpdatedAt(),
-                    "CONSOLE"
-            );
+        String notes = "Auto from GCP invoice totals minus payments logged in Catalog Studio.";
+        if (saved.isPresent() && saved.get().getNotes() != null && !saved.get().getNotes().isBlank()) {
+            notes = saved.get().getNotes();
         }
         return new BalanceSnapshot(
                 summary.computedRemaining(),
                 LocalDate.now(),
-                "Computed as payments recorded minus GCP net billed.",
+                notes,
                 Instant.now(),
-                "COMPUTED"
+                "GCP_AUTO"
         );
     }
 
@@ -406,4 +538,16 @@ public class CloudCostService {
     private static String nullToEmpty(String value) {
         return value == null ? "" : value;
     }
+
+    private record CachedDashboard(CloudCostDashboardResponse response, Instant expiresAt) {}
+
+    private record BudgetLoad(List<BudgetStatus> budgets, String error) {}
+
+    private record BillingLoad(
+            String tableId,
+            boolean tableReady,
+            CostBundle costs,
+            String costError,
+            List<InvoiceBill> invoices
+    ) {}
 }

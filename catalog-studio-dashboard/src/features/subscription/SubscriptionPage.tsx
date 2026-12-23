@@ -1,13 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldAlert, Users } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import type { PlanCard, SubscriptionStatus } from "../../types";
 import { useI18n } from "../../i18n/LanguageProvider";
-import { canOpenSupplierStore, canSupply } from "../wholesale/wholesale";
-import { useAuth } from "../../store/auth";
-import { openCashfreeCheckout } from "./cashfreeCheckout";
 import {
   billedPhrase,
   cycleUnit,
@@ -19,25 +16,8 @@ import {
   termMonths,
 } from "./planDisplay";
 
-type StoreStaffAddon = {
-  extraSeats: number;
-  includedSeats: number;
-  priceInr: number;
-  totalAmount: number;
-  gstPercent: number;
-  canBuy: boolean;
-  hasStore: boolean;
-  blockedReason?: string;
-  storeNumber?: number;
-  staffSeatLimit?: number;
-  staffUsed?: number;
-  cashfreeMode?: "sandbox" | "production";
-};
-
 type AddonCheckout = {
   orderId: string;
-  paymentSessionId?: string | null;
-  cashfreeMode?: "sandbox" | "production";
   status?: string;
   extraSeats?: number;
 };
@@ -58,7 +38,6 @@ export function SubscriptionPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user } = useAuth();
   const [params] = useSearchParams();
   const initialFilter = (params.get("filter") || "all").toLowerCase();
   const [filter, setFilter] = useState<PlanFilter>(initialFilter === "supplier" ? "supplier" : "all");
@@ -74,41 +53,17 @@ export function SubscriptionPage() {
     queryKey: ["plans"],
     queryFn: async () => (await api.get("/subscriptions/plans")).data.data as PlanCard[],
   });
-  const addon = useQuery({
-    queryKey: ["store-staff-addon"],
-    queryFn: async () => (await api.get("/store-seats/addon")).data.data as StoreStaffAddon,
-  });
-  const buyAddon = useMutation({
-    mutationFn: async () => (await api.post("/store-seats/addon/checkout")).data.data as AddonCheckout,
-    onSuccess: async (payment) => {
-      setAddonError("");
-      if (!payment.paymentSessionId) {
-        setAddonError("Payment session is missing. Try again.");
-        return;
-      }
-      try {
-        await openCashfreeCheckout(
-          payment.paymentSessionId,
-          payment.cashfreeMode === "sandbox" ? "sandbox" : "production",
-        );
-      } catch (err) {
-        setAddonError(err instanceof Error ? err.message : "Could not open Cashfree checkout");
-      }
-    },
-    onError: (err) => setAddonError(apiErrorMessage(err, "Could not start add-on payment")),
-  });
   const refreshAddon = useMutation({
     mutationFn: async (orderId: string) =>
       (await api.post(`/store-seats/payments/${encodeURIComponent(orderId)}/refresh`)).data.data as AddonCheckout,
     onSuccess: async (payment) => {
       if (payment.status === "PAID") {
         setAddonNotice(
-          `Payment received. ${payment.extraSeats || addon.data?.extraSeats || 3} extra store users are now on your store.`,
+          `Payment received. ${payment.extraSeats || 3} extra store users from the earlier add-on payment are now on your store.`,
         );
-        await qc.invalidateQueries({ queryKey: ["store-staff-addon"] });
         await qc.invalidateQueries({ queryKey: ["ws-supplier-team-quota"] });
       } else {
-        setAddonNotice("Waiting for Cashfree confirmation. Extra store users unlock automatically after payment.");
+        setAddonNotice("Waiting for Cashfree confirmation of the earlier extra-user payment.");
       }
     },
     onError: (err) => setAddonError(apiErrorMessage(err, "Could not confirm add-on payment")),
@@ -217,84 +172,7 @@ export function SubscriptionPage() {
       {addonNotice && (
         <p className="rounded-2xl border border-teal-200 bg-teal-50 px-5 py-4 text-sm text-teal-900">{addonNotice}</p>
       )}
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2">
-            <Users size={18} className="mt-0.5 shrink-0 text-teal-800" />
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Add-on · 3 extra store users</p>
-              <h2 className="text-lg font-semibold">Create extra store users</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Store plans already include {addon.data?.includedSeats || 3} staff users. The owner is not counted.
-                Buy this pack to create {addon.data?.extraSeats || 3} more store users.
-              </p>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-2xl font-semibold">
-              ₹{Number(addon.data?.priceInr ?? 499).toLocaleString("en-IN")}
-            </p>
-            <p className="text-xs text-slate-500">
-              {addon.data
-                ? `+ GST ${Number(addon.data.gstPercent)}% · pay ₹${Number(addon.data.totalAmount).toLocaleString("en-IN")}`
-                : "GST added at checkout"}
-            </p>
-          </div>
-        </div>
-        <ul className="mt-4 space-y-1 text-sm text-slate-600">
-          <li>Included on Supplier and BUSINESS store plans: create {addon.data?.includedSeats || 3} store users</li>
-          <li>This add-on pack: +{addon.data?.extraSeats || 3} extra store users, added after payment</li>
-          <li>One-time purchase. Extra users stay on the store.</li>
-        </ul>
-        {addon.data?.hasStore && (
-          <p className="mt-3 text-sm font-medium text-teal-800">
-            Store #{addon.data.storeNumber} · staff {addon.data.staffUsed}/{addon.data.staffSeatLimit}
-          </p>
-        )}
-        {addon.data?.blockedReason && !addon.data.canBuy && (
-          <p className="mt-3 text-sm text-amber-800">{addon.data.blockedReason}</p>
-        )}
-        {addonError && <p className="mt-3 text-sm text-red-600">{addonError}</p>}
-        {addon.isError && (
-          <p className="mt-3 text-sm text-red-600">{apiErrorMessage(addon.error, "Could not load the store-user add-on")}</p>
-        )}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {addon.data?.canBuy ? (
-            <button
-              type="button"
-              disabled={buyAddon.isPending}
-              onClick={() => {
-                setAddonError("");
-                buyAddon.mutate();
-              }}
-              className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-            >
-              {buyAddon.isPending ? "Opening Cashfree…" : `Buy ${addon.data.extraSeats} extra store users`}
-            </button>
-          ) : !addon.data?.hasStore && canOpenSupplierStore(current, user?.role) ? (
-            <Link
-              to="/supplier/store"
-              className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
-            >
-              Open store to use staff users
-            </Link>
-          ) : !canSupply(current) ? (
-            <button
-              type="button"
-              onClick={() => setFilter("supplier")}
-              className="rounded-xl border border-teal-700 px-4 py-2.5 text-sm font-semibold text-teal-800"
-            >
-              See store plans
-            </button>
-          ) : null}
-          {addon.data?.hasStore && (
-            <Link to="/supplier/team" className="rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-700">
-              Manage store team
-            </Link>
-          )}
-        </div>
-      </section>
+      {addonError && <p className="text-sm text-red-600">{addonError}</p>}
 
       {showSeller && (
         <>

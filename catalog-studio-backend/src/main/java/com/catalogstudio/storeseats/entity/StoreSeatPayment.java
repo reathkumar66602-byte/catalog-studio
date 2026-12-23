@@ -78,6 +78,15 @@ public class StoreSeatPayment {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    @Column(name = "mail_description", length = 2000)
+    private String mailDescription;
+
+    @Column(name = "recipient_emails", columnDefinition = "text")
+    private String recipientEmails;
+
+    @Column(name = "expiry_hours")
+    private Integer expiryHours;
+
     @Column(name = "created_by")
     private Long createdBy;
 

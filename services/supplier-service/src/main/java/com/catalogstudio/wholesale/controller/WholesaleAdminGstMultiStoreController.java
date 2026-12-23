@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,9 +35,21 @@ public class WholesaleAdminGstMultiStoreController {
 
     @PostMapping
     public ApiResponse<GstMultiStoreAllowResponse> allow(@Valid @RequestBody GstMultiStoreAllowRequest request) {
+        GstMultiStoreAllowResponse saved = allowService.allow(SecurityUtils.currentUserId(), request);
         return ApiResponse.ok(
-                "GSTIN saved. Additional supplier accounts can now open a store with this GSTIN.",
-                allowService.allow(SecurityUtils.currentUserId(), request));
+                "GSTIN saved. This GSTIN may open up to " + saved.maxStoreCount() + " stores.",
+                saved);
+    }
+
+    @PutMapping("/{gstin}")
+    public ApiResponse<GstMultiStoreAllowResponse> update(
+            @PathVariable String gstin,
+            @Valid @RequestBody GstMultiStoreAllowRequest request
+    ) {
+        GstMultiStoreAllowResponse saved = allowService.update(SecurityUtils.currentUserId(), gstin, request);
+        return ApiResponse.ok(
+                "GSTIN cap updated. This GSTIN may open up to " + saved.maxStoreCount() + " stores.",
+                saved);
     }
 
     @DeleteMapping("/{gstin}")

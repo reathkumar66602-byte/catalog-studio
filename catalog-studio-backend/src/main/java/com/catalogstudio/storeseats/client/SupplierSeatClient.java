@@ -78,10 +78,23 @@ public class SupplierSeatClient {
         return read(send("POST", "/internal/v1/store-seats/requests/" + requestId + "/payment-sent", body));
     }
 
+    public SeatRequestSnapshot markPaid(UUID requestId, String orderId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("orderId", orderId);
+        return read(send("POST", "/internal/v1/store-seats/requests/" + requestId + "/paid", body));
+    }
+
     public SeatRequestSnapshot fulfill(UUID requestId, String orderId) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("orderId", orderId);
         return read(send("POST", "/internal/v1/store-seats/requests/" + requestId + "/fulfill", body));
+    }
+
+    public SeatRequestSnapshot reject(UUID requestId, Long adminUserId, String adminNote) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("adminUserId", adminUserId);
+        body.put("adminNote", adminNote);
+        return read(send("POST", "/internal/v1/store-seats/requests/" + requestId + "/reject", body));
     }
 
     private String send(String method, String path, Map<String, Object> body) {
@@ -159,6 +172,7 @@ public class SupplierSeatClient {
             String storeName,
             String storeEmail,
             Long ownerUserId,
+            String ownerEmail,
             int extraSeats,
             String note,
             String status,

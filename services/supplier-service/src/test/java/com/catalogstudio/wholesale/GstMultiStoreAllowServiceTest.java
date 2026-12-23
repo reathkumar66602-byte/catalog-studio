@@ -37,7 +37,7 @@ class GstMultiStoreAllowServiceTest {
     @Test
     void unlistedGstinStillConflictsWhenAStoreExists() {
         when(storeRepository.countByGstin(GSTIN)).thenReturn(1L);
-        when(allowRepository.existsById(GSTIN)).thenReturn(false);
+        when(allowRepository.findById(GSTIN)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.assertGstinAvailableForLookup(GSTIN))
                 .isInstanceOf(ApiException.class)
@@ -45,11 +45,21 @@ class GstMultiStoreAllowServiceTest {
     }
 
     @Test
-    void allowlistedGstinCanBeLookedUpWhenAStoreAlreadyExists() {
+    void allowlistedGstinCanBeLookedUpWhenUnderTheCap() {
         when(storeRepository.countByGstin(GSTIN)).thenReturn(1L);
-        when(allowRepository.existsById(GSTIN)).thenReturn(true);
+        when(allowRepository.findById(GSTIN)).thenReturn(Optional.of(allowRow(2)));
 
         service.assertGstinAvailableForLookup(GSTIN);
+    }
+
+    @Test
+    void allowlistedGstinConflictsWhenTheCapIsReached() {
+        when(storeRepository.countByGstin(GSTIN)).thenReturn(2L);
+        when(allowRepository.findById(GSTIN)).thenReturn(Optional.of(allowRow(2)));
+
+        assertThatThrownBy(() -> service.assertGstinAvailableForLookup(GSTIN))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("This GSTIN already has the maximum of 2 stores allowed");
     }
 
     @Test
@@ -57,14 +67,14 @@ class GstMultiStoreAllowServiceTest {
         when(storeRepository.countByGstin(GSTIN)).thenReturn(0L);
 
         service.assertGstinAvailableForLookup(GSTIN);
-        verify(allowRepository, never()).existsById(anyString());
+        verify(allowRepository, never()).findById(anyString());
     }
 
     @Test
     void createLocksRegistryThenKeepsDefaultUniqueness() {
         when(storeRepository.lockGstinRegistry(GSTIN)).thenReturn(GSTIN);
         when(storeRepository.countByGstin(GSTIN)).thenReturn(1L);
-        when(allowRepository.existsById(GSTIN)).thenReturn(false);
+        when(allowRepository.findById(GSTIN)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.assertGstinAvailableForCreate(GSTIN))
                 .isInstanceOf(ApiException.class)
@@ -75,13 +85,20 @@ class GstMultiStoreAllowServiceTest {
 
     @Test
     void allowRejectsInvalidGstin() {
-        assertThatThrownBy(() -> service.allow(1L, new GstMultiStoreAllowRequest("INVALIDGSTIN12", "note")))
+        assertThatThrownBy(() -> service.allow(1L, new GstMultiStoreAllowRequest("INVALIDGSTIN12", 2, "note")))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("valid 15-character GSTIN");
     }
 
     @Test
-    void allowSavesNormalizedGstin() {
+    void allowRejectsMissingCap() {
+        assertThatThrownBy(() -> service.allow(1L, new GstMultiStoreAllowRequest(GSTIN, 1, "note")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Max stores must be between 2 and 50");
+    }
+
+    @Test
+    void allowSavesNormalizedGstinAndCap() {
         when(allowRepository.findById(GSTIN)).thenReturn(Optional.empty());
         when(allowRepository.save(org.mockito.ArgumentMatchers.any(WholesaleGstinMultiStoreAllow.class)))
                 .thenAnswer(invocation -> {
@@ -91,11 +108,21 @@ class GstMultiStoreAllowServiceTest {
                 });
         when(storeRepository.countByGstin(GSTIN)).thenReturn(1L);
 
-        var saved = service.allow(9L, new GstMultiStoreAllowRequest(" 27aapfu0939f1zv ", " second branch "));
+        var saved = service.allow(9L, new GstMultiStoreAllowRequest(" 27aapfu0939f1zv ", 3, " second branch "));
 
         assertThat(saved.gstin()).isEqualTo(GSTIN);
         assertThat(saved.note()).isEqualTo("second branch");
+        assertThat(saved.maxStoreCount()).isEqualTo(3);
         assertThat(saved.storeCount()).isEqualTo(1L);
         assertThat(saved.createdBy()).isEqualTo(9L);
+    }
+
+    private static WholesaleGstinMultiStoreAllow allowRow(int maxStoreCount) {
+        return WholesaleGstinMultiStoreAllow.builder()
+                .gstin(GSTIN)
+                .maxStoreCount(maxStoreCount)
+                .createdBy(1L)
+                .createdAt(Instant.parse("2026-12-22T00:00:00Z"))
+                .build();
     }
 }

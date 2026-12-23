@@ -1,6 +1,7 @@
 package com.catalogstudio.site.controller;
 
 import com.catalogstudio.common.api.ApiResponse;
+import com.catalogstudio.site.dto.EnquiryInboxResponse;
 import com.catalogstudio.site.dto.EnquiryReplyRequest;
 import com.catalogstudio.site.dto.EnquiryStatusRequest;
 import com.catalogstudio.site.dto.SitePublicResponse.AdminSiteBundle;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,6 +35,16 @@ public class SiteAdminController {
     @GetMapping
     public ApiResponse<AdminSiteBundle> bundle() {
         return ApiResponse.ok(siteService.adminBundle());
+    }
+
+    @GetMapping("/enquiries")
+    public ApiResponse<EnquiryInboxResponse> enquiries(
+            @RequestParam(defaultValue = "NEW") String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ApiResponse.ok(siteService.listEnquiries(status, q, page, size));
     }
 
     @PutMapping

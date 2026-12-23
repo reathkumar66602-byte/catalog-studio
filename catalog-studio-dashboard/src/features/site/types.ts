@@ -16,6 +16,35 @@ export type SitePublic = {
   enquiry: { enabled: boolean; intro?: string; successMessage?: string };
 };
 
+export type EnquiryAdminItem = {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  storeName?: string;
+  subject?: string;
+  message: string;
+  status: string;
+  replyBody?: string | null;
+  repliedAt?: string | null;
+  createdAt: string;
+};
+
+export type EnquiryInboxPage = {
+  content: EnquiryAdminItem[];
+  number: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  counts: {
+    all: number;
+    newCount: number;
+    readCount: number;
+    repliedCount: number;
+    archivedCount: number;
+  };
+};
+
 export type AdminSiteBundle = {
   settings: SiteBranding & {
     supportEmail: string;
@@ -26,19 +55,7 @@ export type AdminSiteBundle = {
     enquiryIntro?: string;
     enquirySuccessMessage?: string;
   };
-  enquiries: {
-    id: string;
-    name: string;
-    email: string;
-    phone?: string;
-    storeName?: string;
-    subject?: string;
-    message: string;
-    status: string;
-    replyBody?: string | null;
-    repliedAt?: string | null;
-    createdAt: string;
-  }[];
+  enquiries: EnquiryAdminItem[];
 };
 
 export const FALLBACK_SITE: SitePublic = {

@@ -22,7 +22,9 @@ public record CloudCostDashboardResponse(
         PaymentSummary payments,
         List<InvoiceBill> invoices,
         List<PaymentRow> paymentRows,
-        BalanceSnapshot balance
+        BalanceSnapshot balance,
+        String budgetError,
+        WalletSummary wallet
 ) {
     public record Summary(
             BigDecimal monthToDate,
@@ -120,5 +122,13 @@ public record CloudCostDashboardResponse(
             String notes,
             Instant updatedAt,
             String source
+    ) {}
+
+    public record WalletSummary(
+            BigDecimal currentMonthBill,
+            BigDecimal totalBills,
+            BigDecimal totalPaid,
+            BigDecimal remainingBalance,
+            BigDecimal amountDue
     ) {}
 }

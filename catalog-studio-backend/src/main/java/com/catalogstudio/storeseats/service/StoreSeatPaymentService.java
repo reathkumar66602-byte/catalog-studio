@@ -1,11 +1,13 @@
 package com.catalogstudio.storeseats.service;
 
+import com.catalogstudio.audit.service.AuditService;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.email.service.TemplatedEmailService;
 import com.catalogstudio.storeseats.client.SupplierSeatClient;
 import com.catalogstudio.storeseats.client.SupplierSeatClient.SeatRequestSnapshot;
 import com.catalogstudio.storeseats.client.SupplierSeatClient.StoreQuotaSnapshot;
+import com.catalogstudio.storeseats.dto.SeatPaymentLinkRequest;
 import com.catalogstudio.storeseats.entity.StoreSeatPayment;
 import com.catalogstudio.storeseats.repository.StoreSeatPaymentRepository;
 import com.catalogstudio.subscription.dto.PriceBreakdown;
@@ -25,9 +27,15 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +49,11 @@ public class StoreSeatPaymentService {
 
     public static final String ORDER_PREFIX = "SS-";
     private static final long EXPIRE_HOURS = 48;
+    private static final int MIN_EXPIRE_HOURS = 1;
+    private static final int MAX_EXPIRE_HOURS = 168;
+    private static final int MAX_EXTRA_EMAILS = 5;
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$", Pattern.CASE_INSENSITIVE);
     private static final DateTimeFormatter EXPIRY_FORMAT =
             DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").withZone(ZoneId.of("Asia/Kolkata"));
 
@@ -54,6 +67,7 @@ public class StoreSeatPaymentService {
     private final TemplatedEmailService templatedEmailService;
     private final BillingSettingsService billingSettingsService;
     private final PricingService pricingService;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public Map<String, Object> addonOffer(Long ownerUserId) {
@@ -96,110 +110,21 @@ public class StoreSeatPaymentService {
             out.put("staffUsed", quota.staffUsed());
             out.put("staffRemaining", quota.staffRemaining());
         }
-        boolean priceReady = pricing.baseAmount() != null && pricing.baseAmount().compareTo(BigDecimal.ONE) >= 0;
-        boolean room = quota == null || quota.staffSeatLimit() + extraSeats <= 200;
-        out.put("canBuy", hasStore && priceReady && room && cashfreeProperties.configured());
+        out.put("canBuy", false);
         if (out.get("storeError") != null) {
             out.put("blockedReason", String.valueOf(out.get("storeError")));
         } else if (!hasStore) {
             out.put("blockedReason", "Open a wholesale store first. Supplier and BUSINESS plans include 3 store users.");
-        } else if (!priceReady) {
-            out.put("blockedReason", "This add-on is not on sale yet.");
-        } else if (!room) {
-            out.put("blockedReason", "This store is already at the 200 staff-user cap.");
-        } else if (!cashfreeProperties.configured()) {
-            out.put("blockedReason", "Online payment is not configured.");
+        } else {
+            out.put("blockedReason", "Extra store users are requested from Store team. Admin will share a payment link.");
         }
         return out;
     }
 
     @Transactional
     public Map<String, Object> checkoutAddon(Long ownerUserId) {
-        Map<String, Object> offer = addonOffer(ownerUserId);
-        if (!Boolean.TRUE.equals(offer.get("canBuy"))) {
-            throw ApiException.badRequest(String.valueOf(offer.getOrDefault("blockedReason", "This add-on cannot be purchased")));
-        }
-        User owner = requireOwner(ownerUserId);
-        String phone = digits(owner.getMobile());
-        if (phone.length() != 10) {
-            throw ApiException.badRequest("Add a 10-digit mobile number on the account before buying extra store users");
-        }
-        StoreQuotaSnapshot quota = supplierSeatClient.findOwnerQuota(ownerUserId)
-                .orElseThrow(() -> ApiException.badRequest("Open a wholesale store first"));
-        int extraSeats = ((Number) offer.get("extraSeats")).intValue();
-        BigDecimal total = (BigDecimal) offer.get("totalAmount");
-
-        StoreSeatPayment reusable = null;
-        for (StoreSeatPayment existing : paymentRepository.findByOwnerUserIdAndKindOrderByCreatedAtDesc(
-                ownerUserId, StoreSeatPayment.Kind.ADDON)) {
-            expireIfNeeded(existing);
-            if (existing.getStatus() == StoreSeatPayment.Status.CREATED
-                    || existing.getStatus() == StoreSeatPayment.Status.SENT) {
-                if (reusable == null
-                        && existing.getExtraSeats() == extraSeats
-                        && existing.getAmountInr() != null
-                        && existing.getAmountInr().compareTo(total) == 0
-                        && StringUtils.hasText(existing.getPaymentSessionId())
-                        && Instant.now().isBefore(existing.getExpiresAt())) {
-                    reusable = existing;
-                } else {
-                    existing.setStatus(StoreSeatPayment.Status.CANCELLED);
-                    paymentRepository.save(existing);
-                }
-            }
-        }
-        if (reusable != null) {
-            return checkoutView(reusable);
-        }
-        paymentRepository.flush();
-
-        Instant expiresAt = Instant.now().plus(EXPIRE_HOURS, ChronoUnit.HOURS);
-        String orderId = ORDER_PREFIX
-                + "AD"
-                + Long.toString(ownerUserId, 36)
-                + "-"
-                + Long.toString(System.currentTimeMillis(), 36);
-        StoreSeatPayment payment = paymentRepository.saveAndFlush(StoreSeatPayment.builder()
-                .kind(StoreSeatPayment.Kind.ADDON)
-                .storeNumber(quota.storeNumber())
-                .ownerUserId(owner.getId())
-                .extraSeats(extraSeats)
-                .amountInr(total)
-                .orderId(orderId)
-                .status(StoreSeatPayment.Status.CREATED)
-                .expiresAt(expiresAt)
-                .createdBy(ownerUserId)
-                .build());
-
-        String origin = properties.cors().publicAppOrigin();
-        String returnUrl = origin + "/subscription?addon_order={order_id}";
-        String notifyUrl = origin + "/api/v1/payments/cashfree/webhook";
-        Map<String, String> notes = new LinkedHashMap<>();
-        notes.put("kind", "store-seat-addon");
-        notes.put("uid", String.valueOf(owner.getId()));
-
-        PaymentProvider.CheckoutSession session = paymentGatewayService.checkout(new PaymentCheckoutCommand(
-                owner.getId(),
-                "STORE_SEAT_ADDON",
-                total,
-                "INR",
-                StringUtils.hasText(owner.getName()) ? owner.getName().trim() : "Catalog Studio store",
-                owner.getEmail(),
-                phone,
-                orderId,
-                returnUrl,
-                notifyUrl,
-                notes
-        ));
-        String sessionId = null;
-        if (StringUtils.hasText(session.checkoutUrl()) && session.checkoutUrl().startsWith("cashfree-session:")) {
-            sessionId = session.checkoutUrl().substring("cashfree-session:".length());
-        }
-        payment.setPaymentSessionId(sessionId);
-        payment.setCheckoutUrl(session.checkoutUrl());
-        payment.setStatus(StoreSeatPayment.Status.SENT);
-        paymentRepository.save(payment);
-        return checkoutView(payment);
+        throw ApiException.badRequest(
+                "Extra store users are requested from Store team. Admin will share a payment link.");
     }
 
     @Transactional
@@ -216,11 +141,28 @@ public class StoreSeatPaymentService {
 
     @Transactional
     public Map<String, Object> createPaymentLink(UUID requestId, Long adminUserId, BigDecimal amountInr) {
+        return createPaymentLink(
+                requestId,
+                adminUserId,
+                new SeatPaymentLinkRequest(amountInr, null, (int) EXPIRE_HOURS, true, true, List.of()));
+    }
+
+    @Transactional
+    public Map<String, Object> createPaymentLink(UUID requestId, Long adminUserId, SeatPaymentLinkRequest body) {
+        BigDecimal amountInr = body == null ? null : body.amountInr();
         if (amountInr == null || amountInr.compareTo(BigDecimal.ONE) < 0) {
             throw ApiException.badRequest("Enter an amount of at least ₹1");
         }
         if (!cashfreeProperties.configured()) {
             throw ApiException.badRequest("Cashfree payment gateway is not configured");
+        }
+        int expiryHours = body.expiryHours() == null ? (int) EXPIRE_HOURS : body.expiryHours();
+        if (expiryHours < MIN_EXPIRE_HOURS || expiryHours > MAX_EXPIRE_HOURS) {
+            throw ApiException.badRequest("Payment link expiry must be between 1 and 168 hours");
+        }
+        String mailDescription = plainText(body.mailDescription());
+        if (!StringUtils.hasText(mailDescription)) {
+            mailDescription = "Please pay the amount below so we can add the extra staff users to your store.";
         }
         SeatRequestSnapshot request = supplierSeatClient.getRequest(requestId);
         if ("FULFILLED".equals(request.status())
@@ -234,6 +176,7 @@ public class StoreSeatPaymentService {
         if (phone.length() != 10) {
             throw ApiException.badRequest("Store owner needs a 10-digit mobile number on the account before a payment link can be created");
         }
+        List<String> recipients = resolveRecipients(owner, request, body);
 
         for (StoreSeatPayment existing : paymentRepository.findByRequestUuidOrderByCreatedAtDesc(requestId)) {
             if (existing.getStatus() == StoreSeatPayment.Status.CREATED
@@ -243,7 +186,7 @@ public class StoreSeatPaymentService {
             }
         }
 
-        Instant expiresAt = Instant.now().plus(EXPIRE_HOURS, ChronoUnit.HOURS);
+        Instant expiresAt = Instant.now().plus(expiryHours, ChronoUnit.HOURS);
         String orderId = ORDER_PREFIX
                 + requestId.toString().replace("-", "").substring(0, 12)
                 + "-"
@@ -258,6 +201,9 @@ public class StoreSeatPaymentService {
                 .orderId(orderId)
                 .status(StoreSeatPayment.Status.CREATED)
                 .expiresAt(expiresAt)
+                .mailDescription(mailDescription)
+                .recipientEmails(String.join(",", recipients))
+                .expiryHours(expiryHours)
                 .createdBy(adminUserId)
                 .build());
 
@@ -302,11 +248,19 @@ public class StoreSeatPaymentService {
         vars.put("amount", amountInr.toPlainString());
         vars.put("payLink", payLink);
         vars.put("expiresAt", EXPIRY_FORMAT.format(expiresAt));
-        boolean mailed = templatedEmailService.send("store-seat-payment", owner.getEmail(), vars);
-        if (StringUtils.hasText(request.storeEmail())
-                && !request.storeEmail().equalsIgnoreCase(owner.getEmail())) {
-            templatedEmailService.send("store-seat-payment", request.storeEmail(), vars);
+        vars.put("message", mailDescription);
+        boolean mailed = false;
+        for (String recipient : recipients) {
+            mailed = templatedEmailService.send("store-seat-payment", recipient, vars) || mailed;
         }
+
+        audit(adminUserId, "STORE_SEAT_PAYMENT_LINK_SENT", requestId.toString(), Map.of(
+                "storeNumber", request.storeNumber(),
+                "amountInr", amountInr,
+                "expiryHours", expiryHours,
+                "orderId", orderId,
+                "recipients", recipients
+        ));
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("orderId", orderId);
@@ -314,7 +268,8 @@ public class StoreSeatPaymentService {
         out.put("expiresAt", expiresAt.toString());
         out.put("amountInr", amountInr);
         out.put("emailSent", mailed);
-        out.put("email", owner.getEmail());
+        out.put("email", recipients.isEmpty() ? owner.getEmail() : recipients.get(0));
+        out.put("recipients", recipients);
         return out;
     }
 
@@ -346,10 +301,10 @@ public class StoreSeatPaymentService {
         if (Instant.now().isAfter(payment.getExpiresAt())) {
             payment.setStatus(StoreSeatPayment.Status.EXPIRED);
             paymentRepository.save(payment);
-            throw ApiException.badRequest("This payment link expired after 48 hours. Start a new payment from Subscription.");
+            throw ApiException.badRequest("This payment link has expired. Ask admin to send a new link.");
         }
         if (!StringUtils.hasText(payment.getPaymentSessionId())) {
-            throw ApiException.badRequest("Payment session is missing. Start a new payment from Subscription.");
+            throw ApiException.badRequest("Payment session is missing. Ask admin to send a new link.");
         }
         return view(payment);
     }
@@ -390,11 +345,91 @@ public class StoreSeatPaymentService {
             paymentRepository.save(payment);
         }
         if (payment.getKind() == StoreSeatPayment.Kind.ADDON || payment.getRequestUuid() == null) {
+            // Historical self-serve packs already collected money. Keep granting those paid add-ons.
             supplierSeatClient.grantAddon(payment.getOwnerUserId(), payment.getExtraSeats(), orderId);
         } else {
-            supplierSeatClient.fulfill(payment.getRequestUuid(), orderId);
+            supplierSeatClient.markPaid(payment.getRequestUuid(), orderId);
         }
         return true;
+    }
+
+    @Transactional
+    public Map<String, Object> applySeats(UUID requestId, Long adminUserId) {
+        SeatRequestSnapshot request = supplierSeatClient.getRequest(requestId);
+        if ("FULFILLED".equals(request.status())) {
+            return Map.of("status", "FULFILLED", "storeNumber", request.storeNumber(), "extraSeats", request.extraSeats());
+        }
+        StoreSeatPayment paid = null;
+        for (StoreSeatPayment payment : paymentRepository.findByRequestUuidOrderByCreatedAtDesc(requestId)) {
+            expireIfNeeded(payment);
+            if (payment.getStatus() != StoreSeatPayment.Status.PAID && StringUtils.hasText(payment.getOrderId())) {
+                refreshStatus(payment.getOrderId(), adminUserId, true);
+                payment = paymentRepository.findByOrderId(payment.getOrderId()).orElse(payment);
+            }
+            if (payment.getStatus() == StoreSeatPayment.Status.PAID) {
+                paid = payment;
+                break;
+            }
+        }
+        if (paid == null) {
+            throw ApiException.badRequest("Payment is not confirmed yet. Wait for Cashfree, then apply seats.");
+        }
+        supplierSeatClient.markPaid(requestId, paid.getOrderId());
+        SeatRequestSnapshot fulfilled = supplierSeatClient.fulfill(requestId, paid.getOrderId());
+        User owner = requireOwner(request.ownerUserId());
+        StoreQuotaSnapshot quota = supplierSeatClient.findOwnerQuota(owner.getId()).orElse(null);
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("name", owner.getName() == null ? "there" : owner.getName());
+        vars.put("storeNumber", String.valueOf(request.storeNumber()));
+        vars.put("storeName", request.storeName() == null ? "" : request.storeName());
+        vars.put("extraSeats", String.valueOf(request.extraSeats()));
+        vars.put("staffSeatLimit", quota == null ? "" : String.valueOf(quota.staffSeatLimit()));
+        templatedEmailService.send("store-seat-granted", owner.getEmail(), vars);
+        if (StringUtils.hasText(request.storeEmail()) && !request.storeEmail().equalsIgnoreCase(owner.getEmail())) {
+            templatedEmailService.send("store-seat-granted", request.storeEmail(), vars);
+        }
+        audit(adminUserId, "STORE_SEAT_LIMIT_APPLIED", requestId.toString(), Map.of(
+                "storeNumber", request.storeNumber(),
+                "extraSeats", request.extraSeats(),
+                "orderId", paid.getOrderId(),
+                "staffSeatLimit", quota == null ? 0 : quota.staffSeatLimit()
+        ));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", fulfilled.status());
+        out.put("storeNumber", fulfilled.storeNumber());
+        out.put("extraSeats", fulfilled.extraSeats());
+        out.put("staffSeatLimit", quota == null ? null : quota.staffSeatLimit());
+        out.put("orderId", paid.getOrderId());
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> rejectRequest(UUID requestId, Long adminUserId, String adminNote) {
+        for (StoreSeatPayment existing : paymentRepository.findByRequestUuidOrderByCreatedAtDesc(requestId)) {
+            if (existing.getStatus() == StoreSeatPayment.Status.CREATED
+                    || existing.getStatus() == StoreSeatPayment.Status.SENT) {
+                existing.setStatus(StoreSeatPayment.Status.CANCELLED);
+                paymentRepository.save(existing);
+            }
+        }
+        SeatRequestSnapshot rejected = supplierSeatClient.reject(requestId, adminUserId, adminNote);
+        audit(adminUserId, "STORE_SEAT_REQUEST_REJECTED", requestId.toString(), Map.of(
+                "storeNumber", rejected.storeNumber()
+        ));
+        return Map.of("status", rejected.status(), "storeNumber", rejected.storeNumber());
+    }
+
+    @Transactional
+    public int expireDuePayments() {
+        Instant now = Instant.now();
+        int expired = 0;
+        for (StoreSeatPayment payment : paymentRepository.findByStatusInAndExpiresAtBefore(
+                List.of(StoreSeatPayment.Status.CREATED, StoreSeatPayment.Status.SENT), now)) {
+            payment.setStatus(StoreSeatPayment.Status.EXPIRED);
+            paymentRepository.save(payment);
+            expired++;
+        }
+        return expired;
     }
 
     public static boolean isSeatOrder(String orderId) {
@@ -413,6 +448,52 @@ public class StoreSeatPaymentService {
         if (StringUtils.hasText(request.storeEmail()) && !request.storeEmail().equalsIgnoreCase(owner.getEmail())) {
             templatedEmailService.send("store-seat-contact", request.storeEmail(), vars);
         }
+    }
+
+    private List<String> resolveRecipients(User owner, SeatRequestSnapshot request, SeatPaymentLinkRequest body) {
+        boolean sendOwner = body.sendToOwnerEmail() == null || Boolean.TRUE.equals(body.sendToOwnerEmail());
+        boolean sendStore = body.sendToStoreEmail() == null || Boolean.TRUE.equals(body.sendToStoreEmail());
+        Set<String> recipients = new LinkedHashSet<>();
+        if (sendOwner && StringUtils.hasText(owner.getEmail())) {
+            recipients.add(owner.getEmail().trim().toLowerCase(Locale.ROOT));
+        }
+        if (sendStore && StringUtils.hasText(request.storeEmail())) {
+            recipients.add(request.storeEmail().trim().toLowerCase(Locale.ROOT));
+        }
+        List<String> extra = body.extraEmails() == null ? List.of() : body.extraEmails();
+        if (extra.size() > MAX_EXTRA_EMAILS) {
+            throw ApiException.badRequest("Add at most 5 extra email addresses");
+        }
+        for (String raw : extra) {
+            if (!StringUtils.hasText(raw)) {
+                continue;
+            }
+            String email = raw.trim().toLowerCase(Locale.ROOT);
+            if (!EMAIL_PATTERN.matcher(email).matches()) {
+                throw ApiException.badRequest("Enter a valid extra email address: " + raw.trim());
+            }
+            recipients.add(email);
+        }
+        if (recipients.isEmpty()) {
+            throw ApiException.badRequest("Select at least one recipient email");
+        }
+        return new ArrayList<>(recipients);
+    }
+
+    private void audit(Long adminUserId, String action, String entityId, Map<String, Object> metadata) {
+        if (adminUserId == null) {
+            return;
+        }
+        userRepository.findById(adminUserId).ifPresent(admin ->
+                auditService.log(admin, action, "STORE_SEAT_REQUEST", entityId, null, metadata));
+    }
+
+    private static String plainText(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        String text = raw.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+        return text.length() > 2000 ? text.substring(0, 2000) : text;
     }
 
     private User requireOwner(Long ownerUserId) {
@@ -448,6 +529,9 @@ public class StoreSeatPaymentService {
         out.put("expiresAt", payment.getExpiresAt());
         out.put("paymentSessionId", payment.getPaymentSessionId());
         out.put("cashfreeMode", cashfreeProperties.production() ? "production" : "sandbox");
+        out.put("paidAt", payment.getPaidAt());
+        out.put("gatewayPaymentId", payment.getGatewayPaymentId());
+        out.put("mailDescription", payment.getMailDescription());
         return out;
     }
 

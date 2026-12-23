@@ -115,5 +115,10 @@ class CloudCostServiceTest {
         assertThat(response.services()).hasSize(1);
         assertThat(response.payments().totalBilledNet()).isEqualByComparingTo("90.00");
         assertThat(response.invoices()).hasSize(1);
+        assertThat(response.wallet().currentMonthBill()).isEqualByComparingTo("100.00");
+        assertThat(response.wallet().totalBills()).isEqualByComparingTo("108.00");
+        assertThat(response.wallet().totalPaid()).isEqualByComparingTo("0.00");
+        assertThat(response.wallet().amountDue()).isEqualByComparingTo("108.00");
+        assertThat(response.balance().source()).isEqualTo("GCP_AUTO");
     }
 }

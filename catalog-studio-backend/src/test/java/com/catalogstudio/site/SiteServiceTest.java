@@ -135,10 +135,33 @@ class SiteServiceTest {
     @Test
     void adminBundleLoadsSettingsAndEnquiries() {
         when(settingsRepository.findBySiteKey("default")).thenReturn(Optional.of(settings));
-        when(enquiryRepository.findAllByOrderByCreatedAtDesc(any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
         var bundle = siteService.adminBundle();
         assertThat(bundle.settings().siteName()).isEqualTo("Catalog Studio");
         assertThat(bundle.enquiries()).isEmpty();
+    }
+
+    @Test
+    void enquiryInboxDefaultsToNewAndReturnsCounts() {
+        Enquiry enquiry = Enquiry.builder()
+                .uuid(UUID.randomUUID())
+                .name("Asha")
+                .email("asha@example.com")
+                .message("Need help")
+                .status("NEW")
+                .createdAt(java.time.Instant.parse("2026-12-24T00:00:00Z"))
+                .build();
+        when(enquiryRepository.findByStatusOrderByCreatedAtDesc(eq("NEW"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(enquiry)));
+        when(enquiryRepository.countGroupedByStatus())
+                .thenReturn(List.of(new Object[] {"NEW", 3L}, new Object[] {"REPLIED", 8L}));
+
+        var inbox = siteService.listEnquiries("NEW", "  ", 0, 20);
+
+        assertThat(inbox.content()).hasSize(1);
+        assertThat(inbox.content().get(0).email()).isEqualTo("asha@example.com");
+        assertThat(inbox.counts().newCount()).isEqualTo(3);
+        assertThat(inbox.counts().repliedCount()).isEqualTo(8);
+        assertThat(inbox.counts().all()).isEqualTo(11);
+        verify(enquiryRepository).findByStatusOrderByCreatedAtDesc(eq("NEW"), any(Pageable.class));
     }
 }

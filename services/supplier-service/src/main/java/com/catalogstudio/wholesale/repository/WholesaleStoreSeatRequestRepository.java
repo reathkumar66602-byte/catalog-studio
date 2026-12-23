@@ -2,6 +2,7 @@ package com.catalogstudio.wholesale.repository;
 
 import com.catalogstudio.wholesale.entity.WholesaleStoreSeatRequest;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -29,4 +30,7 @@ public interface WholesaleStoreSeatRequestRepository extends JpaRepository<Whole
     Page<WholesaleStoreSeatRequest> findByStatus(WholesaleStoreSeatRequest.Status status, Pageable pageable);
 
     Page<WholesaleStoreSeatRequest> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    List<WholesaleStoreSeatRequest> findByStatusAndPaymentExpiresAtBefore(
+            WholesaleStoreSeatRequest.Status status, Instant expiresAt);
 }

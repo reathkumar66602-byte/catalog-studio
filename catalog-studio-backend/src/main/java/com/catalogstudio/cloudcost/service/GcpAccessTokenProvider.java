@@ -14,21 +14,29 @@ public class GcpAccessTokenProvider {
             "https://www.googleapis.com/auth/bigquery"
     );
 
+    private final Object lock = new Object();
+    private GoogleCredentials credentials;
+
     public String accessToken() throws IOException {
-        try {
-            GoogleCredentials credentials = GoogleCredentials.getApplicationDefault().createScoped(SCOPES);
-            credentials.refreshIfExpired();
-            if (credentials.getAccessToken() == null || credentials.getAccessToken().getTokenValue() == null) {
-                throw new IOException("Google ADC returned an empty access token");
+        synchronized (lock) {
+            try {
+                if (credentials == null) {
+                    credentials = GoogleCredentials.getApplicationDefault().createScoped(SCOPES);
+                }
+                credentials.refreshIfExpired();
+                if (credentials.getAccessToken() == null || credentials.getAccessToken().getTokenValue() == null) {
+                    throw new IOException("Google ADC returned an empty access token");
+                }
+                return credentials.getAccessToken().getTokenValue();
+            } catch (IOException ex) {
+                credentials = null;
+                throw new IOException(
+                        "GCP Application Default Credentials missing. "
+                                + "Local: run `gcloud auth application-default login`. "
+                                + "Prod: attach a service account with Billing Viewer + BigQuery Job User/Data Viewer. "
+                                + ex.getMessage(),
+                        ex);
             }
-            return credentials.getAccessToken().getTokenValue();
-        } catch (IOException ex) {
-            throw new IOException(
-                    "GCP Application Default Credentials missing. "
-                            + "Local: run `gcloud auth application-default login`. "
-                            + "Prod: attach a service account with Billing Viewer + BigQuery Job User/Data Viewer. "
-                            + ex.getMessage(),
-                    ex);
         }
     }
 }

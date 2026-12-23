@@ -28,16 +28,33 @@ public class WholesaleGstinMultiStoreAllow {
     @Column(length = 500)
     private String note;
 
+    @Builder.Default
+    @Column(name = "max_store_count", nullable = false)
+    private int maxStoreCount = 2;
+
     @Column(name = "created_by", nullable = false)
     private Long createdBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
     @PrePersist
     void prePersist() {
+        Instant now = Instant.now();
         if (createdAt == null) {
-            createdAt = Instant.now();
+            createdAt = now;
+        }
+        if (updatedAt == null) {
+            updatedAt = now;
+        }
+        if (maxStoreCount < 2) {
+            maxStoreCount = 2;
         }
     }
 }

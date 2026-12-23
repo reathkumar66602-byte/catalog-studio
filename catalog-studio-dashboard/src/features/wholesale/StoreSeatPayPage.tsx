@@ -10,6 +10,7 @@ type SeatPayment = {
   extraSeats: number;
   amountInr: number;
   status: string;
+  kind?: string;
   expiresAt: string;
   paymentSessionId?: string | null;
   cashfreeMode?: "sandbox" | "production";
@@ -77,7 +78,11 @@ export function StoreSeatPayPage() {
           <p className="text-sm text-slate-500">Status: {payment.data.status}</p>
           <p className="text-sm text-slate-500">Link expires: {expiresLabel}</p>
           {payment.data.status === "PAID" ? (
-            <p className="text-sm font-medium text-teal-800">Payment received. Extra seats are added to your store.</p>
+            <p className="text-sm font-medium text-teal-800">
+              {payment.data.kind === "ADDON"
+                ? "Payment received. Extra seats from the earlier add-on payment are on your store."
+                : "Payment received. Admin will add the extra users to your store."}
+            </p>
           ) : (
             <button
               type="button"

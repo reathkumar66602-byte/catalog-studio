@@ -21,4 +21,7 @@ public interface StoreSeatPaymentRepository extends JpaRepository<StoreSeatPayme
     List<StoreSeatPayment> findByRequestUuidOrderByCreatedAtDesc(UUID requestUuid);
 
     List<StoreSeatPayment> findByOwnerUserIdAndKindOrderByCreatedAtDesc(Long ownerUserId, StoreSeatPayment.Kind kind);
+
+    List<StoreSeatPayment> findByStatusInAndExpiresAtBefore(
+            java.util.Collection<StoreSeatPayment.Status> statuses, java.time.Instant expiresAt);
 }

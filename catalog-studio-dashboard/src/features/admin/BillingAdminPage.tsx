@@ -163,7 +163,8 @@ export function BillingAdminPage() {
                 className="mt-1 w-full rounded-xl border px-3 py-2"
               />
               <span className="mt-1 block text-xs text-slate-500">
-                Shown on Subscription as a one-time pack. GST is added at checkout. Set 0 to hide sales.
+                Suggested quote for extra staff seats. Store owners request extra users from Store team. Admin sends the
+                payment link. This amount is not sold on Subscription.
               </span>
             </label>
             <label className="block text-sm font-medium">
@@ -176,7 +177,7 @@ export function BillingAdminPage() {
                 defaultValue={data.storeStaffAddonSeats ?? 3}
                 className="mt-1 w-full rounded-xl border px-3 py-2"
               />
-              <span className="mt-1 block text-xs text-slate-500">Default pack is 3 extra store users.</span>
+              <span className="mt-1 block text-xs text-slate-500">Suggested extra-seat count for admin quotes.</span>
             </label>
             <label className="block text-sm font-medium sm:col-span-2">
               Service charge %

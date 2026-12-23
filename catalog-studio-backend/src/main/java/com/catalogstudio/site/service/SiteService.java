@@ -5,6 +5,8 @@ import com.catalogstudio.email.dto.MailIdentity;
 import com.catalogstudio.email.service.MailIdentityService;
 import com.catalogstudio.email.service.TemplatedEmailService;
 import com.catalogstudio.security.SecurityUtils;
+import com.catalogstudio.site.dto.EnquiryInboxResponse;
+import com.catalogstudio.site.dto.EnquiryInboxResponse.EnquiryCounts;
 import com.catalogstudio.site.dto.EnquiryReplyRequest;
 import com.catalogstudio.site.dto.EnquiryRequest;
 import com.catalogstudio.site.dto.EnquiryStatusRequest;
@@ -24,13 +26,16 @@ import com.catalogstudio.site.repository.SiteSettingsRepository;
 import com.catalogstudio.subscription.service.BillingSettingsService;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -89,10 +94,80 @@ public class SiteService {
     public AdminSiteBundle adminBundle() {
         return new AdminSiteBundle(
                 toSettingsResponse(currentSettings()),
-                enquiryRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 50)).getContent().stream()
-                        .map(this::toEnquiryAdmin)
-                        .toList()
+                List.of()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public EnquiryInboxResponse listEnquiries(String status, String query, int page, int size) {
+        String normalizedStatus = normalizeInboxStatus(status);
+        String q = sanitizeSearch(query);
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Enquiry> result;
+        if (q == null && normalizedStatus == null) {
+            result = enquiryRepository.findAllByOrderByCreatedAtDesc(pageable);
+        } else if (q == null) {
+            result = enquiryRepository.findByStatusOrderByCreatedAtDesc(normalizedStatus, pageable);
+        } else {
+            result = enquiryRepository.searchInbox(
+                    normalizedStatus == null ? "" : normalizedStatus,
+                    q,
+                    pageable
+            );
+        }
+        List<EnquiryAdminResponse> content = result.getContent().stream().map(this::toEnquiryAdmin).toList();
+        return new EnquiryInboxResponse(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                enquiryCounts()
+        );
+    }
+
+    private EnquiryCounts enquiryCounts() {
+        long newCount = 0;
+        long readCount = 0;
+        long repliedCount = 0;
+        long archivedCount = 0;
+        for (Object[] row : enquiryRepository.countGroupedByStatus()) {
+            String status = row[0] == null ? "" : String.valueOf(row[0]);
+            long count = row[1] instanceof Number number ? number.longValue() : 0L;
+            switch (status) {
+                case "NEW" -> newCount = count;
+                case "READ" -> readCount = count;
+                case "REPLIED" -> repliedCount = count;
+                case "ARCHIVED" -> archivedCount = count;
+                default -> {
+                }
+            }
+        }
+        return new EnquiryCounts(newCount + readCount + repliedCount + archivedCount, newCount, readCount, repliedCount, archivedCount);
+    }
+
+    private static String normalizeInboxStatus(String status) {
+        if (!StringUtils.hasText(status) || "ALL".equalsIgnoreCase(status.trim())) {
+            return null;
+        }
+        String upper = status.trim().toUpperCase(Locale.ROOT);
+        if (!ENQUIRY_STATUSES.contains(upper)) {
+            throw ApiException.badRequest("Invalid enquiry status");
+        }
+        return upper;
+    }
+
+    private static String sanitizeSearch(String query) {
+        if (!StringUtils.hasText(query)) {
+            return null;
+        }
+        String trimmed = query.trim();
+        if (trimmed.length() > 80) {
+            trimmed = trimmed.substring(0, 80);
+        }
+        return trimmed;
     }
 
     @Transactional
