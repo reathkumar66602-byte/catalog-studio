@@ -1,5 +1,6 @@
 package com.catalogstudio.wholesale.entity;
 
+import com.catalogstudio.wholesale.crypto.StoreFieldCrypto;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -72,7 +73,7 @@ public class WholesaleStore {
     @Column(length = 12)
     private String pincode;
 
-    @Column(length = 20)
+    @Column(length = 512)
     private String pan;
 
     @Column(length = 20)
@@ -83,7 +84,7 @@ public class WholesaleStore {
     @Column(name = "bank_account_name", length = 160)
     private String bankAccountName;
 
-    @Column(name = "bank_account_number", length = 40)
+    @Column(name = "bank_account_number", length = 512)
     private String bankAccountNumber;
 
     @Column(name = "bank_name", length = 120)
@@ -146,6 +147,30 @@ public class WholesaleStore {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    public String storedPan() {
+        return pan;
+    }
+
+    public String storedBankAccountNumber() {
+        return bankAccountNumber;
+    }
+
+    public String getPan() {
+        return StoreFieldCrypto.reveal(id, pan);
+    }
+
+    public void setPan(String pan) {
+        this.pan = pan;
+    }
+
+    public String getBankAccountNumber() {
+        return StoreFieldCrypto.reveal(id, bankAccountNumber);
+    }
+
+    public void setBankAccountNumber(String bankAccountNumber) {
+        this.bankAccountNumber = bankAccountNumber;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
@@ -154,11 +179,23 @@ public class WholesaleStore {
         }
         createdAt = now;
         updatedAt = now;
+        protectSensitiveFields();
     }
 
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        protectSensitiveFields();
+    }
+
+    private void protectSensitiveFields() {
+        pan = StoreFieldCrypto.protect(id, pan);
+        bankAccountNumber = StoreFieldCrypto.protect(id, bankAccountNumber);
+    }
+
+    /** Writes ciphertext into the persisted fields even when the plaintext did not change. */
+    public void sealSensitiveFields() {
+        protectSensitiveFields();
     }
 
     public enum Status {

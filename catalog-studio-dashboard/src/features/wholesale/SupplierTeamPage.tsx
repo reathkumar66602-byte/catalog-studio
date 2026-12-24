@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import { formatDateTime, type StoreMember, type WholesaleStore } from "./wholesale";
 
 const ROLES = [
@@ -13,6 +15,7 @@ const ROLES = [
 
 export function SupplierTeamPage() {
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("BILLING");
   const [confirmRemove, setConfirmRemove] = useState<StoreMember | null>(null);
@@ -136,6 +139,7 @@ export function SupplierTeamPage() {
       </div>
 
       <StoreLifecycleBanner store={store.data} />
+      {planReadOnly && <PlanReadOnlyBanner />}
 
       <form
         onSubmit={onInvite}
@@ -149,13 +153,13 @@ export function SupplierTeamPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="user@example.com"
-            disabled={Boolean(store.data.readOnly)}
+            disabled={Boolean(store.data.readOnly) || planReadOnly}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
           />
           <select
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            disabled={Boolean(store.data.readOnly)}
+            disabled={Boolean(store.data.readOnly) || planReadOnly}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
           >
             {ROLES.map((r) => (
@@ -166,7 +170,7 @@ export function SupplierTeamPage() {
           </select>
           <button
             type="submit"
-            disabled={invite.isPending || Boolean(store.data.readOnly) || quota.data?.staffRemaining === 0}
+            disabled={invite.isPending || Boolean(store.data.readOnly) || planReadOnly || quota.data?.staffRemaining === 0}
             className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {invite.isPending ? "Sending…" : "Send invite"}
@@ -177,7 +181,7 @@ export function SupplierTeamPage() {
         {message && <p className="mt-2 text-sm text-teal-800">{message}</p>}
       </form>
 
-      {quota.data?.staffRemaining === 0 && (
+      {!planReadOnly && quota.data?.staffRemaining === 0 && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -256,7 +260,7 @@ export function SupplierTeamPage() {
                   ) : (
                     <select
                       value={member.role}
-                      disabled={Boolean(store.data?.readOnly) || updateRole.isPending}
+                      disabled={Boolean(store.data?.readOnly) || planReadOnly || updateRole.isPending}
                       onChange={(e) => updateRole.mutate({ id: member.id, role: e.target.value })}
                       className="rounded-lg border border-slate-200 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
                     >
@@ -278,7 +282,7 @@ export function SupplierTeamPage() {
                   {member.role !== "OWNER" && (
                     <button
                       type="button"
-                      disabled={Boolean(store.data?.readOnly)}
+                      disabled={Boolean(store.data?.readOnly) || planReadOnly}
                       onClick={() => setConfirmRemove(member)}
                       className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50"
                     >

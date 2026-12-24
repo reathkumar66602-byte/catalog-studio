@@ -58,7 +58,12 @@ public class KnowledgeRetrievalService {
             Map.entry("udhaar", List.of("udhaar", "khata", "party", "credit", "ledger")),
             Map.entry("party", List.of("party", "khata", "udhaar", "ledger", "buyer")),
             Map.entry("ledger", List.of("ledger", "khata", "stock", "udhaar")),
-            Map.entry("credit", List.of("credit", "udhaar", "khata", "party"))
+            Map.entry("credit", List.of("credit", "udhaar", "khata", "party")),
+            Map.entry("encrypt", List.of("encrypt", "security", "bank", "password", "pan")),
+            Map.entry("security", List.of("security", "encrypt", "password", "bank")),
+            Map.entry("password", List.of("password", "security", "login")),
+            Map.entry("सुरक्षा", List.of("security", "encrypt", "bank")),
+            Map.entry("एन्क्रिप्ट", List.of("encrypt", "security", "bank"))
     );
 
     private static final Set<String> STOP = Set.of(

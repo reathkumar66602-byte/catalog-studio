@@ -176,6 +176,7 @@ public class WholesaleOrderService {
 
     @Transactional
     public OrderResponse cancelOrder(Long buyerUserId, UUID orderId) {
+        accessService.requireLiveStockBuyer(buyerUserId);
         WholesaleOrder order = orderRepository.lockByUuid(orderId)
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
         if (order.getBuyerUserId() == null || !order.getBuyerUserId().equals(buyerUserId)) {
@@ -201,12 +202,14 @@ public class WholesaleOrderService {
 
     @Transactional(readOnly = true)
     public PageResponse<OrderResponse> listBuyerOrders(Long buyerUserId, int page, int size) {
+        accessService.requireLiveStockBuyerRead(buyerUserId);
         Page<WholesaleOrder> result = orderRepository.findByBuyerUserId(buyerUserId, pageable(page, size));
         return PageResponse.of(result, mapper.orders(result.getContent(), true));
     }
 
     @Transactional(readOnly = true)
     public OrderResponse getBuyerOrder(Long buyerUserId, UUID orderId) {
+        accessService.requireLiveStockBuyerRead(buyerUserId);
         WholesaleOrder order = orderRepository.findByUuid(orderId)
                 .filter(o -> Objects.equals(o.getBuyerUserId(), buyerUserId))
                 .orElseThrow(() -> ApiException.notFound("Order not found"));

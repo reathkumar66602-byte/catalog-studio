@@ -105,6 +105,7 @@ class TutorialAccessServiceTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                entitled);
     }
 }

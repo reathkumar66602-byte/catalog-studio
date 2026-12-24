@@ -94,7 +94,7 @@ class AuthServiceGoogleAndEmailTest {
                 new SubscriptionStatusResponse(
                         "TRIAL", "ACTIVE", "ACTIVE",
                         LocalDate.now().toString(), LocalDate.now().plusDays(14).toString(),
-                        true, false, false, true, 14L, null, null, 14, null, null, null, null));
+                        true, false, false, true, 14L, null, null, 14, null, null, null, null, true));
 
         CatalogStudioProperties props = new CatalogStudioProperties(
                 new CatalogStudioProperties.Jwt("test-jwt-secret-key-at-least-32-chars-long-1234", 60, 30),

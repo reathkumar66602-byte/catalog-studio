@@ -5,6 +5,8 @@ import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
 import { formatInr, type WholesaleCoupon, type WholesaleStore } from "./wholesale";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-900";
@@ -12,6 +14,7 @@ const inputClass =
 export function SupplierCouponsPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [code, setCode] = useState("");
   const [discountType, setDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [discountValue, setDiscountValue] = useState("");
@@ -70,6 +73,7 @@ export function SupplierCouponsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div>
         <h1 className="text-2xl font-semibold">Store coupons</h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -78,6 +82,7 @@ export function SupplierCouponsPage() {
         </p>
       </div>
 
+      {!planReadOnly && (
       <form onSubmit={submit} className="space-y-3 rounded-2xl border border-teal-200 bg-white p-5 dark:border-teal-900 dark:bg-slate-900">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-sm">
@@ -113,6 +118,7 @@ export function SupplierCouponsPage() {
           {create.isPending ? t("common.saving") : "Create coupon"}
         </button>
       </form>
+      )}
 
       {coupons.isLoading && <p className="text-sm text-slate-500">{t("common.loading")}</p>}
       {coupons.isError && <p className="text-sm text-red-600">{apiErrorMessage(coupons.error)}</p>}
@@ -151,6 +157,7 @@ export function SupplierCouponsPage() {
                 )}
               </div>
             </div>
+            {!planReadOnly && (
             <button
               type="button"
               aria-label="Delete coupon"
@@ -159,6 +166,7 @@ export function SupplierCouponsPage() {
             >
               <Trash2 size={16} />
             </button>
+            )}
           </div>
         ))}
         {coupons.data && coupons.data.length === 0 && <p className="text-sm text-slate-500">No coupons yet.</p>}

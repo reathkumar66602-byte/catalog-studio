@@ -7,6 +7,8 @@ import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
 import { SupplierOrderLifecyclePanel } from "./OrderLifecyclePanels";
 import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import {
   formatDateTime,
   formatInr,
@@ -33,6 +35,7 @@ const FILTERS = [
 
 export function SupplierOrdersPage() {
   const { t } = useI18n();
+  const planReadOnly = usePlanReadOnly();
   const [status, setStatus] = useState<string>("PLACED");
   const [page, setPage] = useState(0);
 
@@ -112,6 +115,7 @@ export function SupplierOrdersPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("supplierOrders.title")}</h1>
@@ -197,11 +201,12 @@ export function SupplierOrdersPage() {
 
 function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeName?: string }) {
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [note, setNote] = useState("");
   const [estimatedDispatchAt, setEstimatedDispatchAt] = useState("");
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
-  const open = order.status === "PLACED";
+  const open = order.status === "PLACED" && !planReadOnly;
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["ws-supplier-orders"] });
@@ -370,7 +375,7 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
             className="inline-flex rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
           />
         )}
-        {(order.status === "ACCEPTED" || order.status === "FULFILLED") && (
+        {!planReadOnly && (order.status === "ACCEPTED" || order.status === "FULFILLED") && (
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
@@ -381,7 +386,7 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
         )}
       </div>
 
-      {editing && (
+      {editing && !planReadOnly && (
         <EditBillForm
           order={order}
           onDone={() => {
@@ -437,7 +442,7 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
 
       <SupplierOrderLifecyclePanel order={order} />
 
-      {order.status === "ACCEPTED" && (
+      {!planReadOnly && order.status === "ACCEPTED" && (
         <button
           type="button"
           disabled={busy}

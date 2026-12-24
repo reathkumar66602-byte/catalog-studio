@@ -5,6 +5,7 @@ import { api, apiErrorMessage } from "../../api/client";
 import type { SubscriptionStatus } from "../../types";
 import { ProductVariantsPanel } from "../inventory/ProductVariantsPanel";
 import { canSupply, type ProductDetail, type WholesaleCategory } from "../wholesale/wholesale";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 const CHANNELS = ["MEESHO", "AMAZON", "FLIPKART", "MYNTRA"] as const;
 
@@ -60,6 +61,7 @@ export function ProductGoLivePanel({
   category?: string;
 }) {
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [variantId, setVariantId] = useState("");
   const [channel, setChannel] = useState<(typeof CHANNELS)[number]>("MEESHO");
   const [price, setPrice] = useState("");
@@ -278,6 +280,33 @@ export function ProductGoLivePanel({
   const rows = variants.data || [];
   const selected = rows.find((r) => r.id === variantId) || rows[0];
   const storeMissing = isSupplier && store.isFetched && !store.data;
+
+  if (planReadOnly) {
+    return (
+      <section
+        id="go-live"
+        className="space-y-4 rounded-3xl border border-teal-200 bg-teal-50/40 p-5 dark:border-teal-900 dark:bg-teal-950/20"
+      >
+        <div>
+          <h2 className="text-lg font-semibold">Inventory</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Plan ended — you can view stock. Adding inventory, updating stock, and listing stay locked until you recharge.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          {isSupplier && (
+            <Link to="/supplier/inventory" className="text-teal-700">
+              Open supplier inventory
+            </Link>
+          )}
+          <Link to="/inventory" className="text-teal-700">
+            Open seller inventory
+          </Link>
+        </div>
+        <ProductVariantsPanel productId={productId} />
+      </section>
+    );
+  }
 
   return (
     <section

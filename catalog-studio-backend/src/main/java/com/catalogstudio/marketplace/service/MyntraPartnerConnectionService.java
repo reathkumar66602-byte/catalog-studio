@@ -61,7 +61,7 @@ public class MyntraPartnerConnectionService {
 
         Map<String, Object> config = new HashMap<>();
         config.put("merchantId", merchantId);
-        config.put("secretKeyEnc", credentialCrypto.encrypt(secretKey));
+        config.put("secretKeyEnc", credentialCrypto.encryptForSeller(userId, secretKey));
         if (StringUtils.hasText(request.warehouseId())) {
             config.put("warehouseId", request.warehouseId().trim());
         }

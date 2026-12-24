@@ -80,8 +80,15 @@ public class WholesaleSupplierController {
     private final WholesaleCouponService couponService;
     private final WholesaleBillHistoryService billHistoryService;
     private final WholesaleOrderLifecycleService lifecycleService;
+    private final com.catalogstudio.wholesale.service.StoreSecurityService storeSecurityService;
 
     // --- store ----------------------------------------------------------------------------
+
+    /** Masked proof that PAN and bank account are stored encrypted. Never returns the full account. */
+    @GetMapping("/security")
+    public ApiResponse<com.catalogstudio.wholesale.dto.StoreSecurityStatusResponse> security() {
+        return ApiResponse.ok(storeSecurityService.status(SecurityUtils.currentUserId()));
+    }
 
     /** Returns the supplier's store, or an empty payload when no store exists yet. */
     @GetMapping("/store")

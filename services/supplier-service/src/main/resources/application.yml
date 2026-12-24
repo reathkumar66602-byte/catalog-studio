@@ -73,6 +73,8 @@ catalogstudio:
     base-url: ${PLATFORM_BASE_URL:http://localhost:8082}
     internal-api-key: ${INTERNAL_API_KEY:catalog-studio-internal}
   wholesale:
+    bill-retention-days: ${WHOLESALE_BILL_RETENTION_DAYS:2190}
+    bill-purge-cron: ${WHOLESALE_BILL_PURGE_CRON:0 15 4 * * *}
     gst:
       provider: ${WHOLESALE_GST_PROVIDER:mock}
       name-match-threshold: ${WHOLESALE_GST_NAME_MATCH_THRESHOLD:0.72}

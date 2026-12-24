@@ -62,6 +62,7 @@ public class StoreWorkspaceService {
     @Transactional(readOnly = true)
     public StoreWorkspace requireWritable(Long userId, StorePermission permission) {
         StoreWorkspace workspace = requireVisible(userId, permission);
+        accessService.requireWritableAccess(userId);
         if (workspace.readOnly()) {
             throw ApiException.forbidden(
                     "This store is scheduled for deletion and is read-only. Revoke deletion within 3 days to continue editing.");

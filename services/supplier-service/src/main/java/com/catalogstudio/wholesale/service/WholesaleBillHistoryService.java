@@ -55,7 +55,7 @@ public class WholesaleBillHistoryService {
 
     @Transactional(readOnly = true)
     public BillHistoryResponse buyerBills(Long buyerUserId, String fromDate, String toDate, int page, int size) {
-        accessService.requireLiveStockBuyer(buyerUserId);
+        accessService.requireLiveStockBuyerRead(buyerUserId);
         DateRange range = parseRange(fromDate, toDate);
         PageRequest pageable = pageable(page, size);
         Page<WholesaleOrder> result = orderRepository.findBuyerBills(
@@ -74,7 +74,7 @@ public class WholesaleBillHistoryService {
 
     @Transactional(readOnly = true)
     public byte[] buyerBillsExcel(Long buyerUserId, String fromDate, String toDate) {
-        accessService.requireLiveStockBuyer(buyerUserId);
+        accessService.requireLiveStockBuyerRead(buyerUserId);
         DateRange range = parseRange(fromDate, toDate);
         List<BillRow> rows = toBuyerRows(orderRepository.listBuyerBills(
                 buyerUserId, BILL_STATUSES, range.from(), range.toExclusive()));

@@ -79,8 +79,8 @@ public class AmazonSpApiConnectionService {
 
         Map<String, Object> config = new HashMap<>();
         config.put("clientId", clientId);
-        config.put("clientSecretEnc", credentialCrypto.encrypt(clientSecret));
-        config.put("refreshTokenEnc", credentialCrypto.encrypt(refreshToken));
+        config.put("clientSecretEnc", credentialCrypto.encryptForSeller(userId, clientSecret));
+        config.put("refreshTokenEnc", credentialCrypto.encryptForSeller(userId, refreshToken));
         config.put("marketplaceId", marketplaceId);
         if (StringUtils.hasText(sellerId)) {
             config.put("sellerId", sellerId);

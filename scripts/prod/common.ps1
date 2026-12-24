@@ -28,8 +28,14 @@ function Get-CsGcloud {
 
 function Test-CsGcloudAuth {
   $gcloud = Get-CsGcloud
-  $account = & $gcloud auth list --filter="status:ACTIVE" --format="value(account)" 2>$null
-  return -not [string]::IsNullOrWhiteSpace(($account | Out-String).Trim())
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $account = & $gcloud auth list --filter="status:ACTIVE" --format="value(account)" 2>$null
+    return -not [string]::IsNullOrWhiteSpace(($account | Out-String).Trim())
+  } finally {
+    $ErrorActionPreference = $prev
+  }
 }
 
 function Assert-CsGcloudAuth {

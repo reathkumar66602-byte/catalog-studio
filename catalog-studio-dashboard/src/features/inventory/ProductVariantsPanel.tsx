@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, apiErrorMessage } from "../../api/client";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 type VariantRow = {
   id: string;
@@ -13,6 +14,7 @@ type VariantRow = {
 
 export function ProductVariantsPanel({ productId }: { productId: string }) {
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [sku, setSku] = useState("");
   const [sizeLabel, setSizeLabel] = useState("");
   const [colorLabel, setColorLabel] = useState("");
@@ -49,6 +51,8 @@ export function ProductVariantsPanel({ productId }: { productId: string }) {
         Example: same T-shirt as SKU TEE-RED-M (size M, color Red) with on-hand quantity. This number is the source of
         truth for v1.
       </p>
+      {!planReadOnly && (
+        <>
       <div className="grid gap-2 md:grid-cols-4">
         <input
           value={sku}
@@ -86,6 +90,8 @@ export function ProductVariantsPanel({ productId }: { productId: string }) {
         {create.isPending ? "Saving…" : "Add variant"}
       </button>
       {create.isError && <p className="text-sm text-red-600">{apiErrorMessage(create.error)}</p>}
+        </>
+      )}
       <ul className="space-y-1 text-sm text-slate-700">
         {(variants.data || []).map((v) => (
           <li key={v.id} className="rounded-lg bg-slate-50 px-3 py-2">

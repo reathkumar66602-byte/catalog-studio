@@ -264,6 +264,6 @@ class AdminWorkspaceServiceTest {
                 plan, entitled ? "ACTIVE" : "EXPIRED", entitled ? "ACTIVE" : "EXPIRED",
                 LocalDate.now().toString(), LocalDate.now().plusMonths(1).toString(),
                 entitled, !entitled, !entitled, false, entitled ? 20 : 0, Map.of(),
-                "seller@example.com", 2, "Recharge", "Body", null, null);
+                "seller@example.com", 2, "Recharge", "Body", null, null, entitled);
     }
 }

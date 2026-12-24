@@ -8,6 +8,8 @@ import { CameraCaptureModal } from "../../components/CameraCaptureModal";
 import { useCameraCapture } from "../../components/useCameraCapture";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { ManualBillPanel } from "./ManualBillPanel";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import {
   formatInr,
   priceRange,
@@ -49,6 +51,7 @@ const STATUS_STYLE: Record<string, string> = {
 export function SupplierInventoryPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [showForm, setShowForm] = useState(false);
   const [showManualBill, setShowManualBill] = useState(false);
   const [manualProductId, setManualProductId] = useState("");
@@ -137,6 +140,7 @@ export function SupplierInventoryPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("supplierInv.title")}</h1>
@@ -150,6 +154,7 @@ export function SupplierInventoryPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!planReadOnly && (
           <button
             type="button"
             onClick={() => openManualBill()}
@@ -157,6 +162,8 @@ export function SupplierInventoryPage() {
           >
             <FileText size={16} /> Manual bill
           </button>
+          )}
+          {!planReadOnly && (
           <button
             type="button"
             onClick={() => {
@@ -167,10 +174,11 @@ export function SupplierInventoryPage() {
           >
             <Plus size={16} /> {showForm ? t("common.close") : t("supplierInv.addProduct")}
           </button>
+          )}
         </div>
       </div>
 
-      {showManualBill && (
+      {showManualBill && !planReadOnly && (
         <ManualBillPanel
           initialProductId={manualProductId}
           onCancel={() => {
@@ -181,7 +189,7 @@ export function SupplierInventoryPage() {
         />
       )}
 
-      {showForm && (
+      {showForm && !planReadOnly && (
         <ProductForm
           onDone={async () => {
             setShowForm(false);
@@ -190,7 +198,7 @@ export function SupplierInventoryPage() {
         />
       )}
 
-      {editingId && (
+      {editingId && !planReadOnly && (
         <EditProductPanel
           productId={editingId}
           onCancel={() => setEditingId(null)}
@@ -234,7 +242,7 @@ export function SupplierInventoryPage() {
                 {product.status}
               </span>
               <div className="flex items-center gap-2">
-                {product.status !== "ARCHIVED" && (
+                {!planReadOnly && product.status !== "ARCHIVED" && (
                   <button
                     type="button"
                     onClick={() => openManualBill(product.id)}
@@ -243,6 +251,7 @@ export function SupplierInventoryPage() {
                     Bill
                   </button>
                 )}
+                {!planReadOnly && (
                 <button
                   type="button"
                   onClick={() => {
@@ -255,7 +264,8 @@ export function SupplierInventoryPage() {
                 >
                   <Pencil size={12} /> Edit
                 </button>
-                {product.status !== "ACTIVE" && (
+                )}
+                {!planReadOnly && product.status !== "ACTIVE" && (
                   <button
                     type="button"
                     disabled={publish.isPending}
@@ -265,7 +275,7 @@ export function SupplierInventoryPage() {
                     {t("supplierInv.publish")}
                   </button>
                 )}
-                {product.status === "ACTIVE" && (
+                {!planReadOnly && product.status === "ACTIVE" && (
                   <button
                     type="button"
                     disabled={unpublish.isPending}
@@ -283,7 +293,7 @@ export function SupplierInventoryPage() {
                     Remove from Live Stock
                   </button>
                 )}
-                {product.status !== "ARCHIVED" && (
+                {!planReadOnly && product.status !== "ARCHIVED" && (
                   <button
                     type="button"
                     disabled={archive.isPending || remove.isPending}
@@ -301,6 +311,7 @@ export function SupplierInventoryPage() {
                     Archive
                   </button>
                 )}
+                {!planReadOnly && (
                 <button
                   type="button"
                   disabled={remove.isPending || archive.isPending}
@@ -317,6 +328,7 @@ export function SupplierInventoryPage() {
                 >
                   Delete
                 </button>
+                )}
                 <button
                   type="button"
                   aria-label="Toggle stock details"
@@ -327,7 +339,7 @@ export function SupplierInventoryPage() {
                 </button>
               </div>
             </div>
-            {expanded === product.id && <StockPanel productId={product.id} />}
+            {expanded === product.id && <StockPanel productId={product.id} readOnly={planReadOnly} />}
           </div>
         ))}
       </div>
@@ -349,7 +361,7 @@ export function SupplierInventoryPage() {
   );
 }
 
-function StockPanel({ productId }: { productId: string }) {
+function StockPanel({ productId, readOnly }: { productId: string; readOnly?: boolean }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -419,17 +431,22 @@ function StockPanel({ productId }: { productId: string }) {
                   </td>
                   <td>{formatInr(variant.price)}</td>
                   <td>
-                    <input
-                      type="number"
-                      min={variant.reserved ?? 0}
-                      value={draft}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [variant.id]: e.target.value }))}
-                      className="w-24 rounded-lg border px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
-                    />
+                    {readOnly ? (
+                      <span>{variant.onHand ?? 0}</span>
+                    ) : (
+                      <input
+                        type="number"
+                        min={variant.reserved ?? 0}
+                        value={draft}
+                        onChange={(e) => setDrafts((d) => ({ ...d, [variant.id]: e.target.value }))}
+                        className="w-24 rounded-lg border px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    )}
                   </td>
                   <td>{variant.reserved ?? 0}</td>
                   <td>{variant.available}</td>
                   <td className="text-right">
+                    {!readOnly && (
                     <button
                       type="button"
                       disabled={adjust.isPending || Number(draft) === variant.onHand || draft === ""}
@@ -438,6 +455,7 @@ function StockPanel({ productId }: { productId: string }) {
                     >
                       {t("common.save")}
                     </button>
+                    )}
                   </td>
                 </tr>
               );
@@ -449,6 +467,7 @@ function StockPanel({ productId }: { productId: string }) {
 
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="text-slate-500">{data.images.length} photo(s)</span>
+        {!readOnly && (
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-teal-200 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50">
           <Upload size={14} /> Add photos
           <input
@@ -463,6 +482,8 @@ function StockPanel({ productId }: { productId: string }) {
             }}
           />
         </label>
+        )}
+        {!readOnly && (
         <button
           type="button"
           disabled={addPhoto.isPending || remainingPhotoSlots <= 0}
@@ -474,11 +495,13 @@ function StockPanel({ productId }: { productId: string }) {
         >
           <Camera size={14} /> {t("analyze.useCamera")}
         </button>
+        )}
         {addPhoto.isPending && <span className="text-slate-500">Uploading...</span>}
         {photoMessage && <span className="text-teal-800">{photoMessage}</span>}
         {addPhoto.isError && <span className="text-red-600">{apiErrorMessage(addPhoto.error)}</span>}
       </div>
 
+      {!readOnly && (
       <CameraCaptureModal
         open={camera.open}
         stream={camera.stream}
@@ -494,6 +517,7 @@ function StockPanel({ productId }: { productId: string }) {
           addPhoto.mutate([file]);
         }}
       />
+      )}
     </div>
   );
 }

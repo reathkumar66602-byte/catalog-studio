@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import com.catalogstudio.common.secretmgr.SecretManagerBootstrap;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -25,6 +26,7 @@ public class CatalogStudioApplication {
 
     public static void main(String[] args) {
         loadDotEnv(dotenvCandidates());
+        SecretManagerBootstrap.loadIfEnabled();
         SpringApplication.run(CatalogStudioApplication.class, args);
     }
 

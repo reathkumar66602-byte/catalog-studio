@@ -6,5 +6,6 @@ public record InternalEntitlementResponse(
         String plan,
         boolean accessEntitled,
         Map<String, Object> features,
-        boolean staff
+        boolean staff,
+        boolean accessReadable
 ) {}

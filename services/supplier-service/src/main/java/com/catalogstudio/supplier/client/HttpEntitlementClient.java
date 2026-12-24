@@ -36,7 +36,7 @@ public class HttpEntitlementClient implements EntitlementClient {
     @Override
     public EntitlementSnapshot accessOf(Long userId) {
         if (userId == null) {
-            return new EntitlementSnapshot(null, false, Map.of(), false);
+            return emptySnapshot();
         }
         CacheEntry cached = cache.get(userId);
         long now = System.currentTimeMillis();
@@ -64,7 +64,7 @@ public class HttpEntitlementClient implements EntitlementClient {
             ApiResponse<EntitlementSnapshot> body = objectMapper.readValue(
                     response.body(), new TypeReference<ApiResponse<EntitlementSnapshot>>() {});
             if (body.data() == null) {
-                return new EntitlementSnapshot(null, false, Map.of(), false);
+                return emptySnapshot();
             }
             return body.data();
         } catch (ApiException ex) {
@@ -73,6 +73,10 @@ public class HttpEntitlementClient implements EntitlementClient {
             log.warn("Entitlement lookup failed for {}: {}", userId, ex.toString());
             throw ApiException.unavailable("Billing entitlement service unavailable");
         }
+    }
+
+    private static EntitlementSnapshot emptySnapshot() {
+        return new EntitlementSnapshot(null, false, Map.of(), false, false);
     }
 
     private record CacheEntry(EntitlementSnapshot snapshot, long expiresAtMs) {}

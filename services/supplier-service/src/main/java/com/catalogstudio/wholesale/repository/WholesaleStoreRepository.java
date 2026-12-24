@@ -16,6 +16,16 @@ public interface WholesaleStoreRepository extends JpaRepository<WholesaleStore, 
 
     Optional<WholesaleStore> findByOwnerUserId(Long ownerUserId);
 
+    @Query("""
+            SELECT s FROM WholesaleStore s
+            WHERE (s.pan IS NOT NULL AND s.pan NOT LIKE 'enc:v2:%')
+               OR (s.bankAccountNumber IS NOT NULL AND s.bankAccountNumber NOT LIKE 'enc:v2:%')
+            """)
+    Page<WholesaleStore> findPlaintextSensitive(Pageable pageable);
+
+    @Query("SELECT s.ownerUserId FROM WholesaleStore s")
+    List<Long> findOwnerUserIds();
+
     Optional<WholesaleStore> findByUuid(UUID uuid);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

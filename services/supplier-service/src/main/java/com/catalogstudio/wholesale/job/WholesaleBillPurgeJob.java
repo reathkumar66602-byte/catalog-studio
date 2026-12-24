@@ -18,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Keeps wholesale bill history for one year, then permanently removes older orders and PDF files.
+ * Keeps wholesale bill history for six years (GST record window), then permanently
+ * removes older orders and PDF files. Plan expiry never shortens this retention.
  */
 @Slf4j
 @Component
@@ -31,13 +32,17 @@ public class WholesaleBillPurgeJob {
     private final WholesaleOrderItemRepository orderItemRepository;
     private final StorageService storageService;
 
-    @Value("${catalogstudio.wholesale.bill-retention-days:365}")
+    /** Six years. Never purge GST bills sooner, even if an older 365-day env is still set. */
+    static final int MIN_RETENTION_DAYS = 2190;
+
+    @Value("${catalogstudio.wholesale.bill-retention-days:2190}")
     private int retentionDays;
 
     @Scheduled(cron = "${catalogstudio.wholesale.bill-purge-cron:0 15 4 * * *}")
     @Transactional
     public void purge() {
-        Instant cutoff = ZonedDateTime.now(IST).minusDays(Math.max(retentionDays, 30)).toInstant();
+        int days = Math.max(retentionDays, MIN_RETENTION_DAYS);
+        Instant cutoff = ZonedDateTime.now(IST).minusDays(days).toInstant();
         int removed = 0;
         // Batch so a large backlog does not lock the table forever.
         for (int i = 0; i < 20; i++) {
@@ -60,7 +65,7 @@ public class WholesaleBillPurgeJob {
             orderRepository.flush();
         }
         if (removed > 0) {
-            log.info("Purged {} wholesale bills older than {} days", removed, retentionDays);
+            log.info("Purged {} wholesale bills older than {} days", removed, days);
         }
     }
 }

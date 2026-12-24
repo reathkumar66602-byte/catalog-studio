@@ -141,6 +141,7 @@ class SubscriptionAccessServiceTest {
         assertThat(expiredView.accessEntitled()).isFalse();
         assertThat(expiredView.requiresRecharge()).isTrue();
         assertThat(expiredView.awaitingFirstPlan()).isFalse();
+        assertThat(expiredView.accessReadable()).isTrue();
         assertThat(expiredView.effectiveStatus()).isEqualTo("EXPIRED");
 
         Subscription paid = Subscription.builder()
@@ -155,6 +156,7 @@ class SubscriptionAccessServiceTest {
         assertThat(paidView.accessEntitled()).isTrue();
         assertThat(paidView.requiresRecharge()).isFalse();
         assertThat(paidView.awaitingFirstPlan()).isFalse();
+        assertThat(paidView.accessReadable()).isTrue();
     }
 
     @Test
@@ -178,6 +180,7 @@ class SubscriptionAccessServiceTest {
         assertThat(view.accessEntitled()).isFalse();
         assertThat(view.requiresRecharge()).isTrue();
         assertThat(view.awaitingFirstPlan()).isTrue();
+        assertThat(view.accessReadable()).isFalse();
         assertThat(view.trialActive()).isFalse();
     }
 

@@ -181,7 +181,7 @@ export function CloudCostAdminPage() {
       <div className="space-y-4">
         <p className="text-slate-500">{t("admin.cloudCost.loading")}</p>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {["This month's bill", "Total bills till now", "Total recharge / payment", "Remaining balance"].map((label) => (
+          {["This month's bill", "Total bills till now", "Total paid till date", "Remaining balance"].map((label) => (
             <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</div>
               <div className="mt-3 h-8 w-28 animate-pulse rounded bg-slate-100" />
@@ -195,7 +195,9 @@ export function CloudCostAdminPage() {
     return <p className="text-red-600">{apiErrorMessage(error, t("admin.cloudCost.loadFail"))}</p>;
   }
 
-  const maxDaily = Math.max(...data.daily.map((d) => d.cost), 1);
+  const dailyRows = data.daily.map((day) => ({ date: day.date, cost: Number(day.cost || 0) }));
+  const maxDaily = Math.max(...dailyRows.map((d) => d.cost), 1);
+  const dailyTotal = dailyRows.reduce((sum, day) => sum + day.cost, 0);
   const remainingPositive = wallet.remainingBalance >= 0;
 
   return (
@@ -204,7 +206,7 @@ export function CloudCostAdminPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">{t("admin.cloudCost.title")}</h1>
           <p className="mt-1 max-w-3xl text-slate-500">
-            Current GCP bills, lifetime spend, payments logged, and remaining balance. Bills refresh from Google automatically.
+            Current GCP bills, lifetime spend, total paid till date, and remaining balance. Bills refresh from Google automatically.
           </p>
           <p className="mt-1 text-xs text-slate-400">
             Account {data.billingAccountId} · Updated {new Date(data.generatedAt).toLocaleString("en-IN")}
@@ -248,14 +250,14 @@ export function CloudCostAdminPage() {
           hint="All GCP invoices, including tax"
         />
         <StatCard
-          label="Total recharge / payment"
+          label="Total paid till date"
           value={inr(wallet.totalPaid, data.currencyCode)}
-          hint="Payments logged against this billing account"
+          hint="Closed GCP invoices, or logged payments if higher"
         />
         <StatCard
           label={remainingPositive ? "Remaining balance" : "Amount due"}
           value={inr(remainingPositive ? wallet.remainingBalance : wallet.amountDue, data.currencyCode)}
-          hint="Auto: logged payments minus live GCP bills"
+          hint="Auto: total paid till date minus live GCP bills"
           accent
         />
       </div>
@@ -265,8 +267,8 @@ export function CloudCostAdminPage() {
           <div>
             <h2 className="text-lg font-semibold text-slate-900">GCP bills</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Invoice totals are fetched from the Google Cloud billing export. Google does not publish remaining wallet
-              balance or payment receipts on a public API, so remaining is calculated automatically from those bills.
+              Invoice totals are fetched from the Google Cloud billing export. Google does not publish payment receipts
+              on a public API, so total paid till date uses closed invoices, or logged payments if those are higher.
             </p>
           </div>
           <button
@@ -404,16 +406,23 @@ export function CloudCostAdminPage() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Daily spend this month</h2>
-        {data.daily.length === 0 ? (
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-900">Daily spend this month</h2>
+          {dailyRows.length > 0 ? (
+            <p className="text-sm text-slate-500">
+              {dailyRows.length} days · {inr(dailyTotal, data.currencyCode)} usage before invoice tax
+            </p>
+          ) : null}
+        </div>
+        {dailyRows.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
             Daily rows are not in the export yet. This month&apos;s bill above is still the live GCP total.
           </p>
         ) : (
           <>
-            <div className="mt-4 flex h-36 items-end gap-1">
-              {data.daily.map((day) => (
-                <div key={day.date} className="group relative flex min-w-0 flex-1 flex-col items-center justify-end">
+            <div className="mt-4 flex h-36 items-stretch gap-1">
+              {dailyRows.map((day) => (
+                <div key={day.date} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end">
                   <div
                     className="w-full rounded-t bg-teal-600/80 transition group-hover:bg-teal-700"
                     style={{ height: `${Math.max(6, (day.cost / maxDaily) * 100)}%` }}
@@ -423,8 +432,26 @@ export function CloudCostAdminPage() {
               ))}
             </div>
             <div className="mt-3 flex justify-between text-xs text-slate-400">
-              <span>{data.daily[0]?.date}</span>
-              <span>{data.daily[data.daily.length - 1]?.date}</span>
+              <span>{dailyRows[0]?.date}</span>
+              <span>{dailyRows[dailyRows.length - 1]?.date}</span>
+            </div>
+            <div className="mt-4 max-h-64 overflow-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="sticky top-0 border-b border-slate-200 bg-white text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-4 font-medium">Date</th>
+                    <th className="py-2 font-medium">Spend</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dailyRows.map((day) => (
+                    <tr key={day.date} className="border-b border-slate-100">
+                      <td className="py-2 pr-4 text-slate-700">{day.date}</td>
+                      <td className="py-2 tabular-nums">{inr(day.cost, data.currencyCode)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </>
         )}

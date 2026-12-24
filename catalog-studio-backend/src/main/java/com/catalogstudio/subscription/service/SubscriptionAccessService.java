@@ -114,7 +114,8 @@ public class SubscriptionAccessService {
                         billing.getPayeeName(),
                         billingSettingsService.scannerImageUrl(billing),
                         billing.getPaymentInstructions()
-                )
+                ),
+                snapshot.readable()
         );
     }
 
@@ -426,10 +427,10 @@ public class SubscriptionAccessService {
             String end = subscription == null || subscription.getEndDate() == null ? "" : subscription.getEndDate().toString();
             String start = subscription == null || subscription.getStartDate() == null ? "" : subscription.getStartDate().toString();
             String status = subscription == null ? "ACTIVE" : subscription.getStatus().name();
-            return new Snapshot(plan, status, "ACTIVE", start, end, true, false, false, false, 0, features);
+            return new Snapshot(plan, status, "ACTIVE", start, end, true, false, false, false, 0, features, true);
         }
         if (subscription == null || subscription.getPlan() == null) {
-            return new Snapshot("NONE", "EXPIRED", "EXPIRED", "", "", false, true, true, false, 0, Map.of());
+            return new Snapshot("NONE", "EXPIRED", "EXPIRED", "", "", false, true, true, false, 0, Map.of(), false);
         }
         LocalDate today = LocalDate.now();
         LocalDate endDate = subscription.getEndDate();
@@ -451,6 +452,7 @@ public class SubscriptionAccessService {
         boolean neverHadAccessWindow = subscription.getTrialStartedAt() == null
                 && (startDate == null || endDate == null || endDate.isBefore(startDate));
         boolean awaitingFirstPlan = !entitled && neverHadAccessWindow;
+        boolean readable = entitled || !awaitingFirstPlan;
         return new Snapshot(
                 subscription.getPlan().getName(),
                 stored.name(),
@@ -462,7 +464,8 @@ public class SubscriptionAccessService {
                 awaitingFirstPlan,
                 trialActive,
                 daysRemaining,
-                featuresOf(subscription.getPlan())
+                featuresOf(subscription.getPlan()),
+                readable
         );
     }
 
@@ -529,6 +532,7 @@ public class SubscriptionAccessService {
             boolean awaitingFirstPlan,
             boolean trialActive,
             long daysRemaining,
-            Map<String, Object> features
+            Map<String, Object> features,
+            boolean readable
     ) {}
 }

@@ -117,8 +117,57 @@ class CloudCostServiceTest {
         assertThat(response.invoices()).hasSize(1);
         assertThat(response.wallet().currentMonthBill()).isEqualByComparingTo("100.00");
         assertThat(response.wallet().totalBills()).isEqualByComparingTo("108.00");
-        assertThat(response.wallet().totalPaid()).isEqualByComparingTo("0.00");
-        assertThat(response.wallet().amountDue()).isEqualByComparingTo("108.00");
+        assertThat(response.wallet().totalPaid()).isEqualByComparingTo("108.00");
+        assertThat(response.wallet().amountDue()).isEqualByComparingTo("0.00");
         assertThat(response.balance().source()).isEqualTo("GCP_AUTO");
+    }
+
+    @Test
+    void totalPaidTillDateKeepsCurrentMonthUnpaid() throws Exception {
+        when(budgetClient.listBudgets(anyString(), anyString())).thenReturn(List.of());
+        when(bigQueryBillingClient.resolveTableId(any(), anyString()))
+                .thenReturn(Optional.of("gcp_billing_export_v1_012AA3_8490F8_BDB5E6"));
+        when(bigQueryBillingClient.queryCosts(any(), anyString(), anyString(), any()))
+                .thenReturn(new GcpBigQueryBillingClient.CostBundle(
+                        List.of(new CloudCostDashboardResponse.ProjectCost(
+                                "catalog-studio-prod",
+                                "Catalog Studio Prod",
+                                "VM note",
+                                new BigDecimal("50.00"),
+                                new BigDecimal("50.00"))),
+                        List.of(),
+                        List.of(),
+                        new BigDecimal("90.00"),
+                        new BigDecimal("140.00")
+                ));
+        when(bigQueryBillingClient.queryInvoices(any(), anyString(), anyString()))
+                .thenReturn(List.of(
+                        new CloudCostDashboardResponse.InvoiceBill(
+                                "202611",
+                                "Nov 2026",
+                                new BigDecimal("100.00"),
+                                new BigDecimal("18.00"),
+                                new BigDecimal("-10.00"),
+                                new BigDecimal("90.00"),
+                                false
+                        ),
+                        new CloudCostDashboardResponse.InvoiceBill(
+                                "202612",
+                                "Dec 2026",
+                                new BigDecimal("50.00"),
+                                new BigDecimal("0.00"),
+                                BigDecimal.ZERO,
+                                new BigDecimal("50.00"),
+                                true
+                        )
+                ));
+
+        CloudCostDashboardResponse response = service.dashboard();
+
+        assertThat(response.wallet().totalBills()).isEqualByComparingTo("158.00");
+        assertThat(response.wallet().totalPaid()).isEqualByComparingTo("108.00");
+        assertThat(response.wallet().currentMonthBill()).isEqualByComparingTo("50.00");
+        assertThat(response.wallet().amountDue()).isEqualByComparingTo("50.00");
+        assertThat(response.payments().totalPaid()).isEqualByComparingTo("108.00");
     }
 }

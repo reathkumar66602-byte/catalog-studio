@@ -37,6 +37,7 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             "/api/v1/app-guide",
             "/api/v1/tutorials",
             "/api/v1/tips",
+            "/api/v1/support",
             "/swagger-ui",
             "/v3/api-docs",
             "/actuator"
@@ -67,6 +68,10 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
+        if (access.accessReadable() && isReadMethod(request.getMethod())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         response.setStatus(HttpServletResponse.SC_PAYMENT_REQUIRED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         String fallback = access.awaitingFirstPlan()
@@ -88,5 +93,9 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             }
         }
         return true;
+    }
+
+    private boolean isReadMethod(String method) {
+        return HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method);
     }
 }

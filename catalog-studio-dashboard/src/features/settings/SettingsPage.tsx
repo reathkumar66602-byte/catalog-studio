@@ -383,6 +383,14 @@ export function SettingsPage() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
+        <h2 className="font-medium">{t("security.title")}</h2>
+        <p className="mt-2 text-sm text-slate-600">{t("security.intro")}</p>
+        <Link to="/settings/security" className="mt-3 inline-flex rounded-xl bg-teal-800 px-4 py-2 text-sm font-medium text-white">
+          {t("security.open")}
+        </Link>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="font-medium">{t("settings.appearance")}</h2>
         <div className="mt-3 flex gap-3">
           <button

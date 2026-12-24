@@ -21,7 +21,40 @@ const ALLOWED_WHEN_LOCKED = [
   "/supplier/seat-pay",
 ];
 
+const ALLOWED_WHEN_READONLY = [
+  ...ALLOWED_WHEN_LOCKED,
+  "/products",
+  "/inventory",
+  "/orders",
+  "/analytics/sales",
+  "/marketplaces",
+  "/templates",
+  "/profiles",
+  "/analysis",
+  "/supplier",
+  "/live-stock/orders",
+  "/live-stock/receipts",
+  "/live-stock/bills",
+];
+
 const STORE_SEAT_ALLOWED = ["/dashboard", "/settings", "/support", "/supplier"];
+
+function isPaidToolPath(pathname: string) {
+  if (pathname === "/products/analyze" || pathname.startsWith("/products/analyze/")) return true;
+  if (pathname.startsWith("/trending") || pathname.startsWith("/shoot")) return true;
+  if (pathname.startsWith("/tools/labels") || pathname.startsWith("/extension")) return true;
+  if (pathname.startsWith("/promo-campaigns") || pathname.startsWith("/tutorials")) return true;
+  if (pathname === "/live-stock") return true;
+  if (
+    pathname.startsWith("/live-stock/") &&
+    !pathname.startsWith("/live-stock/orders") &&
+    !pathname.startsWith("/live-stock/receipts") &&
+    !pathname.startsWith("/live-stock/bills")
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function EntitlementGate() {
   const { user } = useAuth();
@@ -68,9 +101,11 @@ export function EntitlementGate() {
   if (!data?.requiresRecharge) {
     return <Outlet />;
   }
-  const allowed = ALLOWED_WHEN_LOCKED.some(
-    (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
-  );
+  const allowedPaths = data.accessReadable ? ALLOWED_WHEN_READONLY : ALLOWED_WHEN_LOCKED;
+  const allowed =
+    allowedPaths.some(
+      (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+    ) && !(data.accessReadable && isPaidToolPath(location.pathname));
   if (allowed) {
     return <Outlet />;
   }

@@ -182,6 +182,7 @@ export function AppLayout() {
           link.supplierOnly ||
           link.to === "/dashboard" ||
           link.to === "/settings" ||
+          link.to === "/settings/security" ||
           link.to === "/support"
         );
       }
@@ -286,6 +287,7 @@ export function AppLayout() {
           { to: "/transactions", label: t("nav.transactions"), icon: Receipt, feature: "transactions" },
           { to: "/billing-address", label: t("nav.billing"), icon: MapPin, feature: "billing_address" },
           { to: "/settings", label: t("nav.settings"), icon: Settings, feature: "settings" },
+          { to: "/settings/security", label: t("nav.security"), icon: KeyRound, feature: "settings" },
           { to: "/settings/shopping-interests", label: "Shopping interests", icon: Sparkles, feature: "settings" },
           { to: "/support", label: t("nav.support"), icon: LifeBuoy },
         ].filter(allow),
@@ -294,6 +296,7 @@ export function AppLayout() {
 
     const staffLinks: MenuLink[] = [
       { to: "/admin/users", label: t("nav.users"), icon: Users },
+      { to: "/admin/expiring-plans", label: "Expiring plans", icon: Receipt },
       { to: "/admin/access", label: t("nav.access"), icon: KeyRound },
       { to: "/admin/tips", label: t("nav.tipsAdmin"), icon: PlayCircle },
       { to: "/admin/promo-campaigns", label: t("nav.promoCampaignsAdmin"), icon: Megaphone },
@@ -449,10 +452,12 @@ export function AppLayout() {
             )}
             {access?.requiresRecharge && !access?.awaitingFirstPlan && !seatOnly && (
               <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                {t("recharge.banner", {
-                  headline: access.rechargeHeadline,
-                  email: access.registeredEmail,
-                })}
+                {access.accessReadable
+                  ? "Your plan has ended. You can view store bills, orders, inventory, khata, and products, and download GST bill PDFs/Excel. Update, delete, and other actions stay locked until you recharge."
+                  : t("recharge.banner", {
+                      headline: access.rechargeHeadline,
+                      email: access.registeredEmail,
+                    })}
               </div>
             )}
             <Outlet />

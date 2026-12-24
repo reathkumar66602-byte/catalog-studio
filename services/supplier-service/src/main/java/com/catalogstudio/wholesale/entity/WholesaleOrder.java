@@ -1,5 +1,6 @@
 package com.catalogstudio.wholesale.entity;
 
+import com.catalogstudio.wholesale.crypto.StoreFieldCrypto;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -210,7 +211,7 @@ public class WholesaleOrder {
     @Column(name = "buyer_refund_bank_account_name", length = 160)
     private String buyerRefundBankAccountName;
 
-    @Column(name = "buyer_refund_bank_account_number", length = 40)
+    @Column(name = "buyer_refund_bank_account_number", length = 512)
     private String buyerRefundBankAccountNumber;
 
     @Column(name = "buyer_refund_bank_name", length = 120)
@@ -254,11 +255,29 @@ public class WholesaleOrder {
         }
         createdAt = now;
         updatedAt = now;
+        buyerRefundBankAccountNumber = StoreFieldCrypto.protect(storeId, buyerRefundBankAccountNumber);
     }
 
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        buyerRefundBankAccountNumber = StoreFieldCrypto.protect(storeId, buyerRefundBankAccountNumber);
+    }
+
+    public String storedRefundBankAccountNumber() {
+        return buyerRefundBankAccountNumber;
+    }
+
+    public String getBuyerRefundBankAccountNumber() {
+        return StoreFieldCrypto.reveal(storeId, buyerRefundBankAccountNumber);
+    }
+
+    public void setBuyerRefundBankAccountNumber(String buyerRefundBankAccountNumber) {
+        this.buyerRefundBankAccountNumber = buyerRefundBankAccountNumber;
+    }
+
+    public void sealRefundBankAccount() {
+        buyerRefundBankAccountNumber = StoreFieldCrypto.protect(storeId, buyerRefundBankAccountNumber);
     }
 
     public enum Status {

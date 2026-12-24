@@ -354,11 +354,13 @@ public class CloudCostService {
             tax = tax.add(nvl(invoice.tax()));
             net = net.add(nvl(invoice.netCost()));
         }
-        BigDecimal paid = payments.stream()
+        BigDecimal loggedPaid = payments.stream()
                 .map(PaymentRow::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal computedRemaining = paid.subtract(net);
-        BigDecimal amountDue = net.subtract(paid).max(BigDecimal.ZERO);
+        BigDecimal paid = loggedPaid.max(closedInvoiceTotal(invoices));
+        BigDecimal billed = net.add(tax);
+        BigDecimal computedRemaining = paid.subtract(billed);
+        BigDecimal amountDue = billed.subtract(paid).max(BigDecimal.ZERO);
         return new PaymentSummary(
                 round(gross),
                 round(credits),
@@ -391,7 +393,7 @@ public class CloudCostService {
         if (totalBills.compareTo(BigDecimal.ZERO) == 0) {
             totalBills = nvl(annualSpend).compareTo(BigDecimal.ZERO) > 0 ? nvl(annualSpend) : nvl(monthToDate);
         }
-        BigDecimal totalPaid = nvl(payments.totalPaid());
+        BigDecimal totalPaid = nvl(payments.totalPaid()).max(closedInvoiceTotal(invoices));
         BigDecimal remaining = totalPaid.subtract(totalBills);
         BigDecimal amountDue = totalBills.subtract(totalPaid).max(BigDecimal.ZERO);
         return new WalletSummary(
@@ -403,6 +405,19 @@ public class CloudCostService {
         );
     }
 
+    private static BigDecimal closedInvoiceTotal(List<InvoiceBill> invoices) {
+        BigDecimal closed = BigDecimal.ZERO;
+        if (invoices == null) {
+            return closed;
+        }
+        for (InvoiceBill invoice : invoices) {
+            if (!invoice.currentMonth()) {
+                closed = closed.add(payable(invoice));
+            }
+        }
+        return closed;
+    }
+
     private static BigDecimal payable(InvoiceBill invoice) {
         return nvl(invoice.netCost()).add(nvl(invoice.tax()));
     }
@@ -411,7 +426,7 @@ public class CloudCostService {
         // Google does not publish remaining wallet/credit on a public API.
         // Remaining is always reconstructed from recorded payments minus live GCP invoice totals.
         Optional<GcpCloudBillingBalance> saved = balanceRepository.findById(1);
-        String notes = "Auto from GCP invoice totals minus payments logged in Catalog Studio.";
+        String notes = "Auto from total paid till date minus live GCP invoice totals.";
         if (saved.isPresent() && saved.get().getNotes() != null && !saved.get().getNotes().isBlank()) {
             notes = saved.get().getNotes();
         }

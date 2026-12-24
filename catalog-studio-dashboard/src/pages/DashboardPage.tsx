@@ -146,7 +146,9 @@ export function DashboardPage() {
             {sub?.rechargeHeadline || t("dash.rechargeTitle")}
           </p>
           <p className="mt-2 text-sm leading-relaxed">
-            {sub?.rechargeBody || t("dash.rechargeHint")}
+            {sub?.accessReadable
+              ? "You can still view store bills, orders, inventory, khata, and products, and download GST bill PDFs/Excel. Update, delete, and other actions stay locked until you recharge."
+              : sub?.rechargeBody || t("dash.rechargeHint")}
           </p>
           <Link
             to="/subscription"

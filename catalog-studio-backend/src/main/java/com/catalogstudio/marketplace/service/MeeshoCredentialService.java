@@ -108,7 +108,7 @@ public class MeeshoCredentialService {
             json.put("credentialSource", "PROPERTY_FILE");
             json.put("syncEnabled", true);
             json.put("email", cfg.email().trim());
-            json.put("passwordEnc", credentialCrypto.encrypt(cfg.password()));
+            json.put("passwordEnc", credentialCrypto.encryptForSeller(userId, cfg.password()));
             json.put("accountLabel", "Property-file Meesho (single-shop mode)");
             connection.setConfigurationJson(json);
             return connectionRepository.save(connection);

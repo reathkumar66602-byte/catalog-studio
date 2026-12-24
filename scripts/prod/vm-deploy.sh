@@ -43,6 +43,7 @@ if command -v rsync >/dev/null 2>&1; then
     --exclude '.env.local' \
     --exclude 'uploads/' \
     --exclude 'logs/' \
+    --exclude 'certs/' \
     "$STAGE"/ "$APP_DIR"/
 else
   sudo tar -xf "$TAR_PATH" -C "$APP_DIR" --exclude '.env.gcp' --exclude '.env'

@@ -20,7 +20,12 @@ public record SubscriptionStatusResponse(
         String rechargeHeadline,
         String rechargeBody,
         String pendingPlan,
-        PaymentNotice paymentNotice
+        PaymentNotice paymentNotice,
+        /**
+         * True when the account can still sign in and read/download its own records
+         * after the paid/trial window ends. Writes stay locked until recharge.
+         */
+        boolean accessReadable
 ) {
     public record PaymentNotice(
             String paymentProvider,

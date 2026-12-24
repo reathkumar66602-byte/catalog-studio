@@ -3,8 +3,11 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { api } from "../../api/client";
 import type { Product } from "../../types";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 export function ProductsPage() {
+  const planReadOnly = usePlanReadOnly();
   const [view, setView] = useState<"grid" | "table">("grid");
   const [q, setQ] = useState("");
   const { data } = useQuery({
@@ -15,14 +18,17 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-6">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">My products</h1>
           <p className="text-slate-500">Saved listings ready for marketplace autofill.</p>
         </div>
+        {!planReadOnly && (
         <Link to="/products/analyze" className="rounded-xl bg-teal-700 px-4 py-2 text-white">
           Analyze product
         </Link>
+        )}
       </div>
       <div className="flex flex-wrap gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="rounded-xl border border-slate-200 px-3 py-2" />
@@ -49,14 +55,18 @@ export function ProductsPage() {
                 <p className="text-xs uppercase text-slate-400">{p.status}</p>
                 <div className="flex flex-wrap gap-2 pt-2 text-sm">
                   <Link to={`/products/${p.id}/review`} className="text-teal-700">
-                    Edit
+                    {planReadOnly ? "View" : "Edit"}
                   </Link>
+                  {!planReadOnly && (
                   <Link to={`/products/${p.id}/review#go-live`} className="text-teal-700">
                     Inventory &amp; list
                   </Link>
+                  )}
+                  {!planReadOnly && (
                   <Link to="/marketplaces" className="text-slate-600">
                     Connect channels
                   </Link>
+                  )}
                 </div>
               </div>
             </article>

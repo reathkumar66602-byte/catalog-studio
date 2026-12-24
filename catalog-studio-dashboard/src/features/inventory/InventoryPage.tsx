@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { Package } from "lucide-react";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 type VariantRow = {
   id: string;
@@ -22,6 +24,7 @@ type VariantRow = {
 export function InventoryPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [q, setQ] = useState("");
   const [editId, setEditId] = useState<string | null>(null);
   const [onHand, setOnHand] = useState("0");
@@ -64,6 +67,7 @@ export function InventoryPage() {
 
   return (
     <div className="space-y-6">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("nav.inventory")}</h1>
@@ -71,9 +75,11 @@ export function InventoryPage() {
             Catalog Studio owned stock. After AI analysis, add variants here, then list on Meesho, Amazon, or Flipkart.
           </p>
         </div>
+        {!planReadOnly && (
         <Link to="/products/analyze" className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white">
           Analyze product
         </Link>
+        )}
       </div>
 
       {lowStockCount > 0 && (
@@ -132,6 +138,7 @@ export function InventoryPage() {
                 <td>{row.available}</td>
                 <td className="p-3">
                   <div className="flex flex-wrap gap-2">
+                    {!planReadOnly && (
                     <button
                       type="button"
                       className="text-teal-700"
@@ -142,15 +149,18 @@ export function InventoryPage() {
                     >
                       Adjust
                     </button>
+                    )}
                     <Link to={`/products/${row.productId}/review`} className="text-slate-600">
                       Open product
                     </Link>
+                    {!planReadOnly && (
                     <Link
                       to={`/orders?listVariant=${row.id}`}
                       className="text-slate-600"
                     >
                       List on channel
                     </Link>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -159,7 +169,7 @@ export function InventoryPage() {
         </table>
       </div>
 
-      {editId && (
+      {editId && !planReadOnly && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 dark:bg-slate-900">
             <h2 className="text-lg font-semibold">Adjust stock</h2>

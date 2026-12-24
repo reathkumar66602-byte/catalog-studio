@@ -1,5 +1,6 @@
 package com.catalogstudio.support;
 
+import com.catalogstudio.common.secretmgr.SecretManagerBootstrap;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -17,6 +18,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class SupportServiceApplication {
 
     public static void main(String[] args) {
+        SecretManagerBootstrap.loadIfEnabled();
         SpringApplication.run(SupportServiceApplication.class, args);
     }
 }

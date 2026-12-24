@@ -18,6 +18,10 @@
     <dependencies>
         <dependency>
             <groupId>com.catalogstudio</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.catalogstudio</groupId>
             <artifactId>platform-events</artifactId>
         </dependency>
         <dependency>

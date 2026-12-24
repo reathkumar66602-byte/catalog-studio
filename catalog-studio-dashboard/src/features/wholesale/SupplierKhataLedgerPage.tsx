@@ -4,6 +4,8 @@ import { BookOpen, History, Plus, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
 import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
 import type { WholesaleStore } from "./wholesale";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 type PartyRow = {
   id: string;
@@ -72,6 +74,7 @@ function stockMovementLabel(type: string) {
 
 export function SupplierKhataLedgerPage() {
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [tab, setTab] = useState<"khata" | "stock">("khata");
   const [selectedPartyId, setSelectedPartyId] = useState<string>("");
   const [showAddParty, setShowAddParty] = useState(false);
@@ -174,6 +177,7 @@ export function SupplierKhataLedgerPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Party Khata &amp; Stock Book</h1>
@@ -216,6 +220,7 @@ export function SupplierKhataLedgerPage() {
               <p className="text-xs uppercase tracking-wide text-slate-500">Total Receivable (Udhaar)</p>
               <p className="text-2xl font-bold text-teal-700 dark:text-teal-300">{formatInr(totalReceivable)}</p>
             </div>
+            {!planReadOnly && (
             <button
               type="button"
               onClick={() => setShowAddParty((v) => !v)}
@@ -224,9 +229,10 @@ export function SupplierKhataLedgerPage() {
               <Plus className="h-4 w-4" />
               Add Party
             </button>
+            )}
           </div>
 
-          {showAddParty && (
+          {showAddParty && !planReadOnly && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -303,7 +309,9 @@ export function SupplierKhataLedgerPage() {
                   </button>
                 ))}
                 {!parties.isLoading && (parties.data?.length || 0) === 0 && (
-                  <p className="p-3 text-sm text-slate-500">No parties yet. Click &ldquo;Add Party&rdquo; to start.</p>
+                  <p className="p-3 text-sm text-slate-500">
+                    {planReadOnly ? "No parties in this khata." : "No parties yet. Click “Add Party” to start."}
+                  </p>
                 )}
               </div>
             </div>
@@ -311,6 +319,24 @@ export function SupplierKhataLedgerPage() {
             <div className="space-y-4 lg:col-span-2">
               {activeParty ? (
                 <>
+                  {planReadOnly ? (
+                    <div className="rounded-2xl border bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h2 className="font-semibold">{activeParty.name}</h2>
+                          <p className="text-xs text-slate-500">
+                            {activeParty.gstin ? `GSTIN: ${activeParty.gstin}` : "Unregistered / Walk-in"}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xs text-slate-500">Current Due</p>
+                          <p className="text-lg font-bold text-teal-700 dark:text-teal-300">
+                            {formatInr(activeParty.currentBalance)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -382,6 +408,7 @@ export function SupplierKhataLedgerPage() {
                       {recordEntry.isPending ? "Recording..." : "Record Entry"}
                     </button>
                   </form>
+                  )}
 
                   <div className="overflow-x-auto rounded-2xl border bg-white dark:border-slate-800 dark:bg-slate-900">
                     <table className="w-full text-left text-sm">

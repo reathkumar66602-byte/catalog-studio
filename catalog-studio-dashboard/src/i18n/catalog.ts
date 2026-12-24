@@ -265,6 +265,18 @@ export const CATALOG: Catalog = {
     ja: "請求先住所",
     zh: "账单地址",
   },
+  "nav.security": {
+    en: "Data security",
+    hi: "डेटा सुरक्षा",
+    bn: "ডেটা নিরাপত্তা",
+    mr: "डेटा सुरक्षा",
+    ta: "தரவு பாதுகாப்பு",
+    kn: "ಡೇಟಾ ಭದ್ರತೆ",
+    pa: "ਡਾਟਾ ਸੁਰੱਖਿਆ",
+    ur: "ڈیٹا سیکیورٹی",
+    ja: "データ保護",
+    zh: "数据安全",
+  },
   "nav.settings": {
     en: "Settings",
     hi: "सेटिंग्स",

@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 type ChannelOrder = {
   id: string;
@@ -23,6 +25,7 @@ type ChannelOrder = {
 export function OrderManagerPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [params] = useSearchParams();
   const [channel, setChannel] = useState("ALL");
   const [message, setMessage] = useState("");
@@ -88,6 +91,7 @@ export function OrderManagerPage() {
 
   return (
     <div className="space-y-6">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div>
         <h1 className="text-2xl font-semibold">{t("oms.title")}</h1>
         <p className="text-slate-500">{t("oms.subtitle")}</p>
@@ -106,6 +110,7 @@ export function OrderManagerPage() {
             {c}
           </button>
         ))}
+        {!planReadOnly && (
         <button
           type="button"
           disabled={syncChannel.isPending || channel === "ALL"}
@@ -114,6 +119,8 @@ export function OrderManagerPage() {
         >
           {t("oms.syncOrders")}
         </button>
+        )}
+        {!planReadOnly && (
         <button
           type="button"
           disabled={syncChannel.isPending || channel === "ALL"}
@@ -122,6 +129,8 @@ export function OrderManagerPage() {
         >
           {t("oms.pushStock")}
         </button>
+        )}
+        {!planReadOnly && (
         <button
           type="button"
           disabled={syncChannel.isPending || channel === "ALL"}
@@ -130,6 +139,7 @@ export function OrderManagerPage() {
         >
           {t("oms.fetchLabels")}
         </button>
+        )}
         <select
           value={courierProvider}
           onChange={(e) => setCourierProvider(e.target.value)}
@@ -189,6 +199,7 @@ export function OrderManagerPage() {
                 </td>
                 <td className="px-3 py-2">{o.awb || "—"}</td>
                 <td className="px-3 py-2">
+                  {!planReadOnly && (
                   <button
                     type="button"
                     className="rounded-lg border px-2 py-1 text-xs font-semibold"
@@ -196,6 +207,7 @@ export function OrderManagerPage() {
                   >
                     {t("oms.create")}
                   </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -203,6 +215,7 @@ export function OrderManagerPage() {
         </table>
       </div>
 
+      {!planReadOnly && (
       <section className="rounded-2xl border border-teal-200 bg-teal-50/50 p-4">
         <h2 className="font-semibold">List inventory SKU on a channel</h2>
         <p className="mt-1 text-xs text-slate-600">
@@ -245,6 +258,7 @@ export function OrderManagerPage() {
           </button>
         </div>
       </section>
+      )}
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -260,7 +274,7 @@ export function OrderManagerPage() {
                 </span>
                 <span className="flex items-center gap-2 text-slate-500">
                   {l.status} · {t("oms.stock")} {l.stockMirror ?? "—"}
-                  {l.status !== "DELETED" && (
+                  {!planReadOnly && l.status !== "DELETED" && (
                     <button
                       type="button"
                       className="text-xs font-medium text-red-600 hover:underline"

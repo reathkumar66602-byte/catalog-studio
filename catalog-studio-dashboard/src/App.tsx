@@ -26,6 +26,7 @@ import { SubscriptionPage } from "./features/subscription/SubscriptionPage";
 import { SubscriptionPaymentPage } from "./features/subscription/SubscriptionPaymentPage";
 import { SubscriptionPaymentResultPage } from "./features/subscription/SubscriptionPaymentResultPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { SecurityExplainPage } from "./features/settings/SecurityExplainPage";
 import { BillingAddressPage } from "./features/settings/BillingAddressPage";
 import { EmailTemplatesPage } from "./features/settings/EmailTemplatesPage";
 import { ShoppingInterestsPage } from "./features/settings/ShoppingInterestsPage";
@@ -79,6 +80,7 @@ import { AdminPaymentsPage } from "./features/admin/AdminPaymentsPage";
 import { CloudCostAdminPage } from "./features/admin/CloudCostAdminPage";
 import { IntegrationsAdminPage } from "./features/admin/IntegrationsAdminPage";
 import { UsersAdminPage } from "./features/admin/UsersAdminPage";
+import { ExpiringPlansAdminPage } from "./features/admin/ExpiringPlansAdminPage";
 import { AccessAdminPage } from "./features/admin/AccessAdminPage";
 import { StaffAdminPage } from "./features/admin/StaffAdminPage";
 import { SupportTicketsAdminPage } from "./features/admin/SupportTicketsAdminPage";
@@ -200,6 +202,7 @@ export default function App() {
                   </Route>
                   <Route element={<FeatureRoute feature="settings" />}>
                     <Route path="/settings" element={<SettingsPage />} />
+                    <Route path="/settings/security" element={<SecurityExplainPage />} />
                   </Route>
                   <Route path="/support" element={<SupportHubPage />} />
                   <Route path="/support/tickets" element={<MyTicketsPage />} />
@@ -212,6 +215,7 @@ export default function App() {
                   <Route path="/promo-campaigns/:id" element={<PromoCampaignDetailPage />} />
                   <Route element={<AdminRoute />}>
                     <Route path="/admin/users" element={<UsersAdminPage />} />
+                    <Route path="/admin/expiring-plans" element={<ExpiringPlansAdminPage />} />
                     <Route path="/admin/access" element={<AccessAdminPage />} />
                     <Route path="/admin/site" element={<SiteAdminPage />} />
                     <Route path="/admin/coupons" element={<CouponsAdminPage />} />

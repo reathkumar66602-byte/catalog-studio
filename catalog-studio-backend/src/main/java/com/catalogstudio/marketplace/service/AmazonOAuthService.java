@@ -174,8 +174,8 @@ public class AmazonOAuthService {
             String sellerId) {
         Map<String, Object> config = new HashMap<>();
         config.put("clientId", cfg.clientId().trim());
-        config.put("clientSecretEnc", credentialCrypto.encrypt(cfg.clientSecret()));
-        config.put("refreshTokenEnc", credentialCrypto.encrypt(refreshToken));
+        config.put("clientSecretEnc", credentialCrypto.encryptForSeller(userId, cfg.clientSecret()));
+        config.put("refreshTokenEnc", credentialCrypto.encryptForSeller(userId, refreshToken));
         config.put("marketplaceId", StringUtils.hasText(cfg.marketplaceId())
                 ? cfg.marketplaceId().trim()
                 : AmazonSpApiConnectionService.DEFAULT_MARKETPLACE_ID);

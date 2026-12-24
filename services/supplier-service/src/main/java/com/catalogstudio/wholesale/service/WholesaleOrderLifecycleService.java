@@ -127,6 +127,7 @@ public class WholesaleOrderLifecycleService {
 
     @Transactional
     public OtpIssueResponse requestRefundBankOtp(Long buyerUserId, UUID orderId, BuyerRefundBankOtpRequest request) {
+        accessService.requireLiveStockBuyer(buyerUserId);
         WholesaleOrder order = orderRepository.findByUuid(orderId)
                 .filter(o -> Objects.equals(o.getBuyerUserId(), buyerUserId))
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
@@ -322,6 +323,7 @@ public class WholesaleOrderLifecycleService {
     // --- internals ------------------------------------------------------------------------
 
     private WholesaleOrder lockBuyerOrder(Long buyerUserId, UUID orderId) {
+        accessService.requireLiveStockBuyer(buyerUserId);
         WholesaleOrder order = orderRepository.lockByUuid(orderId)
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
         if (order.getBuyerUserId() == null || !order.getBuyerUserId().equals(buyerUserId)) {

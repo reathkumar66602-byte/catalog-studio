@@ -137,6 +137,8 @@ export type SubscriptionStatus = {
   rechargeHeadline: string;
   rechargeBody: string;
   pendingPlan?: string | null;
+  /** True after expiry when the seller can still view and download records. */
+  accessReadable?: boolean;
   paymentNotice?: {
     paymentProvider?: string;
     whatsappNumber: string;

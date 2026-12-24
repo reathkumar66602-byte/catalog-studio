@@ -45,6 +45,8 @@ coverage/
 tmp/
 scripts/tmp-*
 backups/
+*.dump
+
 regression/.env
 regression/reports/*
 !regression/reports/.gitkeep

@@ -18,6 +18,13 @@ public interface WholesaleOrderRepository extends JpaRepository<WholesaleOrder, 
 
     Optional<WholesaleOrder> findByUuid(UUID uuid);
 
+    @Query("""
+            SELECT o FROM WholesaleOrder o
+            WHERE o.buyerRefundBankAccountNumber IS NOT NULL
+              AND o.buyerRefundBankAccountNumber NOT LIKE 'enc:v2:%'
+            """)
+    Page<WholesaleOrder> findPlaintextRefundAccounts(Pageable pageable);
+
     /** Row lock so accept / reject / cancel cannot race on the same order. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM WholesaleOrder o WHERE o.uuid = :uuid")

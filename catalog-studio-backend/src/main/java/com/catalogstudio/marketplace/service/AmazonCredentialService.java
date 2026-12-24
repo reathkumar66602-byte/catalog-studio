@@ -104,8 +104,8 @@ public class AmazonCredentialService {
         json.put("credentialSource", "PROPERTY_FILE");
         json.put("syncEnabled", true);
         json.put("clientId", cfg.clientId().trim());
-        json.put("clientSecretEnc", credentialCrypto.encrypt(cfg.clientSecret()));
-        json.put("refreshTokenEnc", credentialCrypto.encrypt(cfg.refreshToken()));
+        json.put("clientSecretEnc", credentialCrypto.encryptForSeller(userId, cfg.clientSecret()));
+        json.put("refreshTokenEnc", credentialCrypto.encryptForSeller(userId, cfg.refreshToken()));
         json.put("marketplaceId", StringUtils.hasText(cfg.marketplaceId())
                 ? cfg.marketplaceId().trim()
                 : AmazonSpApiConnectionService.DEFAULT_MARKETPLACE_ID);

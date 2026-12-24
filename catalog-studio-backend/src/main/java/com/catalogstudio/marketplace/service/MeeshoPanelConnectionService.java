@@ -76,7 +76,7 @@ public class MeeshoPanelConnectionService {
 
         Map<String, Object> config = new HashMap<>();
         config.put("email", email);
-        config.put("passwordEnc", credentialCrypto.encrypt(password));
+        config.put("passwordEnc", credentialCrypto.encryptForSeller(userId, password));
         config.put("accountLabel", StringUtils.hasText(request.accountLabel())
                 ? request.accountLabel().trim()
                 : "Meesho main");
@@ -86,7 +86,7 @@ public class MeeshoPanelConnectionService {
         if (auth.success() && auth.verified() && auth.session() != null) {
             config.put("liveAuthVerified", true);
             config.put("syncNote", auth.message());
-            storeSession(config, auth.session());
+            storeSession(userId, config, auth.session());
         } else {
             // Live verify failed (usually missing Indian proxy or WAF). Still store credentials
             // like Base.com pending connection — admin must set MEESHO_BROWSER_PROXY_URL.
@@ -164,7 +164,8 @@ public class MeeshoPanelConnectionService {
         cfg.put("liveAuthVerified", auth.verified());
         cfg.put("lastAuthAt", Instant.now().toString());
         cfg.put("syncNote", auth.message());
-        storeSession(cfg, auth.session());
+        Long userId = connection.getUser() != null ? connection.getUser().getId() : null;
+        storeSession(userId, cfg, auth.session());
         connection.setStatus(ConnectionStatus.CONNECTED);
         saveConfig(connection, cfg);
     }
@@ -263,17 +264,17 @@ public class MeeshoPanelConnectionService {
                 boolVal(cfg.get("liveAuthVerified")));
     }
 
-    private void storeSession(Map<String, Object> config, MeeshoPanelSession session) {
+    private void storeSession(Long userId, Map<String, Object> config, MeeshoPanelSession session) {
         if (session == null) {
             return;
         }
         if (StringUtils.hasText(session.accessToken())) {
             config.put("sessionTokenPresent", true);
-            config.put("sessionTokenEnc", credentialCrypto.encrypt(session.accessToken()));
+            config.put("sessionTokenEnc", credentialCrypto.encryptForSeller(userId, session.accessToken()));
         }
         if (StringUtils.hasText(session.cookieHeader())) {
             config.put("sessionCookiePresent", true);
-            config.put("sessionCookieEnc", credentialCrypto.encrypt(session.cookieHeader()));
+            config.put("sessionCookieEnc", credentialCrypto.encryptForSeller(userId, session.cookieHeader()));
         }
         if (session.expiresAt() != null) {
             config.put("sessionExpiresAt", session.expiresAt().toString());

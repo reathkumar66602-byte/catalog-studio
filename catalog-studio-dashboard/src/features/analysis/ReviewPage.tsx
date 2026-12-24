@@ -6,6 +6,8 @@ import type { AnalysisResult, Product, SubscriptionStatus } from "../../types";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { ProductGoLivePanel } from "../products/ProductGoLivePanel";
 import { canSupply } from "../wholesale/wholesale";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 const fields = [
   ["productType", "Product type"],
@@ -24,6 +26,7 @@ const fields = [
 ] as const;
 
 export function ReviewPage() {
+  const planReadOnly = usePlanReadOnly();
   const { t } = useI18n();
   const { id } = useParams();
   const navigate = useNavigate();
@@ -151,10 +154,12 @@ export function ReviewPage() {
         ))}
       </aside>
       <section className="space-y-6 rounded-3xl bg-white p-6 dark:bg-slate-900">
+        {planReadOnly && <PlanReadOnlyBanner />}
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold">{t("review.title")}</h1>
           <p className="text-sm text-slate-500">{t("review.subtitle")}</p>
         </div>
+        <fieldset disabled={planReadOnly} className="space-y-6 disabled:opacity-90">
         <div className="grid gap-4 md:grid-cols-2">
           {fields.map(([key, label]) => {
             const meta = badge(key);
@@ -236,6 +241,7 @@ export function ReviewPage() {
             {t("review.continueMp")}
           </button>
         </div>
+        </fieldset>
         {id && (
           <ProductGoLivePanel
             productId={id}

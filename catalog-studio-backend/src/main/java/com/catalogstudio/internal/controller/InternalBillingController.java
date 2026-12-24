@@ -34,6 +34,7 @@ public class InternalBillingController {
                 status.plan(),
                 status.accessEntitled(),
                 status.features(),
-                user.isStaff()));
+                user.isStaff(),
+                status.accessReadable()));
     }
 }

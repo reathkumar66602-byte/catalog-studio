@@ -40,3 +40,12 @@ Use `-FromWorktree` only when the intended code is still uncommitted.
 A second deploy waits/fails on the lock instead of starting another rebuild.
 
 VM-only full stack rebuild remains `scripts/gcp-deploy-microservices.sh` after source is already on `/opt/catalog-studio`.
+
+## Copy production DB to local Postgres
+
+```powershell
+powershell -File scripts/prod-login.ps1
+powershell -File scripts/copy-prod-db-to-local.ps1
+```
+
+This dumps `catalog_studio`, `catalog_studio_supplier`, and `catalog_studio_support`, then restores them locally. Default local login is `root` / `root`.

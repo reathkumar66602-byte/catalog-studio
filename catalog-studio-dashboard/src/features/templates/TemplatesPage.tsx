@@ -2,8 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import { Empty } from "../products/ProductsPage";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 export function TemplatesPage() {
+  const planReadOnly = usePlanReadOnly();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["templates"], queryFn: async () => (await api.get("/templates")).data.data });
   const [open, setOpen] = useState(false);
@@ -21,11 +24,14 @@ export function TemplatesPage() {
   const items = data?.content || [];
 
   return (
+    <>
+    {planReadOnly && <PlanReadOnlyBanner />}
     <CrudScreen
       title="Listing templates"
       subtitle="Reuse fabric, sleeve, and fit defaults across catalog items."
       actionLabel="Create template"
       onAction={() => setOpen(true)}
+      hideAction={planReadOnly}
     >
       {items.length === 0 && <Empty text="No templates yet. Create a Men's Shirt or Women's Kurti template." />}
       <div className="grid gap-4 md:grid-cols-3">
@@ -35,13 +41,15 @@ export function TemplatesPage() {
             <p className="text-sm text-slate-500">
               {item.marketplace} · {item.productType}
             </p>
+            {!planReadOnly && (
             <button className="mt-3 text-sm text-red-600" onClick={() => remove.mutate(item.id)}>
               Delete
             </button>
+            )}
           </article>
         ))}
       </div>
-      {open && (
+      {open && !planReadOnly && (
         <Modal title="New template" onClose={() => setOpen(false)}>
           <form
             className="space-y-3"
@@ -71,10 +79,12 @@ export function TemplatesPage() {
         </Modal>
       )}
     </CrudScreen>
+    </>
   );
 }
 
 export function ProfilesPage() {
+  const planReadOnly = usePlanReadOnly();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["profiles"], queryFn: async () => (await api.get("/profiles")).data.data });
   const [open, setOpen] = useState(false);
@@ -87,7 +97,9 @@ export function ProfilesPage() {
   });
   const items = data?.content || [];
   return (
-    <CrudScreen title="Autofill profiles" subtitle="Store GST, HSN, packer, and packaging defaults for the extension." actionLabel="Create profile" onAction={() => setOpen(true)}>
+    <>
+    {planReadOnly && <PlanReadOnlyBanner />}
+    <CrudScreen title="Autofill profiles" subtitle="Store GST, HSN, packer, and packaging defaults for the extension." actionLabel="Create profile" onAction={() => setOpen(true)} hideAction={planReadOnly}>
       {items.length === 0 && <Empty text="No profiles yet. Capture common supplier fields once and reuse them." />}
       <div className="grid gap-4 md:grid-cols-3">
         {items.map((item: { id: string; name: string; marketplace: string }) => (
@@ -97,7 +109,7 @@ export function ProfilesPage() {
           </article>
         ))}
       </div>
-      {open && (
+      {open && !planReadOnly && (
         <Modal title="New autofill profile" onClose={() => setOpen(false)}>
           <form
             className="space-y-3"
@@ -139,6 +151,7 @@ export function ProfilesPage() {
         </Modal>
       )}
     </CrudScreen>
+    </>
   );
 }
 
@@ -147,12 +160,14 @@ export function CrudScreen({
   subtitle,
   actionLabel,
   onAction,
+  hideAction,
   children,
 }: {
   title: string;
   subtitle: string;
   actionLabel: string;
   onAction: () => void;
+  hideAction?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -162,9 +177,11 @@ export function CrudScreen({
           <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="text-slate-500">{subtitle}</p>
         </div>
+        {!hideAction && (
         <button onClick={onAction} className="rounded-xl bg-teal-700 px-4 py-2 text-white">
           {actionLabel}
         </button>
+        )}
       </div>
       {children}
     </div>

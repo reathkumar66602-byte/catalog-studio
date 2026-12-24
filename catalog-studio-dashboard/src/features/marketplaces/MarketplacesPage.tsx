@@ -8,11 +8,14 @@ import { MeeshoPanelConnectPanel } from "./MeeshoPanelConnectPanel";
 import { MyntraPartnerPanel } from "./MyntraPartnerPanel";
 import { PlatformOmsPanel } from "./PlatformOmsPanel";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 export function MarketplacesPage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const superAdmin = isSuperAdmin(user?.role);
+  const planReadOnly = usePlanReadOnly();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["marketplaces"], queryFn: async () => (await api.get("/marketplaces")).data.data });
   const configure = useMutation({
@@ -22,16 +25,19 @@ export function MarketplacesPage() {
 
   return (
     <div className="space-y-6">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div>
         <h1 className="text-2xl font-semibold">{t("marketplaces.title")}</h1>
       </div>
 
       {superAdmin && <PlatformOmsPanel />}
 
+      <fieldset disabled={planReadOnly} className="space-y-6 disabled:opacity-90">
       <MeeshoPanelConnectPanel />
       <AmazonSpApiPanel />
       <FlipkartSellerApiPanel />
       <MyntraPartnerPanel />
+      </fieldset>
 
       {(data || []).length > 0 && (
         <div className="grid gap-4 md:grid-cols-3">
@@ -43,9 +49,11 @@ export function MarketplacesPage() {
                   {item.status === "CONNECTED" ? t("marketplaces.connected") : t("marketplaces.notConnected")}
                 </span>
               </div>
+              {!planReadOnly && (
               <button onClick={() => configure.mutate(item.marketplace)} className="mt-4 w-full rounded-xl border border-slate-200 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 {t("marketplaces.configure")}
               </button>
+              )}
             </article>
           ))}
         </div>

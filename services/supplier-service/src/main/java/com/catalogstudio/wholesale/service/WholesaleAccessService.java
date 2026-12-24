@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 /**
  * Wholesale capability checks via billing entitlements from platform-api.
  * Store staff seats inherit the store owner's supplier entitlement.
+ * After a plan ends, the store owner may still read and download records.
  */
 @Service
 @RequiredArgsConstructor
@@ -47,6 +48,15 @@ public class WholesaleAccessService {
         }
     }
 
+    /** Buyer order history and GST bill download after the plan ends. */
+    public void requireLiveStockBuyerRead(Long userId) {
+        EntitlementSnapshot status = entitlementClient.accessOf(userId);
+        if (status.staff() || status.canReadRecords()) {
+            return;
+        }
+        throw ApiException.paymentRequired("An active subscription is required to book wholesale stock.");
+    }
+
     /** Owner / plan holder creating or fully managing under their own subscription. */
     public void requireSupplier(Long userId) {
         EntitlementSnapshot status = entitlementClient.accessOf(userId);
@@ -63,6 +73,7 @@ public class WholesaleAccessService {
 
     /**
      * Supplier workspace access: own supplier plan OR active seat on a store whose owner is entitled.
+     * Expired owners keep read access to their own store records.
      */
     public void requireSupplierAccess(Long userId) {
         EntitlementSnapshot status = entitlementClient.accessOf(userId);
@@ -75,8 +86,29 @@ public class WholesaleAccessService {
         if (hasSeatUnderEntitledOwner(userId)) {
             return;
         }
+        if (status.canReadRecords() && hasSupplierCapability(status) && ownsStore(userId)) {
+            return;
+        }
         if (!status.accessEntitled()) {
             throw ApiException.paymentRequired("An active subscription is required.");
+        }
+        throw ApiException.forbidden("Upgrade to a Supplier plan or ask a store owner to invite you.");
+    }
+
+    /** Writes stay locked until the owner plan is active again. Staff follow the owner plan. */
+    public void requireWritableAccess(Long userId) {
+        EntitlementSnapshot status = entitlementClient.accessOf(userId);
+        if (status.staff()) {
+            return;
+        }
+        if (status.accessEntitled() && hasSupplierCapability(status)) {
+            return;
+        }
+        if (hasSeatUnderEntitledOwner(userId)) {
+            return;
+        }
+        if (!status.accessEntitled()) {
+            throw ApiException.paymentRequired("Recharge the store plan to create bills or change store data.");
         }
         throw ApiException.forbidden("Upgrade to a Supplier plan or ask a store owner to invite you.");
     }
@@ -128,5 +160,9 @@ public class WholesaleAccessService {
         }
         Object flag = features.get(FEATURE_SUPPLIER);
         return Boolean.TRUE.equals(flag) || (flag instanceof String text && Boolean.parseBoolean(text));
+    }
+
+    private boolean ownsStore(Long userId) {
+        return userId != null && storeRepository.findByOwnerUserId(userId).isPresent();
     }
 }

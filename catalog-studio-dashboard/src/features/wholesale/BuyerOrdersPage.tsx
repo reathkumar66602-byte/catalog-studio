@@ -7,6 +7,8 @@ import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
 import { GoodsReceiptPanel } from "./GoodsReceiptPanel";
 import { BuyerOrderLifecyclePanel } from "./OrderLifecyclePanels";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import {
   canBuyerCancel,
   formatDateTime,
@@ -19,6 +21,7 @@ import {
 export function BuyerOrdersPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [page, setPage] = useState(0);
 
   const orders = useQuery({
@@ -39,6 +42,7 @@ export function BuyerOrdersPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{t("buyerOrders.title")}</h1>
@@ -142,7 +146,7 @@ export function BuyerOrdersPage() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span />
-            {canBuyerCancel(order.status) && (
+            {!planReadOnly && canBuyerCancel(order.status) && (
               <button
                 type="button"
                 disabled={cancel.isPending}

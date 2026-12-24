@@ -152,7 +152,11 @@ export function SubscriptionPage() {
             <ShieldAlert size={18} />
             {current?.rechargeHeadline || t("sub.recharge")}
           </p>
-          <p className="mt-2 text-sm leading-relaxed">{current?.rechargeBody}</p>
+          <p className="mt-2 text-sm leading-relaxed">
+            {current?.accessReadable
+              ? "You can still view store bills, orders, inventory, khata, and products, and download GST bill PDFs/Excel. Update, delete, and other actions stay locked until you recharge."
+              : current?.rechargeBody}
+          </p>
         </div>
       )}
 

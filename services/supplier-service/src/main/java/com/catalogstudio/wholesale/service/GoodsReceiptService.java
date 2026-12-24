@@ -18,12 +18,15 @@ public class GoodsReceiptService {
 
     private final GoodsReceiptTx tx;
     private final InventoryCreditClient inventoryCreditClient;
+    private final WholesaleAccessService accessService;
 
     public GoodsReceiptResponse get(Long buyerUserId, UUID orderId) {
+        accessService.requireLiveStockBuyerRead(buyerUserId);
         return tx.get(buyerUserId, orderId);
     }
 
     public GoodsReceiptResponse confirm(Long buyerUserId, UUID orderId, ConfirmGoodsReceiptRequest request) {
+        accessService.requireLiveStockBuyer(buyerUserId);
         GoodsReceiptResponse prepared = tx.prepare(buyerUserId, orderId, request);
         if ("CONFIRMED".equals(prepared.status())) {
             return prepared;

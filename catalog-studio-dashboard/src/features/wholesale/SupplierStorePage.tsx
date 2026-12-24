@@ -6,6 +6,8 @@ import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import { formatDateTime, storeHasPermission, type WholesaleCategory, type WholesaleStore } from "./wholesale";
 
 type StoreForm = {
@@ -70,6 +72,7 @@ const inputClass =
 export function SupplierStorePage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const planReadOnly = usePlanReadOnly();
   const [form, setForm] = useState<StoreForm>(EMPTY_FORM);
   const [saved, setSaved] = useState("");
   const [gstLookup, setGstLookup] = useState<GstLookup | null>(null);
@@ -307,9 +310,9 @@ export function SupplierStorePage() {
   const verified = current?.gstVerificationStatus === "VERIFIED";
   const storeNameLocked = Boolean(current) || Boolean(gstLookup?.storeName);
   const canCreate = Boolean(current) || Boolean(gstLookup?.storeName);
-  const canDeleteStore = Boolean(current && (current.memberRole === "OWNER" || !current.memberRole) && current.status === "ACTIVE");
+  const canDeleteStore = Boolean(current && (current.memberRole === "OWNER" || !current.memberRole) && current.status === "ACTIVE") && !planReadOnly;
   const canManageStore = !current || storeHasPermission(current, "STORE_MANAGE");
-  const formDisabled = Boolean(current?.readOnly) || Boolean(current && !canManageStore);
+  const formDisabled = Boolean(current?.readOnly) || Boolean(current && !canManageStore) || planReadOnly;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -319,6 +322,7 @@ export function SupplierStorePage() {
       </div>
 
       {current && <StoreLifecycleBanner store={current} />}
+      {current && planReadOnly && <PlanReadOnlyBanner />}
 
       {current && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
@@ -449,6 +453,12 @@ export function SupplierStorePage() {
                 />
               </label>
               <p className="sm:col-span-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Bank details on invoice</p>
+              <p className="sm:col-span-2 text-sm text-slate-600">
+                {t("security.storeNote")}{" "}
+                <Link to="/settings/security" className="font-medium text-teal-800 underline">
+                  {t("security.open")}
+                </Link>
+              </p>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Account name</span>
                 <input value={form.bankAccountName} onChange={(e) => update("bankAccountName", e.target.value)} className={inputClass} />

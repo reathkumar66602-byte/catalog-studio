@@ -5,6 +5,8 @@ import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { BillPdfButton } from "./BillPdfButton";
 import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
+import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import { formatDateTime, formatInr, ORDER_STATUS_STYLE, type PageResult, type WholesaleStore } from "./wholesale";
 
 type BillRow = {
@@ -78,6 +80,7 @@ export function SupplierBillHistoryPage() {
 }
 
 function BillHistoryView({ role }: { role: Role }) {
+  const planReadOnly = usePlanReadOnly();
   const apiBase = role === "buyer" ? "/wholesale/buyer/bills" : "/wholesale/supplier/bills";
   const [preset, setPreset] = useState<PresetId>("this-month");
   const [from, setFrom] = useState(startOfMonth());
@@ -177,6 +180,7 @@ function BillHistoryView({ role }: { role: Role }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
+      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{title}</h1>

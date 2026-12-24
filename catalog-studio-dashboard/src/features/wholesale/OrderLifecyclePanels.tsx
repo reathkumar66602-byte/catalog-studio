@@ -9,6 +9,7 @@ import {
   type BankDetails,
   type WholesaleOrder,
 } from "./wholesale";
+import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 const fieldClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950";
@@ -46,6 +47,7 @@ function Timeline({ order }: { order: WholesaleOrder }) {
 }
 
 export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
+  const planReadOnly = usePlanReadOnly();
   const qc = useQueryClient();
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["ws-buyer-orders"] });
@@ -158,7 +160,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
         </p>
       )}
 
-      {canBuyerPay(order.status) && (
+      {!planReadOnly && canBuyerPay(order.status) && (
         <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
           <p className="font-semibold text-amber-950 dark:text-amber-100">Before payment</p>
           <p className="text-xs text-amber-900 dark:text-amber-200">
@@ -187,7 +189,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
         </div>
       )}
 
-      {canBuyerRequestReturn(order.status) && (
+      {!planReadOnly && canBuyerRequestReturn(order.status) && (
         <div className="space-y-2 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm dark:border-orange-900 dark:bg-orange-950/20">
           <p className="font-semibold">Return / exchange / cancel after dispatch</p>
           <p className="text-xs text-slate-600">Add refund bank details (OTP required). Supplier uses these when initiating refund.</p>
@@ -222,7 +224,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
         </div>
       )}
 
-      {(order.status === "RETURN_REQUESTED" || order.status === "EXCHANGE_REQUESTED") && (
+      {!planReadOnly && (order.status === "RETURN_REQUESTED" || order.status === "EXCHANGE_REQUESTED") && (
         <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
           <p className="font-semibold">Self-courier the parcel back</p>
           <input className={fieldClass} placeholder="Courier name" value={returnCourier.courierName} onChange={(e) => setReturnCourier({ ...returnCourier, courierName: e.target.value })} />
@@ -252,6 +254,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
 }
 
 export function SupplierOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
+  const planReadOnly = usePlanReadOnly();
   const qc = useQueryClient();
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["ws-supplier-orders"] });
@@ -301,17 +304,18 @@ export function SupplierOrderLifecyclePanel({ order }: { order: WholesaleOrder }
     exchangeReady.error ||
     exchangeShip.error;
 
-  const showDispatch = order.status === "READY_FOR_DISPATCH";
+  const showDispatch = !planReadOnly && order.status === "READY_FOR_DISPATCH";
   const showReceive =
-    order.status === "RETURN_IN_TRANSIT" || order.status === "EXCHANGE_IN_TRANSIT";
-  const showCheck = order.status === "PRODUCT_CHECKING" || order.status === "EXCHANGE_CHECKING";
+    !planReadOnly && (order.status === "RETURN_IN_TRANSIT" || order.status === "EXCHANGE_IN_TRANSIT");
+  const showCheck = !planReadOnly && (order.status === "PRODUCT_CHECKING" || order.status === "EXCHANGE_CHECKING");
   const showInitiate =
+    !planReadOnly &&
     order.status === "PRODUCT_CHECKING" &&
     order.productCheckResult === "PASSED" &&
     order.returnType !== "EXCHANGE";
-  const showComplete = order.status === "REFUND_INITIATED";
-  const showExchangeReady = order.status === "EXCHANGE_ACCEPTED";
-  const showExchangeShip = order.status === "EXCHANGE_READY_TO_SHIP";
+  const showComplete = !planReadOnly && order.status === "REFUND_INITIATED";
+  const showExchangeReady = !planReadOnly && order.status === "EXCHANGE_ACCEPTED";
+  const showExchangeShip = !planReadOnly && order.status === "EXCHANGE_READY_TO_SHIP";
 
   return (
     <div className="space-y-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">

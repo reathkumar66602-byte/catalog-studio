@@ -222,7 +222,7 @@ catalogstudio:
     dispatch-delay-ms: ${CAMPAIGN_DISPATCH_DELAY_MS:60000}
     batch-size: ${CAMPAIGN_BATCH_SIZE:8}
   wholesale:
-    bill-retention-days: ${WHOLESALE_BILL_RETENTION_DAYS:365}
+    bill-retention-days: ${WHOLESALE_BILL_RETENTION_DAYS:2190}
     bill-purge-cron: ${WHOLESALE_BILL_PURGE_CRON:0 15 4 * * *}
     gst:
       # mock | gstinapi | http — use gstinapi for production GST verification
