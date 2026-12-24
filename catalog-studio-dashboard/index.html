@@ -12,11 +12,43 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Catalog Studio" />
     <meta name="application-name" content="Catalog Studio" />
+    <meta name="description" content="Free Meesho and Flipkart label crop, profit calculator, Live Stock wholesale, inventory, GST billing, trending products, AI photo analysis, OMS, and Chrome autofill for Indian sellers." />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://www.catalogstudio.in/" />
+    <meta property="og:title" content="Catalog Studio — Meesho &amp; Flipkart seller tools, label crop, calculator" />
     <meta
-      name="description"
-      content="AI marketplace listings, shipping labels, and seller tools for Meesho and Flipkart."
+      property="og:description"
+      content="Free Meesho and Flipkart label crop, profit calculator, Live Stock wholesale, inventory, GST billing, trending products, AI photo analysis, OMS, and Chrome autofill for Indian sellers."
     />
-    <title>Catalog Studio — AI marketplace listings</title>
+    <meta property="og:url" content="https://www.catalogstudio.in/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Catalog Studio" />
+    <title>Catalog Studio — Meesho &amp; Flipkart seller tools, label crop, calculator</title>
+    <script>
+      (function () {
+        var key = "cs-dashboard-build";
+        var build = "2026-12-25-seo-products-v2";
+        try {
+          var prev = localStorage.getItem(key);
+          localStorage.setItem(key, build);
+          var stale = prev !== build && (Boolean(prev) || Boolean(navigator.serviceWorker && navigator.serviceWorker.controller));
+          if (!stale) return;
+          var reload = function () { window.location.reload(); };
+          var jobs = [];
+          if (window.caches) {
+            jobs.push(caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (name) { return caches.delete(name); }));
+            }));
+          }
+          if (navigator.serviceWorker) {
+            jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+            }));
+          }
+          Promise.all(jobs).then(reload).catch(reload);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="antialiased">
     <div id="root"></div>

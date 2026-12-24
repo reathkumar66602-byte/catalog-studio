@@ -91,8 +91,17 @@ import { MyTicketsPage } from "./features/support/MyTicketsPage";
 import { TicketDetailPage } from "./features/support/TicketDetailPage";
 import { TransactionHistoryPage } from "./features/subscription/TransactionHistoryPage";
 import { EntitlementGate } from "./routes/EntitlementGate";
-import { GuestToolRedirect } from "./routes/GuestToolRedirect";
 import { PwaInstallBanner } from "./components/PwaInstallBanner";
+import { SeoManager } from "./seo/SeoManager";
+import { PublicToolGuide } from "./seo/PublicToolGuide";
+import { PublicToolShell } from "./features/site/MarketingLayout";
+import {
+  AiAnalysisMarketingPage,
+  BillingMarketingPage,
+  InventoryMarketingPage,
+  LiveStockMarketingPage,
+  TrendingMarketingPage,
+} from "./features/site/ProductMarketingPage";
 
 const queryClient = new QueryClient();
 
@@ -106,15 +115,61 @@ export default function App() {
           <ExtensionBridge />
           <PwaInstallBanner />
           <BrowserRouter>
+            <SeoManager />
             <Routes>
               <Route element={<MarketingLayout />}>
                 <Route path="/" element={<LandingPage />} />
-                <Route path="/shipping-label-crop" element={<GuestToolRedirect to="/tools/labels/flipkart" />} />
-                <Route path="/meesho-shipping-label-crop" element={<GuestToolRedirect to="/tools/labels/meesho" />} />
-                <Route path="/amazon-shipping-label-crop" element={<GuestToolRedirect to="/tools/labels/amazon" />} />
-                <Route path="/merge-pdf" element={<GuestToolRedirect to="/tools/labels/merge" />} />
-                <Route path="/calculator" element={<GuestToolRedirect to="/tools/meesho-calculator" />} />
+                <Route
+                  path="/shipping-label-crop"
+                  element={
+                    <PublicToolShell>
+                      <FlipkartCropPage />
+                      <PublicToolGuide path="/shipping-label-crop" />
+                    </PublicToolShell>
+                  }
+                />
+                <Route
+                  path="/meesho-shipping-label-crop"
+                  element={
+                    <PublicToolShell>
+                      <MeeshoCropPage />
+                      <PublicToolGuide path="/meesho-shipping-label-crop" />
+                    </PublicToolShell>
+                  }
+                />
+                <Route
+                  path="/amazon-shipping-label-crop"
+                  element={
+                    <PublicToolShell>
+                      <AmazonCropPage />
+                      <PublicToolGuide path="/amazon-shipping-label-crop" />
+                    </PublicToolShell>
+                  }
+                />
+                <Route
+                  path="/merge-pdf"
+                  element={
+                    <PublicToolShell>
+                      <MergePdfPage />
+                      <PublicToolGuide path="/merge-pdf" />
+                    </PublicToolShell>
+                  }
+                />
+                <Route
+                  path="/calculator"
+                  element={
+                    <>
+                      <MeeshoCalculatorPage />
+                      <PublicToolGuide path="/calculator" />
+                    </>
+                  }
+                />
                 <Route path="/chrome-extension" element={<ExtensionMarketingPage />} />
+                <Route path="/wholesale-live-stock" element={<LiveStockMarketingPage />} />
+                <Route path="/inventory-management" element={<InventoryMarketingPage />} />
+                <Route path="/gst-billing" element={<BillingMarketingPage />} />
+                <Route path="/trending-products" element={<TrendingMarketingPage />} />
+                <Route path="/ai-product-analysis" element={<AiAnalysisMarketingPage />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
                 <Route path="/terms" element={<TermsOfServicePage />} />
                 <Route path="/refund-policy" element={<RefundPolicyPage />} />

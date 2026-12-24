@@ -68,9 +68,9 @@
         },
         {
           "id": "A08",
-          "name": "Guest calculator redirect",
+          "name": "Guest calculator public page",
           "path": "/calculator",
-          "expect": "login?next=/tools/meesho-calculator",
+          "expect": "public Meesho profit calculator, no login redirect",
           "risk": "none"
         },
         {

@@ -27,6 +27,10 @@ function decodeErrorPayload(data: unknown): string | null {
   return null;
 }
 
+function cropOnPublicPage() {
+  return typeof window !== "undefined" && !window.location.pathname.startsWith("/tools/");
+}
+
 /** Crop through the labels PDF API so UI output matches the shared crop engine. */
 export async function cropShippingLabelsViaApi(
   file: File,
@@ -42,6 +46,7 @@ export async function cropShippingLabelsViaApi(
     const response = await api.post<ArrayBuffer>("/labels/crop", form, {
       responseType: "arraybuffer",
       timeout: 180_000,
+      headers: cropOnPublicPage() ? { Authorization: "" } : undefined,
     });
     const bytes = new Uint8Array(response.data);
     if (bytes.length < 5 || String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") {

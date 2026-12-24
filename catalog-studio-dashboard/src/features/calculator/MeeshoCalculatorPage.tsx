@@ -101,7 +101,9 @@ export function MeeshoCalculatorPage() {
     >
       <div className="mx-auto max-w-5xl">
         <div className="max-w-2xl">
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">{t("calc.title")}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">
+            {publicPage ? "Meesho profit calculator" : t("calc.title")}
+          </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-600 md:text-base">{t("calc.sub")}</p>
         </div>
 

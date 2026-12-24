@@ -13,6 +13,7 @@ import {
   GraduationCap,
   Megaphone,
   Package,
+  Receipt,
   Scissors,
   ShieldCheck,
   Sparkles,
@@ -92,10 +93,10 @@ export function LandingPage() {
                   <ArrowRight size={16} />
                 </Link>
                 <Link
-                  to="/login"
+                  to="/meesho-shipping-label-crop"
                   className="rounded-full border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
                 >
-                  {t("login.submit")}
+                  Try Meesho label crop
                 </Link>
               </div>
 
@@ -153,18 +154,19 @@ export function LandingPage() {
           <p className="mt-2 text-sm leading-relaxed text-slate-600 md:text-base">{t("land.offersSub")}</p>
         </div>
         <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          <Feature icon={Scissors} tone="teal" category="Fulfillment" title={t("land.featCrop")} text={t("land.featCropText")} />
-          <Feature icon={Calculator} tone="emerald" category="Pricing" title={t("land.featCalc")} text={t("land.featCalcText")} />
-          <Feature icon={Chrome} tone="sky" category="Automation" title={t("land.featExt")} text={t("land.featExtText")} />
-          <Feature icon={TrendingUp} tone="violet" category="Research" title={t("land.featTrend")} text={t("land.featTrendText")} />
+          <Feature icon={Scissors} tone="teal" category="Fulfillment" title={t("land.featCrop")} text={t("land.featCropText")} to="/meesho-shipping-label-crop" />
+          <Feature icon={Calculator} tone="emerald" category="Pricing" title={t("land.featCalc")} text={t("land.featCalcText")} to="/calculator" />
+          <Feature icon={Chrome} tone="sky" category="Automation" title={t("land.featExt")} text={t("land.featExtText")} to="/chrome-extension" />
+          <Feature icon={TrendingUp} tone="violet" category="Research" title={t("land.featTrend")} text={t("land.featTrendText")} to="/trending-products" />
           <Feature icon={Camera} tone="rose" category="AI Studio" title={t("land.featShoot")} text={t("land.featShootText")} />
-          <Feature icon={Sparkles} tone="amber" category="AI Studio" title={t("land.featAnalyze")} text={t("land.featAnalyzeText")} />
-          <Feature icon={Store} tone="emerald" category="Wholesale" title={t("land.featStock")} text={t("land.featStockText")} />
+          <Feature icon={Sparkles} tone="amber" category="AI Studio" title={t("land.featAnalyze")} text={t("land.featAnalyzeText")} to="/ai-product-analysis" />
+          <Feature icon={Store} tone="emerald" category="Wholesale" title={t("land.featStock")} text={t("land.featStockText")} to="/wholesale-live-stock" />
           <Feature icon={GraduationCap} tone="indigo" category="Academy" title={t("land.featTutorials")} text={t("land.featTutorialsText")} />
           <Feature icon={ClipboardList} tone="sky" category="Operations" title={t("land.featOms")} text={t("land.featOmsText")} />
           <Feature icon={Warehouse} tone="teal" category="Wholesale" title={t("land.featSupplier")} text={t("land.featSupplierText")} />
           <Feature icon={Megaphone} tone="rose" category="Growth" title={t("land.featPromo")} text={t("land.featPromoText")} />
-          <Feature icon={Package} tone="amber" category="Operations" title={t("land.featInventory")} text={t("land.featInventoryText")} />
+          <Feature icon={Package} tone="amber" category="Operations" title={t("land.featInventory")} text={t("land.featInventoryText")} to="/inventory-management" />
+          <Feature icon={Receipt} tone="emerald" category="Billing" title="GST billing" text="Save GST billing details, review payments, and download wholesale tax invoices." to="/gst-billing" />
         </div>
       </section>
 
@@ -310,15 +312,19 @@ function Feature({
   category,
   title,
   text,
+  to,
 }: {
   icon: LucideIcon;
   tone: keyof typeof FEATURE_TONES;
   category: string;
   title: string;
   text: string;
+  to?: string;
 }) {
-  return (
-    <div className="group flex flex-col rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-[0_16px_40px_-24px_rgba(15,23,42,0.28)]">
+  const className =
+    "group flex flex-col rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-[0_16px_40px_-24px_rgba(15,23,42,0.28)]";
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-3">
         <div
           className={`flex h-11 w-11 items-center justify-center rounded-2xl ring-1 ring-inset ${FEATURE_TONES[tone]}`}
@@ -331,6 +337,18 @@ function Feature({
       </div>
       <h3 className="mt-4 text-base font-semibold text-slate-900 group-hover:text-teal-800">{title}</h3>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
+    </>
+  );
+  if (to) {
+    return (
+      <Link to={to} className={className}>
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <div className={className}>
+      {body}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { labelDownloadPlugin } from "./vite.label-download";
+import { seoPrerenderPlugin } from "./vite.seo-prerender";
 
 export default defineConfig({
   plugins: [
@@ -50,8 +51,8 @@ export default defineConfig({
         skipWaiting: true,
         navigateFallback: "/index.html",
         // Never serve the SPA shell for API/file URLs (bill PDFs, uploads, etc.).
-        navigateFallbackDenylist: [/^\/api\//, /^\/swagger-ui/, /^\/v3\/api-docs/],
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff2}"],
+        navigateFallbackDenylist: [/^\/api\//, /^\/swagger-ui/, /^\/v3\/api-docs/, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff2,txt,xml}"],
         // Dashboard + pdfjs bundle exceeds workbox default 2 MiB; raise so vite build can ship.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
@@ -59,12 +60,21 @@ export default defineConfig({
             urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
             handler: "NetworkOnly",
           },
+          {
+            urlPattern: ({ request }) => request.mode === "navigate",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "cs-pages",
+              networkTimeoutSeconds: 3,
+            },
+          },
         ],
       },
       devOptions: {
         enabled: false,
       },
     }),
+    seoPrerenderPlugin(),
   ],
   server: {
     port: 5173,

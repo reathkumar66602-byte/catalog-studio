@@ -3,6 +3,7 @@ import { EnquiryForm } from "./EnquiryForm";
 import { PublicToolShell } from "./MarketingLayout";
 import { useSite } from "./useSite";
 import { useI18n } from "../../i18n/LanguageProvider";
+import { PublicToolGuide } from "../../seo/PublicToolGuide";
 
 export function ExtensionMarketingPage() {
   const site = useSite();
@@ -29,6 +30,7 @@ export function ExtensionMarketingPage() {
           </Link>
         </div>
       </div>
+      <PublicToolGuide path="/chrome-extension" />
     </PublicToolShell>
   );
 }
@@ -55,6 +57,7 @@ export function ContactPage() {
         </div>
         <EnquiryForm />
       </div>
+      <PublicToolGuide path="/contact" />
     </PublicToolShell>
   );
 }

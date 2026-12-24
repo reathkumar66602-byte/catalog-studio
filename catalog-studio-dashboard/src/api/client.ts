@@ -23,6 +23,10 @@ export const api = axios.create({
 api.interceptors.request.use(async (config) => {
   const url = String(config.url || "");
   const publicSite = url === "/site" || url.startsWith("/site/");
+  const publicLabelCrop =
+    url === "/labels/crop" &&
+    typeof window !== "undefined" &&
+    !window.location.pathname.startsWith("/tools/");
   const publicAuth =
     url.startsWith("/auth/forgot-password") ||
     url.startsWith("/auth/reset-password") ||
@@ -32,12 +36,15 @@ api.interceptors.request.use(async (config) => {
     url.startsWith("/auth/google") ||
     url.startsWith("/auth/providers") ||
     url.startsWith("/auth/otp/");
-  if (!publicSite && !publicAuth && accessNeedsRefresh() && localStorage.getItem("cs_refresh")) {
+  if (!publicSite && !publicAuth && !publicLabelCrop && accessNeedsRefresh() && localStorage.getItem("cs_refresh")) {
     await refreshAccessToken();
   }
   const token = localStorage.getItem("cs_access");
-  if (token && !publicSite && !publicAuth) {
+  if (token && !publicSite && !publicAuth && !publicLabelCrop) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (publicLabelCrop) {
+    delete config.headers.Authorization;
   }
   return config;
 });
@@ -57,7 +64,8 @@ api.interceptors.response.use(
         url.startsWith("/auth/login") ||
         url.startsWith("/auth/google") ||
         url.startsWith("/auth/providers") ||
-        url.startsWith("/auth/otp/")
+        url.startsWith("/auth/otp/") ||
+        url === "/labels/crop"
       ) {
         return Promise.reject(error);
       }

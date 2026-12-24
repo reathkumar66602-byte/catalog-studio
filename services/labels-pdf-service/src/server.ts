@@ -8,6 +8,7 @@ const PLATFORM_API_URL = (process.env.PLATFORM_API_URL || "http://127.0.0.1:8082
 const MAX_BYTES = 40 * 1024 * 1024;
 const MAX_CONCURRENT = Number(process.env.LABELS_PDF_MAX_CONCURRENT || 3);
 const RATE_LIMIT_PER_MINUTE = Number(process.env.LABELS_PDF_RATE_LIMIT_PER_MINUTE || 20);
+const GUEST_RATE_LIMIT_PER_MINUTE = Number(process.env.LABELS_PDF_GUEST_RATE_LIMIT_PER_MINUTE || 8);
 const SKIP_AUTH =
   process.env.NODE_ENV !== "production" && process.env.LABELS_PDF_SKIP_AUTH === "1";
 
@@ -42,11 +43,11 @@ function clientKey(req: express.Request, userId: string) {
   return userId || req.ip || "anon";
 }
 
-function allowRate(key: string) {
+function allowRate(key: string, limit = RATE_LIMIT_PER_MINUTE) {
   const now = Date.now();
   const windowStart = now - 60_000;
   const recent = (hits.get(key) || []).filter((ts) => ts > windowStart);
-  if (recent.length >= RATE_LIMIT_PER_MINUTE) {
+  if (recent.length >= limit) {
     hits.set(key, recent);
     return false;
   }
@@ -55,9 +56,16 @@ function allowRate(key: string) {
   return true;
 }
 
+function clientIp(req: express.Request) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "")
+    .split(",")[0]
+    .trim();
+  return forwarded || req.ip || "anon";
+}
+
 async function requireSeller(req: express.Request, res: express.Response) {
   if (SKIP_AUTH) {
-    return { id: "local-dev" };
+    return { id: "local-dev", guest: false };
   }
   const auth = String(req.headers.authorization || "");
   if (!auth.startsWith("Bearer ")) {
@@ -102,21 +110,31 @@ async function requireSeller(req: express.Request, res: express.Response) {
     jsonError(res, 403, "Label tools are not enabled for this account");
     return null;
   }
-  return { id: String(me.id) };
+  return { id: String(me.id), guest: false };
+}
+
+async function requireSellerOrGuest(req: express.Request, res: express.Response) {
+  const auth = String(req.headers.authorization || "");
+  if (!auth.startsWith("Bearer ")) {
+    return { id: `guest:${clientIp(req)}`, guest: true };
+  }
+  return requireSeller(req, res);
 }
 
 const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
 app.get(["/health", "/api/v1/labels/health"], (_req, res) => {
   res.json({ status: "UP", service: "labels-pdf-service" });
 });
 
 app.post("/api/v1/labels/crop", upload.single("file"), async (req, res) => {
-  const user = await requireSeller(req, res);
+  const user = await requireSellerOrGuest(req, res);
   if (!user) return;
 
-  if (!allowRate(clientKey(req, user.id))) {
+  const rateLimit = user.guest ? GUEST_RATE_LIMIT_PER_MINUTE : RATE_LIMIT_PER_MINUTE;
+  if (!allowRate(clientKey(req, user.id), rateLimit)) {
     jsonError(res, 429, "Too many crop requests. Wait a minute and try again.");
     return;
   }
