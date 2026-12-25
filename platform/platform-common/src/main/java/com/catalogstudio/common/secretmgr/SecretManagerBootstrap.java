@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
 
 /**
  * Optional GCP Secret Manager loader. Disabled unless {@code GCP_SECRET_MANAGER_ENABLED=true}.
- * Existing environment variables always win, so a live VM that still uses {@code .env.gcp}
- * keeps booting if Secret Manager is off, unreachable, or not yet populated.
+ * When Secret Manager is enabled and reachable, its values become JVM system properties
+ * and override container environment variables. {@code .env.gcp} stays the fallback if
+ * Secret Manager is off, unreachable, or missing a secret.
  * Secret values are never logged.
  */
 public final class SecretManagerBootstrap {
@@ -35,6 +36,13 @@ public final class SecretManagerBootstrap {
         DEFAULT_SECRETS.put("ZEPTOMAIL_SEND_TOKEN", "zeptomail-send-token");
         DEFAULT_SECRETS.put("ZOHO_MAIL_PASSWORD", "zoho-mail-password");
         DEFAULT_SECRETS.put("GSTINAPI_API_KEY", "gstinapi-api-key");
+        DEFAULT_SECRETS.put("GOOGLE_MAPS_API_KEY", "google-maps-api-key");
+        DEFAULT_SECRETS.put("TINGILY_PASSWORD", "tingily-password");
+        DEFAULT_SECRETS.put("TINGILY_TOKEN", "tingily-token");
+        DEFAULT_SECRETS.put("CASHFREE_SECRET_KEY", "cashfree-secret-key");
+        DEFAULT_SECRETS.put("AMAZON_LWA_CLIENT_SECRET", "amazon-lwa-client-secret");
+        DEFAULT_SECRETS.put("CATALOGSTUDIO_SMS_API_TOKEN", "catalogstudio-sms-api-token");
+        DEFAULT_SECRETS.put("CATALOGSTUDIO_WHATSAPP_API_TOKEN", "catalogstudio-whatsapp-api-token");
         DEFAULT_SECRETS.put("RABBITMQ_PASSWORD", "rabbitmq-password");
         DEFAULT_SECRETS.put("REDIS_PASSWORD", "redis-password");
     }
@@ -60,16 +68,16 @@ public final class SecretManagerBootstrap {
             String prefix = firstNonBlank(System.getenv("GCP_SECRET_PREFIX"), System.getProperty("GCP_SECRET_PREFIX"), "catalog-studio-");
             int loaded = 0;
             for (Map.Entry<String, String> entry : DEFAULT_SECRETS.entrySet()) {
-                if (alreadySet(entry.getKey())) {
-                    continue;
-                }
                 String value = accessSecret(client, token, project, prefix + entry.getValue());
                 if (value != null && !value.isBlank()) {
+                    // System properties outrank container env in Spring, so Secret Manager
+                    // becomes the runtime source while .env.gcp stays the boot fallback.
                     System.setProperty(entry.getKey(), value);
                     loaded++;
                 }
             }
-            System.out.println("Secret Manager loaded " + loaded + " missing credential(s); existing env values were kept.");
+            mirrorDatabasePassword();
+            System.out.println("Secret Manager loaded " + loaded + " credential(s); environment values remain the fallback.");
         } catch (Exception ex) {
             System.err.println("Secret Manager load skipped; using environment secrets.");
         }
@@ -80,13 +88,19 @@ public final class SecretManagerBootstrap {
         return flag != null && ("true".equalsIgnoreCase(flag) || "1".equals(flag));
     }
 
-    private static boolean alreadySet(String key) {
-        String env = System.getenv(key);
-        if (env != null && !env.isBlank()) {
-            return true;
+    private static void mirrorDatabasePassword() {
+        String password = firstNonBlank(System.getProperty("DATABASE_PASSWORD"), System.getenv("DATABASE_PASSWORD"));
+        if (password == null) {
+            return;
         }
-        String prop = System.getProperty(key);
-        return prop != null && !prop.isBlank();
+        for (String key : new String[] {
+                "SUPPLIER_DATABASE_PASSWORD",
+                "SUPPORT_DATABASE_PASSWORD",
+                "BILLING_DATABASE_PASSWORD",
+                "CATALOG_READ_DATABASE_PASSWORD"
+        }) {
+            System.setProperty(key, password);
+        }
     }
 
     private static String metadataToken(HttpClient client) throws Exception {

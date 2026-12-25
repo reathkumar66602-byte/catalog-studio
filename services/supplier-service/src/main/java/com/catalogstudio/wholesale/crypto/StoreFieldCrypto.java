@@ -51,7 +51,15 @@ public class StoreFieldCrypto {
         }
         try {
             if (stored.startsWith(PLATFORM_PREFIX)) {
-                return AesGcm.decryptFromBase64(DataKek.primaryKey(), stored.substring(PLATFORM_PREFIX.length()));
+                String payload = stored.substring(PLATFORM_PREFIX.length());
+                try {
+                    return AesGcm.decryptFromBase64(DataKek.primaryKey(), payload);
+                } catch (RuntimeException primaryFailed) {
+                    if (DataKek.dedicatedKeyConfigured()) {
+                        return AesGcm.decryptFromBase64(DataKek.legacyMarketplaceKey(), payload);
+                    }
+                    throw primaryFailed;
+                }
             }
             String rest = stored.substring(PREFIX.length());
             int split = rest.indexOf(':');

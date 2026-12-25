@@ -16,13 +16,13 @@ public final class DataKek {
     private DataKek() {}
 
     public static boolean dedicatedKeyConfigured() {
-        String dedicated = firstNonBlank(System.getenv("DATA_ENCRYPTION_KEY"), System.getProperty("DATA_ENCRYPTION_KEY"));
+        String dedicated = firstNonBlank(System.getProperty("DATA_ENCRYPTION_KEY"), System.getenv("DATA_ENCRYPTION_KEY"));
         return dedicated != null && dedicated.length() >= 16;
     }
 
     public static byte[] primaryKey() {
         if (dedicatedKeyConfigured()) {
-            String dedicated = firstNonBlank(System.getenv("DATA_ENCRYPTION_KEY"), System.getProperty("DATA_ENCRYPTION_KEY"));
+            String dedicated = firstNonBlank(System.getProperty("DATA_ENCRYPTION_KEY"), System.getenv("DATA_ENCRYPTION_KEY"));
             return sha256("catalog-studio-data-kek|" + dedicated);
         }
         return legacyMarketplaceKey();
@@ -31,8 +31,8 @@ public final class DataKek {
     /** Historical marketplace key derived from JWT_SECRET. Used only to read old enc:v1 values. */
     public static byte[] legacyMarketplaceKey() {
         String jwt = firstNonBlank(
-                System.getenv("JWT_SECRET"),
                 System.getProperty("JWT_SECRET"),
+                System.getenv("JWT_SECRET"),
                 System.getProperty("catalogstudio.jwt.secret"),
                 DEV_JWT);
         return sha256("catalog-studio-marketplace-creds|" + jwt);
