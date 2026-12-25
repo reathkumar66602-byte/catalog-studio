@@ -90,6 +90,7 @@ public class WholesaleOrderService {
     private final WholesaleOrderLifecycleService lifecycleService;
     private final WholesaleStockLedgerService stockLedgerService;
     private final WholesalePartyKhataService partyKhataService;
+    private final com.catalogstudio.wholesale.crypto.StoreVaultService vaultService;
 
     // --- buyer ----------------------------------------------------------------------------
 
@@ -150,6 +151,7 @@ public class WholesaleOrderService {
                 .build());
         for (WholesaleOrderItem item : cart.items()) {
             item.setOrderId(order.getId());
+            item.setStoreId(order.getStoreId());
         }
         orderItemRepository.saveAllAndFlush(cart.items());
         lifecycleService.recordStatusChange(
@@ -249,6 +251,32 @@ public class WholesaleOrderService {
         return order.getBillPdfUrl();
     }
 
+    @Transactional(readOnly = true)
+    public byte[] getSupplierBillPdf(Long supplierUserId, UUID orderId) {
+        WholesaleStore store = workspaceService.requireVisibleStore(supplierUserId, StorePermission.BILL_READ);
+        WholesaleOrder order = orderRepository.findByUuid(orderId)
+                .filter(o -> o.getStoreId().equals(store.getId()))
+                .orElseThrow(() -> ApiException.notFound("Order not found"));
+        return readBillPdf(order);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getBuyerBillPdf(Long buyerUserId, UUID orderId) {
+        accessService.requireLiveStockBuyerRead(buyerUserId);
+        WholesaleOrder order = orderRepository.findByUuid(orderId)
+                .filter(o -> Objects.equals(o.getBuyerUserId(), buyerUserId))
+                .orElseThrow(() -> ApiException.notFound("Order not found"));
+        return readBillPdf(order);
+    }
+
+    private byte[] readBillPdf(WholesaleOrder order) {
+        if (!StringUtils.hasText(order.getBillPdfStorageKey())) {
+            throw ApiException.notFound("Bill PDF is not available for this order");
+        }
+        byte[] stored = storageService.read(order.getBillPdfStorageKey());
+        return vaultService.revealPdf(order.getStoreId(), stored);
+    }
+
     @Transactional
     public OrderResponse placeManualBill(Long supplierUserId, ManualBillRequest request) {
         WholesaleStore store = workspaceService.requireWritableStore(supplierUserId, StorePermission.BILL_WRITE);
@@ -288,6 +316,7 @@ public class WholesaleOrderService {
                 .build());
         for (WholesaleOrderItem item : cart.items()) {
             item.setOrderId(order.getId());
+            item.setStoreId(order.getStoreId());
             item.setAcceptedUnitPrice(item.getUnitPrice());
         }
         List<WholesaleOrderItem> savedItems = orderItemRepository.saveAllAndFlush(cart.items());
@@ -626,7 +655,7 @@ public class WholesaleOrderService {
     private void attachBillPdfAndMaybeEmail(
             WholesaleStore store, WholesaleOrder order, List<WholesaleOrderItem> items) {
         replaceBillPdf(store, order, items);
-        if (StringUtils.hasText(order.getBuyerEmail())) {
+        if (StringUtils.hasText(order.getBuyerEmail()) && !vaultService.sealingEnabled(store.getId())) {
             boolean sent = sendBillEmail(order, store);
             if (sent) {
                 order.setBillEmailedAt(Instant.now());

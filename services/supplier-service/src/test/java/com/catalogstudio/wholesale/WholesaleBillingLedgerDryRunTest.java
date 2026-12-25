@@ -19,6 +19,8 @@ import com.catalogstudio.wholesale.repository.WholesaleOrderRepository;
 import com.catalogstudio.wholesale.repository.WholesalePartyEntryRepository;
 import com.catalogstudio.wholesale.repository.WholesalePartyRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
+import com.catalogstudio.wholesale.service.StoreWorkspaceService;
 import com.catalogstudio.wholesale.service.WholesaleAccessService;
 import com.catalogstudio.wholesale.service.WholesaleBillHistoryService;
 import com.catalogstudio.wholesale.service.WholesaleOrderService;
@@ -75,9 +77,12 @@ class WholesaleBillingLedgerDryRunTest {
         WholesalePartyEntryRepository entryRepo = mock(WholesalePartyEntryRepository.class);
         WholesaleStoreRepository storeRepo = mock(WholesaleStoreRepository.class);
         WholesaleAccessService access = mock(WholesaleAccessService.class);
+        StoreWorkspaceService workspace = mock(StoreWorkspaceService.class);
 
         WholesaleStore store = WholesaleStore.builder().id(10L).ownerUserId(99L).gstin("19CMZPM0096H1ZA").build();
         when(storeRepo.findByOwnerUserId(99L)).thenReturn(Optional.of(store));
+        when(workspace.requireWritableStore(99L, StorePermission.KHATA_MANAGE)).thenReturn(store);
+        when(workspace.requireVisibleStore(99L, StorePermission.KHATA_MANAGE)).thenReturn(store);
 
         UUID partyUuid = UUID.randomUUID();
         WholesaleParty savedParty = WholesaleParty.builder()
@@ -98,7 +103,7 @@ class WholesaleBillingLedgerDryRunTest {
             return e;
         });
 
-        WholesalePartyKhataService service = new WholesalePartyKhataService(partyRepo, entryRepo, storeRepo, access);
+        WholesalePartyKhataService service = new WholesalePartyKhataService(partyRepo, entryRepo, storeRepo, access, workspace);
         PartyRow created = service.createParty(99L, new CreatePartyRequest(
                 "Ramesh Garments", "9876543210", null, "19AAAAA0000A1Z5", "Kolkata", new BigDecimal("500.00")));
         assertEquals(new BigDecimal("500.00"), created.currentBalance());
@@ -124,9 +129,11 @@ class WholesaleBillingLedgerDryRunTest {
         WholesaleStoreRepository storeRepo = mock(WholesaleStoreRepository.class);
         UserDirectoryClient users = mock(UserDirectoryClient.class);
         WholesaleAccessService access = mock(WholesaleAccessService.class);
+        StoreWorkspaceService workspace = mock(StoreWorkspaceService.class);
 
         WholesaleStore store = WholesaleStore.builder().id(10L).ownerUserId(99L).gstin("19CMZPM0096H1ZA").build();
         when(storeRepo.findByOwnerUserId(99L)).thenReturn(Optional.of(store));
+        when(workspace.requireVisibleStore(99L, StorePermission.BILL_READ)).thenReturn(store);
 
         WholesaleOrder b2bOrder = WholesaleOrder.builder()
                 .orderNumber("WS-1001")
@@ -158,7 +165,7 @@ class WholesaleBillingLedgerDryRunTest {
 
         when(orderRepo.listStoreBills(any(), any(), any(), any())).thenReturn(List.of(b2bOrder, b2csOrder));
 
-        WholesaleBillHistoryService history = new WholesaleBillHistoryService(orderRepo, storeRepo, users, access);
+        WholesaleBillHistoryService history = new WholesaleBillHistoryService(orderRepo, storeRepo, workspace, users, access);
         byte[] xlsx = history.supplierGstr1Excel(99L, "2026-12-01", "2026-12-10");
         assertNotNull(xlsx);
         assertTrue(xlsx.length > 0);

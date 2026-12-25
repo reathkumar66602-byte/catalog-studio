@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { BillPdfButton } from "./BillPdfButton";
+import { VaultUnlockBanner, vaultLockedError } from "../settings/VaultUnlockBanner";
 import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
 import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
 import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
@@ -181,6 +182,7 @@ function BillHistoryView({ role }: { role: Role }) {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       {planReadOnly && <PlanReadOnlyBanner />}
+      {role === "supplier" && <VaultUnlockBanner force={vaultLockedError(history.error)} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{title}</h1>
@@ -287,7 +289,14 @@ function BillHistoryView({ role }: { role: Role }) {
         <p className="text-sm text-red-600">{apiErrorMessage(exportExcel.error, "Excel export failed")}</p>
       )}
       {history.isLoading && <p className="text-sm text-slate-500">Loading bills…</p>}
-      {history.isError && <p className="text-sm text-red-600">{apiErrorMessage(history.error)}</p>}
+      {history.isError && !vaultLockedError(history.error) && (
+        <p className="text-sm text-red-600">{apiErrorMessage(history.error)}</p>
+      )}
+      {history.isError && vaultLockedError(history.error) && role === "buyer" && (
+        <p className="text-sm text-amber-800">
+          This store has locked its bill totals. Ask the store owner to unlock, then refresh.
+        </p>
+      )}
 
       {!history.isLoading && items.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">

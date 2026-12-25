@@ -18,6 +18,8 @@ import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesaleCouponRedemptionRepository;
 import com.catalogstudio.wholesale.repository.WholesaleCouponRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
+import com.catalogstudio.wholesale.security.StorePermission;
+import com.catalogstudio.wholesale.service.StoreWorkspaceService;
 import com.catalogstudio.wholesale.service.WholesaleAccessService;
 import com.catalogstudio.wholesale.service.WholesaleCouponService;
 import java.math.BigDecimal;
@@ -40,12 +42,13 @@ class WholesaleCouponApprovalDryRunTest {
     @BeforeEach
     void setUp() {
         accessService = mock(WholesaleAccessService.class);
+        StoreWorkspaceService workspace = mock(StoreWorkspaceService.class);
         storeRepository = mock(WholesaleStoreRepository.class);
         couponRepository = mock(WholesaleCouponRepository.class);
         redemptionRepository = mock(WholesaleCouponRedemptionRepository.class);
         platformCouponClient = mock(PlatformCouponClient.class);
         service = new WholesaleCouponService(
-                accessService, storeRepository, couponRepository, redemptionRepository, platformCouponClient);
+                accessService, workspace, storeRepository, couponRepository, redemptionRepository, platformCouponClient);
 
         store = WholesaleStore.builder()
                 .id(10L)
@@ -56,6 +59,8 @@ class WholesaleCouponApprovalDryRunTest {
                 .build();
         when(storeRepository.findByOwnerUserId(100L)).thenReturn(Optional.of(store));
         when(storeRepository.findById(10L)).thenReturn(Optional.of(store));
+        when(workspace.requireVisibleStore(100L, StorePermission.COUPON_MANAGE)).thenReturn(store);
+        when(workspace.requireWritableStore(100L, StorePermission.COUPON_MANAGE)).thenReturn(store);
         when(platformCouponClient.fetchConfig()).thenReturn(CouponConfig.allEnabled());
     }
 

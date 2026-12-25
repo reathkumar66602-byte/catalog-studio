@@ -28,6 +28,9 @@ public class PublicFileController {
             @PathVariable String fileName,
             @RequestParam(value = "download", required = false) String downloadFlag) {
         byte[] bytes = storageService.read(fileName);
+        if (com.catalogstudio.wholesale.crypto.StoreVaultService.vaultPdf(bytes)) {
+            return ResponseEntity.notFound().build();
+        }
         MediaType mediaType = mediaTypeFor(fileName);
         boolean video = isVideo(fileName);
         boolean wantDownload = "1".equals(downloadFlag) || "true".equalsIgnoreCase(downloadFlag);

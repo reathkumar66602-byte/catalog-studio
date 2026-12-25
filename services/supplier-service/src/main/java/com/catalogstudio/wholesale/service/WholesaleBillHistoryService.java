@@ -137,7 +137,8 @@ public class WholesaleBillHistoryService {
             return row(order, store == null ? null : store.getStoreName(),
                     store == null ? null : store.getStoreName(),
                     store == null ? null : store.getEmail(),
-                    store == null ? null : store.getPhone());
+                    store == null ? null : store.getPhone(),
+                    true);
         }).toList();
     }
 
@@ -170,7 +171,7 @@ public class WholesaleBillHistoryService {
                     }
                 }
             }
-            return row(order, name, null, email, mobile);
+            return row(order, name, null, email, mobile, false);
         }).toList();
     }
 
@@ -179,7 +180,8 @@ public class WholesaleBillHistoryService {
             String counterpartyName,
             String storeName,
             String counterpartyEmail,
-            String counterpartyMobile
+            String counterpartyMobile,
+            boolean buyerView
     ) {
         Instant billDate = order.getPaidAt() != null
                 ? order.getPaidAt()
@@ -204,7 +206,7 @@ public class WholesaleBillHistoryService {
                 nz(order.getSgstAmount()),
                 order.getGstPercent(),
                 grand,
-                order.getBillPdfUrl());
+                com.catalogstudio.wholesale.crypto.BillAmountCrypto.pdfUrl(order, buyerView));
     }
 
     private byte[] writeExcel(String sheetName, String[] headers, List<BillRow> rows, boolean supplierView) {

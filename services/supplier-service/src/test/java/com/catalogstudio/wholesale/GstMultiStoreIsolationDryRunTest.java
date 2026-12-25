@@ -224,6 +224,7 @@ class GstMultiStoreIsolationDryRunTest {
                 mock(StorageService.class),
                 mock(WholesaleOrderLifecycleService.class),
                 mock(WholesaleStockLedgerService.class),
-                mock(WholesalePartyKhataService.class));
+                mock(WholesalePartyKhataService.class),
+                mock(com.catalogstudio.wholesale.crypto.StoreVaultService.class));
     }
 }

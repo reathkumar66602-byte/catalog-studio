@@ -62,7 +62,13 @@ export function BuyerOrdersPage() {
       </div>
 
       {orders.isLoading && <p className="text-sm text-slate-500">{t("buyerOrders.loading")}</p>}
-      {orders.isError && <p className="text-sm text-red-600">{apiErrorMessage(orders.error)}</p>}
+      {orders.isError && (
+        <p className="text-sm text-red-600">
+          {(orders.error as { response?: { status?: number } })?.response?.status === 423
+            ? "This store has locked its bill totals. Ask the store owner to unlock, then refresh."
+            : apiErrorMessage(orders.error)}
+        </p>
+      )}
       {cancel.isError && <p className="text-sm text-red-600">{apiErrorMessage(cancel.error)}</p>}
 
       {!orders.isLoading && items.length === 0 && (

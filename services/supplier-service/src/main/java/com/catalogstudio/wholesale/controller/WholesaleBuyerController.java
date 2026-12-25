@@ -71,6 +71,15 @@ public class WholesaleBuyerController {
         return ApiResponse.ok(orderService.getBuyerOrder(SecurityUtils.currentUserId(), id));
     }
 
+    @GetMapping("/orders/{id}/bill.pdf")
+    public ResponseEntity<byte[]> billPdf(@PathVariable UUID id) {
+        byte[] pdf = orderService.getBuyerBillPdf(SecurityUtils.currentUserId(), id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bill.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @PostMapping("/orders/{id}/cancel")
     public ApiResponse<OrderResponse> cancel(@PathVariable UUID id) {
         return ApiResponse.ok("Order cancelled", orderService.cancelOrder(SecurityUtils.currentUserId(), id));

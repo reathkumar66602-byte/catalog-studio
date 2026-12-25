@@ -449,7 +449,7 @@ public class WholesaleMapper {
                     refundBank(order, buyerView),
                     logistics(order.getExchangeCourierName(), order.getExchangeTrackingNumber(),
                             order.getExchangeTrackingUrl(), order.getExchangeDispatchedAt()),
-                    order.getBillPdfUrl(),
+                    com.catalogstudio.wholesale.crypto.BillAmountCrypto.pdfUrl(order, buyerView),
                     store == null ? null : store.getUuid(),
                     store == null ? null : store.getStoreName(),
                     items,

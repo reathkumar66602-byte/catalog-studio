@@ -29,11 +29,12 @@ public class BillingLedgerController {
         Map<String, Object> row = jdbc.queryForMap("""
                 SELECT
                     COUNT(o.id) AS total_bills,
-                    COALESCE(SUM(o.taxable_amount), 0) AS total_taxable,
-                    COALESCE(SUM(o.cgst_amount), 0) AS total_cgst,
-                    COALESCE(SUM(o.sgst_amount), 0) AS total_sgst,
-                    COALESCE(SUM(o.igst_amount), 0) AS total_igst,
-                    COALESCE(SUM(o.grand_total), 0) AS total_billed,
+                    COALESCE(SUM(o.taxable_amount) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_taxable,
+                    COALESCE(SUM(o.cgst_amount) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_cgst,
+                    COALESCE(SUM(o.sgst_amount) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_sgst,
+                    COALESCE(SUM(o.igst_amount) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_igst,
+                    COALESCE(SUM(o.grand_total) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_billed,
+                    COUNT(o.id) FILTER (WHERE o.bill_amounts_enc IS NOT NULL) AS sealed_bills,
                     (SELECT COALESCE(SUM(p.current_balance), 0)
                      FROM wholesale_parties p
                      JOIN wholesale_stores ps ON ps.id = p.store_id
@@ -43,6 +44,16 @@ public class BillingLedgerController {
                   ON o.store_id = s.id AND o.status IN ('ACCEPTED', 'FULFILLED')
                 WHERE s.owner_user_id = ?
                 """, userId, userId);
+        Object sealed = row.get("sealed_bills");
+        boolean vaultSealed = sealed instanceof Number number && number.longValue() > 0;
+        row.put("vault_sealed", vaultSealed);
+        if (vaultSealed) {
+            row.put("total_taxable", null);
+            row.put("total_cgst", null);
+            row.put("total_sgst", null);
+            row.put("total_igst", null);
+            row.put("total_billed", null);
+        }
         return ApiResponse.ok(row);
     }
 

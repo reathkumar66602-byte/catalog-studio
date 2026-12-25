@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
+import { VaultUnlockBanner, vaultLockedError } from "../settings/VaultUnlockBanner";
 import { SupplierOrderLifecyclePanel } from "./OrderLifecyclePanels";
 import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
 import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
@@ -116,6 +117,7 @@ export function SupplierOrdersPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       {planReadOnly && <PlanReadOnlyBanner />}
+      <VaultUnlockBanner force={vaultLockedError(orders.error)} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("supplierOrders.title")}</h1>
@@ -167,7 +169,7 @@ export function SupplierOrdersPage() {
       {(store.isLoading || orders.isLoading) && (
         <p className="text-sm text-slate-500">{t("supplierOrders.loading")}</p>
       )}
-      {orders.isError && ordersHttp !== 404 && ordersHttp !== 403 && (
+      {orders.isError && ordersHttp !== 404 && ordersHttp !== 403 && ordersHttp !== 423 && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {apiErrorMessage(orders.error)}
         </div>

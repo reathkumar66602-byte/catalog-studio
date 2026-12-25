@@ -440,9 +440,14 @@ export function formatDateTime(value?: string | null) {
 
 /** Fetch bill PDF as a blob (shared by download + print). */
 export async function fetchBillPdfBlob(url: string) {
-  const response = await fetch(url, { credentials: "omit", cache: "no-store" });
+  const headers: Record<string, string> = {};
+  if (url.includes("/wholesale/") && url.includes("/bill.pdf")) {
+    const token = localStorage.getItem("cs_access");
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(url, { credentials: "omit", cache: "no-store", headers });
   if (!response.ok) {
-    throw new Error("Could not load bill PDF");
+    throw new Error(response.status === 423 ? "Enter the store bill key to open this PDF" : "Could not load bill PDF");
   }
   return response.blob();
 }

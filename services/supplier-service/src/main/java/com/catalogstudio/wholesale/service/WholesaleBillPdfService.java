@@ -45,6 +45,7 @@ public class WholesaleBillPdfService {
     private static final Color LINE = new Color(60, 60, 60);
 
     private final StorageService storageService;
+    private final com.catalogstudio.wholesale.crypto.StoreVaultService vaultService;
 
     public StoredBill generateAndStore(
             WholesaleStore store,
@@ -52,7 +53,9 @@ public class WholesaleBillPdfService {
             List<WholesaleOrderItem> items
     ) {
         byte[] pdf = render(store, order, items);
-        StorageService.StoredFile stored = storageService.storeBytes(pdf, "application/pdf");
+        byte[] storedBytes = vaultService.protectPdf(store.getId(), pdf);
+        String contentType = storedBytes == pdf ? "application/pdf" : "application/octet-stream";
+        StorageService.StoredFile stored = storageService.storeBytes(storedBytes, contentType);
         return new StoredBill(stored.publicUrl(), stored.storageKey());
     }
 

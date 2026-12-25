@@ -38,6 +38,20 @@ public interface WholesaleOrderRepository extends JpaRepository<WholesaleOrder, 
 
     boolean existsByOrderNumber(String orderNumber);
 
+    long countByStoreIdAndBillAmountsEncIsNotNull(Long storeId);
+
+    long countByStoreIdAndBillAmountsEncIsNull(Long storeId);
+
+    Page<WholesaleOrder> findByStoreIdAndBillAmountsEncIsNull(Long storeId, Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(o) FROM WholesaleOrder o
+            WHERE o.storeId = :storeId
+              AND o.billAmountsEnc IS NOT NULL
+              AND o.grandTotal IS NULL
+            """)
+    long countSealedWithClearedTotals(@Param("storeId") Long storeId);
+
     @Query("""
             SELECT o FROM WholesaleOrder o
             WHERE COALESCE(o.paidAt, o.acceptedAt, o.placedAt) < :cutoff

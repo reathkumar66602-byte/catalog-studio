@@ -10,4 +10,7 @@ public record StoreSecurityStatusResponse(
         boolean dedicatedDataKey,
         boolean quantitiesEncrypted,
         boolean gstTotalsEncrypted,
-        String passwordStorage) {}
+        String passwordStorage,
+        boolean vaultSealingEnabled,
+        boolean vaultUnlocked,
+        long sealedBills) {}
