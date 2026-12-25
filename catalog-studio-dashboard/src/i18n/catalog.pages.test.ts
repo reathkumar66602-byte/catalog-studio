@@ -29,6 +29,9 @@ describe("PAGES_CATALOG locale coverage", () => {
     expect(translate("hi", "store.titleCreate")).toContain("होलसेल");
     expect(translate("hi", "store.gstinHintShort")).toMatch(/15/);
     expect(translate("hi", "store.gstinHintCount", { count: 14 })).toContain("14");
+    expect(translate("hi", "store.returnTitle")).toContain("रिटर्न");
+    expect(translate("hi", "store.selectState")).toContain("राज्य");
+    expect(translate("hi", "security.turnOnBillLock")).toContain("बिल लॉक");
   });
 
   it("translates staff nav and role labels", () => {
