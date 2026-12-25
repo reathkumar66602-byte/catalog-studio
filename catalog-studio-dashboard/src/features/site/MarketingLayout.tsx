@@ -43,12 +43,6 @@ export function MarketingLayout() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <LanguageSelect compact />
             <nav className="hidden items-center gap-2 sm:flex sm:gap-3">
-              <Link to="/meesho-shipping-label-crop" className="px-2 py-1.5 text-sm font-medium text-slate-700 hover:text-sky-800">
-                Label crop
-              </Link>
-              <Link to="/calculator" className="px-2 py-1.5 text-sm font-medium text-slate-700 hover:text-sky-800">
-                Calculator
-              </Link>
               <Link to="/contact" className="px-2 py-1.5 text-sm font-medium text-slate-700 hover:text-sky-800">
                 {t("marketing.contact")}
               </Link>
@@ -87,30 +81,6 @@ export function MarketingLayout() {
           />
           <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] mx-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
             <nav className="flex flex-col gap-1">
-              <Link to="/meesho-shipping-label-crop" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                Meesho label crop
-              </Link>
-              <Link to="/shipping-label-crop" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                Flipkart label crop
-              </Link>
-              <Link to="/calculator" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                Profit calculator
-              </Link>
-              <Link to="/wholesale-live-stock" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                Wholesale live stock
-              </Link>
-              <Link to="/inventory-management" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                Inventory management
-              </Link>
-              <Link to="/gst-billing" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                GST billing
-              </Link>
-              <Link to="/trending-products" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                Trending products
-              </Link>
-              <Link to="/ai-product-analysis" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                AI product analysis
-              </Link>
               <Link to="/contact" className="rounded-xl px-3 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
                 {t("marketing.contact")}
               </Link>
