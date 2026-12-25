@@ -131,8 +131,10 @@ export function MobileOtpPanel({
         </p>
       )}
 
-      <label className="block text-sm font-medium text-slate-800">
-        Mobile number <span className="text-rose-700">*</span>
+      <div className="block text-sm font-medium text-slate-800">
+        <label htmlFor="mobile-national">
+          Mobile number <span className="text-rose-700">*</span>
+        </label>
         <PhoneNumberField
           countryIso={phoneCountry.iso}
           national={mobile}
@@ -142,9 +144,8 @@ export function MobileOtpPanel({
             if (c.iso !== "IN" && waReady) setChannel("WHATSAPP");
           }}
           onNationalChange={setMobile}
-          className="rounded-xl"
         />
-      </label>
+      </div>
       <p className="text-xs text-slate-500">
         {phoneCountry.iso === "IN"
           ? `${mobile.length}/10 · Do not type 0 or +91 in the number field.`

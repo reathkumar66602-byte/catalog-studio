@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { Calculator, Camera, Chrome, History, MapPin, Package, Scissors, ShieldAlert, Sparkles, TrendingUp } from "lucide-react";
+import { BookOpen, Calculator, Camera, Chrome, History, MapPin, Megaphone, Package, Scissors, ShieldAlert, ShoppingBag, Sparkles, Store, TrendingUp } from "lucide-react";
 import { useI18n } from "../i18n/LanguageProvider";
 import { useAuth } from "../store/auth";
 import type { SubscriptionStatus } from "../types";
@@ -107,6 +107,13 @@ export function DashboardPage() {
     { to: "/analysis", icon: History, label: t("nav.analysis") },
     { to: "/billing-address", icon: MapPin, label: t("nav.billing") },
   ];
+  const firstPlanActions = [
+    { to: "/live-stock", icon: Store, label: t("nav.liveStock") },
+    { to: "/live-stock/orders", icon: ShoppingBag, label: t("nav.wholesaleOrders") },
+    { to: "/promo-campaigns", icon: Megaphone, label: t("nav.promoCampaigns") },
+    { to: "/app-guide", icon: BookOpen, label: t("nav.appGuide") },
+    ...sellerActions,
+  ];
   const seatActions = [
     { to: "/supplier/store", icon: Package, label: t("nav.supplierStore"), permission: "STORE_VIEW" },
     { to: "/supplier/inventory", icon: Package, label: t("nav.supplierInventory"), permission: "PRODUCT_READ" },
@@ -115,7 +122,7 @@ export function DashboardPage() {
     { to: "/supplier/khata", icon: Package, label: "Khata & Stock Book", permission: "KHATA_MANAGE" },
     { to: "/supplier/coupons", icon: Package, label: t("nav.supplierCoupons"), permission: "COUPON_MANAGE" },
   ].filter((item) => storeHasPermission(supplierStore, item.permission));
-  const actions = seatOnly ? seatActions : sellerActions;
+  const actions = seatOnly ? seatActions : awaitingFirstPlan ? firstPlanActions : sellerActions;
 
   const daily = (sales.data?.dailyRevenue || []).map((p) => ({
     date: p.date,
@@ -138,6 +145,42 @@ export function DashboardPage() {
             : t("dash.subtitle")}
         </p>
       </div>
+
+      {awaitingFirstPlan && !seatOnly && (
+        <div className="rounded-2xl border border-teal-200 bg-teal-50 px-5 py-4 text-teal-950">
+          <p className="font-semibold">Welcome to Catalog Studio</p>
+          <p className="mt-2 text-sm leading-relaxed">
+            Browse Live Stock, order from supplier stores, request a promotion, and watch App guide videos before you pick a plan.
+            Each campaign is quoted and paid when you request it. Shoot, product analysis, labels, and opening a supplier store unlock after subscription.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link
+              to="/live-stock"
+              className="inline-flex rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+            >
+              Open Live Stock
+            </Link>
+            <Link
+              to="/promo-campaigns"
+              className="inline-flex rounded-xl border border-teal-700 px-4 py-2.5 text-sm font-semibold text-teal-800 hover:bg-white"
+            >
+              Request a campaign
+            </Link>
+            <Link
+              to="/app-guide"
+              className="inline-flex rounded-xl border border-teal-700 px-4 py-2.5 text-sm font-semibold text-teal-800 hover:bg-white"
+            >
+              Watch App guide
+            </Link>
+            <Link
+              to="/subscription"
+              className="inline-flex rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {t("dash.rechargeCta")}
+            </Link>
+          </div>
+        </div>
+      )}
 
       {needsRecharge && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-amber-950">

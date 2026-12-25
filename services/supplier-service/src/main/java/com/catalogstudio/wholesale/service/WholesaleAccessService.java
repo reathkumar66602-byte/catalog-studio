@@ -31,7 +31,9 @@ public class WholesaleAccessService {
     private final WholesaleStoreMemberRepository memberRepository;
 
     public boolean isLiveStockBuyer(Long userId) {
-        return entitlementClient.accessOf(userId).accessEntitled();
+        // Live Stock browse and buyer checkout are marketplace actions.
+        // A seller subscription is required for paid Catalog Studio tools and store management.
+        return userId != null;
     }
 
     public boolean isSupplier(Long userId) {
@@ -44,17 +46,15 @@ public class WholesaleAccessService {
 
     public void requireLiveStockBuyer(Long userId) {
         if (!isLiveStockBuyer(userId)) {
-            throw ApiException.paymentRequired("An active subscription is required to book wholesale stock.");
+            throw ApiException.unauthorized("Sign in to book wholesale stock.");
         }
     }
 
-    /** Buyer order history and GST bill download after the plan ends. */
+    /** Signed-in buyers can read their own Live Stock orders and GST bills. */
     public void requireLiveStockBuyerRead(Long userId) {
-        EntitlementSnapshot status = entitlementClient.accessOf(userId);
-        if (status.staff() || status.canReadRecords()) {
-            return;
+        if (userId == null) {
+            throw ApiException.unauthorized("Sign in to view wholesale orders.");
         }
-        throw ApiException.paymentRequired("An active subscription is required to book wholesale stock.");
     }
 
     /** Owner / plan holder creating or fully managing under their own subscription. */

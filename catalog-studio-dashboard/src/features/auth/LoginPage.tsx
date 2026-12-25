@@ -76,7 +76,7 @@ export function LoginPage() {
               type={show ? "text" : "password"}
               required
               autoComplete="current-password"
-              className="w-full rounded-md border border-slate-300 px-3 py-2.5 pr-40 outline-none focus:border-teal-700"
+              className="w-full rounded-md border border-slate-300 px-3 py-2.5 pr-28 outline-none focus:border-teal-700 sm:pr-40"
             />
             <button
               type="button"
@@ -132,11 +132,11 @@ export function Field({ label, required, ...props }: InputHTMLAttributes<HTMLInp
 
 export function AccountShell({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex min-h-screen items-start justify-center bg-[#f7f7f7] px-4 py-10 md:py-16">
-      <div className="absolute right-4 top-4">
+    <div className="relative flex min-h-screen items-start justify-center bg-[#f7f7f7] px-3 py-14 md:px-4 md:py-16">
+      <div className="absolute right-3 top-3 md:right-4 md:top-4">
         <LanguageSelect compact />
       </div>
-      <div className="w-full max-w-3xl rounded-lg border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+      <div className="w-full max-w-3xl rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:p-8">
         {children}
       </div>
     </div>

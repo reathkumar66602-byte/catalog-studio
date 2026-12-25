@@ -47,7 +47,6 @@ function Timeline({ order }: { order: WholesaleOrder }) {
 }
 
 export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
-  const planReadOnly = usePlanReadOnly();
   const qc = useQueryClient();
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["ws-buyer-orders"] });
@@ -160,7 +159,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
         </p>
       )}
 
-      {!planReadOnly && canBuyerPay(order.status) && (
+      {canBuyerPay(order.status) && (
         <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
           <p className="font-semibold text-amber-950 dark:text-amber-100">Before payment</p>
           <p className="text-xs text-amber-900 dark:text-amber-200">
@@ -189,7 +188,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
         </div>
       )}
 
-      {!planReadOnly && canBuyerRequestReturn(order.status) && (
+      {canBuyerRequestReturn(order.status) && (
         <div className="space-y-2 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm dark:border-orange-900 dark:bg-orange-950/20">
           <p className="font-semibold">Return / exchange / cancel after dispatch</p>
           <p className="text-xs text-slate-600">Add refund bank details (OTP required). Supplier uses these when initiating refund.</p>
@@ -224,7 +223,7 @@ export function BuyerOrderLifecyclePanel({ order }: { order: WholesaleOrder }) {
         </div>
       )}
 
-      {!planReadOnly && (order.status === "RETURN_REQUESTED" || order.status === "EXCHANGE_REQUESTED") && (
+      {(order.status === "RETURN_REQUESTED" || order.status === "EXCHANGE_REQUESTED") && (
         <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
           <p className="font-semibold">Self-courier the parcel back</p>
           <input className={fieldClass} placeholder="Courier name" value={returnCourier.courierName} onChange={(e) => setReturnCourier({ ...returnCourier, courierName: e.target.value })} />

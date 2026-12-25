@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import type { WholesaleOrder } from "./wholesale";
-import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 
 type ReceiptLine = {
   id: string;
@@ -38,7 +37,6 @@ type DraftLine = {
 export function GoodsReceiptPanel({ order }: { order: WholesaleOrder }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const planReadOnly = usePlanReadOnly();
   const open =
     order.status === "ACCEPTED" ||
     order.status === "DISPATCHED" ||
@@ -140,7 +138,6 @@ export function GoodsReceiptPanel({ order }: { order: WholesaleOrder }) {
       {save.isError && <p className="text-sm text-red-600">{apiErrorMessage(save.error)}</p>}
 
       {retryLines ? (
-        !planReadOnly && (
         <button
           type="button"
           disabled={save.isPending}
@@ -149,9 +146,6 @@ export function GoodsReceiptPanel({ order }: { order: WholesaleOrder }) {
         >
           {t("buyerOrders.retryReceipt")}
         </button>
-        )
-      ) : planReadOnly ? (
-        <p className="text-xs text-slate-500">Goods receipt stays view-only until the plan is recharged.</p>
       ) : (
         <>
           <div className="space-y-3">

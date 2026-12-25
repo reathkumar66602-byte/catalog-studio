@@ -17,9 +17,9 @@ describe("workspace roles", () => {
     expect(hasFeature({ role: "ADMIN" }, "meesho_calculator")).toBe(true);
   });
 
-  it("sends invited store staff to the dashboard instead of Subscription", () => {
+  it("lands signed-in users on the dashboard even before a plan is chosen", () => {
     expect(postAuthDestination({ role: "TEAM_MEMBER", requiresRecharge: true })).toBe("/dashboard");
-    expect(postAuthDestination({ role: "USER", requiresRecharge: true })).toBe("/subscription");
+    expect(postAuthDestination({ role: "USER", requiresRecharge: true })).toBe("/dashboard");
     expect(postAuthDestination({ role: "USER", requiresRecharge: false })).toBe("/dashboard");
   });
 

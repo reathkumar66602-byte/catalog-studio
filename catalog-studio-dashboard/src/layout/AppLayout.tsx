@@ -168,7 +168,10 @@ export function AppLayout() {
 
   const menu = useMemo(() => {
     const staffUser = isStaff(role);
-    const supplierAccess = staffUser || canAccessSupplierWorkspace(access, role, supplierStore);
+    const supplierAccess =
+      staffUser ||
+      canAccessSupplierWorkspace(access, role, supplierStore) ||
+      (!seatOnly && !tutorialOnly);
     // Show every seller tool in the menu; recharge / API gates enforce access.
     // Tutorial SKU is library-only — hide seller / stock / supplier tools.
     // Store seats inherit the owner plan: no Subscription, and only role-allowed supplier tools.
@@ -448,6 +451,15 @@ export function AppLayout() {
                   ? t("trial.bannerToday", { plan: access.plan })
                   : t("trial.bannerDays", { plan: access.plan, days: access.daysRemaining })}{" "}
                 {t("trial.rechargeAfter")}
+              </div>
+            )}
+            {access?.awaitingFirstPlan && !seatOnly && (
+              <div className="mb-4 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
+                Explore Live Stock, place store orders, request a paid campaign, and watch App guide videos now. Seller tools such as Shoot,
+                Analysis, and labels unlock after you choose a plan.{" "}
+                <NavLink to="/subscription" className="font-semibold text-teal-800 underline">
+                  View plans
+                </NavLink>
               </div>
             )}
             {access?.requiresRecharge && !access?.awaitingFirstPlan && !seatOnly && (

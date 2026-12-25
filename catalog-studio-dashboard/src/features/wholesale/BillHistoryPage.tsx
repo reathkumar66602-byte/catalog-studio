@@ -181,7 +181,7 @@ function BillHistoryView({ role }: { role: Role }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      {planReadOnly && <PlanReadOnlyBanner />}
+      {role === "supplier" && planReadOnly && <PlanReadOnlyBanner />}
       {role === "supplier" && <VaultUnlockBanner force={vaultLockedError(history.error)} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

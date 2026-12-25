@@ -1,17 +1,5 @@
 import axios from "axios";
 import { accessNeedsRefresh, refreshAccessToken } from "./session";
-import { isStoreSeatSession } from "../features/wholesale/wholesale";
-
-function storedAccountRole() {
-  try {
-    const raw = localStorage.getItem("cs_user");
-    if (!raw) return "";
-    const parsed = JSON.parse(raw) as { role?: string };
-    return parsed.role || "";
-  } catch {
-    return "";
-  }
-}
 
 const baseURL = import.meta.env.VITE_API_URL || "/api/v1";
 
@@ -81,27 +69,8 @@ api.interceptors.response.use(
         window.location.href = `/login?next=${next}`;
       }
     }
-    if (error.response?.status === 402) {
-      const here = window.location.pathname;
-      const requestUrl = String(error.config?.url || "");
-      const wholesaleCall = requestUrl.includes("/wholesale/");
-      if (
-        !isStoreSeatSession() &&
-        storedAccountRole() !== "TEAM_MEMBER" &&
-        !wholesaleCall &&
-        !here.startsWith("/subscription") &&
-        !here.startsWith("/login") &&
-        here !== "/forgot-password" &&
-        here !== "/reset-password" &&
-        here !== "/register" &&
-        !here.startsWith("/transactions") &&
-        !here.startsWith("/settings") &&
-        !here.startsWith("/billing-address") &&
-        !here.startsWith("/support")
-      ) {
-        window.location.href = "/subscription";
-      }
-    }
+    // 402 means a paid action needs a plan. Keep the seller on the current page
+    // so Live Stock, videos, and menus stay usable; the page shows the upgrade path.
     return Promise.reject(error);
   },
 );

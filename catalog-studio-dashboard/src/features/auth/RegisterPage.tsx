@@ -183,8 +183,10 @@ export function RegisterPage() {
               <Field label={t("register.confirmEmail")} name="confirmEmail" type="email" required autoComplete="email" />
             </div>
             <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <label className="block text-sm font-medium text-slate-800">
-                Mobile number <span className="text-rose-700">*</span>
+              <div className="block text-sm font-medium text-slate-800">
+                <label htmlFor="mobile-national">
+                  Mobile number <span className="text-rose-700">*</span>
+                </label>
                 <PhoneNumberField
                   countryIso={phoneCountry.iso}
                   national={mobile}
@@ -200,7 +202,7 @@ export function RegisterPage() {
                     if (error) setError("");
                   }}
                 />
-              </label>
+              </div>
               <p className="text-xs text-slate-500">
                 {phoneCountry.iso === "IN"
                   ? `${mobile.length}/10 digits · Do not type 0 or +91 again.`
@@ -250,7 +252,7 @@ export function RegisterPage() {
                     minLength={8}
                     maxLength={72}
                     autoComplete="new-password"
-                    className="w-full rounded-md border border-slate-300 px-3 py-2.5 pr-40 outline-none focus:border-teal-700"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2.5 pr-28 outline-none focus:border-teal-700 sm:pr-40"
                   />
                   <button
                     type="button"

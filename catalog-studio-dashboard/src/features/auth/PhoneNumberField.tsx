@@ -29,7 +29,7 @@ export function PhoneNumberField({
   const country = useMemo(() => findPhoneCountry(countryIso), [countryIso]);
 
   return (
-    <div className={`mt-1 flex overflow-hidden rounded-md border border-slate-300 bg-white focus-within:border-teal-700 ${className}`}>
+    <div className={`mt-1 flex min-w-0 flex-row items-stretch gap-2 ${className}`}>
       <label className="sr-only" htmlFor={`${id}-country`}>
         Country code
       </label>
@@ -42,7 +42,7 @@ export function PhoneNumberField({
           onCountryChange(next);
           onNationalChange(normalizeNationalNumber(national, next));
         }}
-        className="max-w-[9.5rem] shrink-0 border-0 border-r border-slate-200 bg-slate-50 py-2.5 pl-2 pr-1 text-sm outline-none disabled:opacity-60"
+        className="w-[7.25rem] shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-2.5 text-sm outline-none focus:border-teal-700 disabled:opacity-60 sm:w-[9.25rem] sm:px-3"
         aria-label="Country code"
       >
         {PHONE_COUNTRIES.map((c) => (
@@ -51,9 +51,6 @@ export function PhoneNumberField({
           </option>
         ))}
       </select>
-      <span className="flex items-center bg-slate-50 px-2 text-sm font-medium text-slate-600" aria-hidden>
-        +{country.dial}
-      </span>
       <input
         id={id}
         value={national}
@@ -63,8 +60,10 @@ export function PhoneNumberField({
         inputMode="numeric"
         autoComplete="tel-national"
         required
+        maxLength={country.nationalLength}
         placeholder={country.iso === "IN" ? "10-digit mobile" : "Mobile number"}
-        className="min-w-0 flex-1 border-0 bg-white px-3 py-2.5 text-sm outline-none disabled:opacity-60"
+        aria-label={country.iso === "IN" ? "10-digit mobile" : "Mobile number"}
+        className="min-w-0 w-full flex-1 rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-700 disabled:opacity-60"
       />
     </div>
   );

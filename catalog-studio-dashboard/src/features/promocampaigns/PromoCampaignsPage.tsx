@@ -461,7 +461,7 @@ export function PromoCampaignsPage() {
       <header>
         <h1 className="text-2xl font-semibold text-slate-900">Promotions</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Tell customers about your offer. Catalog Studio reviews it, you pay, then we send only to opted-in customers.
+          Tell customers about your offer. Catalog Studio reviews it, you pay for that campaign, then we send only to opted-in customers. A seller subscription is not required.
         </p>
         <ol className="mt-4 grid gap-2 sm:grid-cols-5">
           {JOURNEY_STEPS.map((step, index) => (

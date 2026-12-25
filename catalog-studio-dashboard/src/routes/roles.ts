@@ -22,26 +22,25 @@ export function hasFeature(
   return user.enabledFeatures.includes(feature);
 }
 
-/** Store staff created by invite should land in the workspace, not the seller plan page. */
+/** After login, land in the workspace so sellers can see Live Stock, videos, and orders. */
 export function postAuthDestination(
   user: { role?: string | null; requiresRecharge?: boolean } | null | undefined,
   fallback = "/dashboard",
 ) {
   if (!user) return fallback;
-  if (user.role === "TEAM_MEMBER") return fallback;
-  return user.requiresRecharge ? "/subscription" : fallback;
+  return fallback;
 }
 
 /**
- * After login, invited USER accounts may still need a store lookup.
- * Sellers with requiresRecharge keep the existing Subscription landing.
+ * After login, invited USER accounts may still need a store lookup so seat
+ * sessions stay inside the store workspace.
  */
 export async function resolvePostAuthDestination(
   user: { role?: string | null; requiresRecharge?: boolean } | null | undefined,
   fallback = "/dashboard",
 ) {
   const dest = postAuthDestination(user, fallback);
-  if (!user || user.role === "TEAM_MEMBER" || !user.requiresRecharge) {
+  if (!user || user.role === "TEAM_MEMBER") {
     return dest;
   }
   try {
@@ -52,10 +51,9 @@ export async function resolvePostAuthDestination(
       | undefined;
     if (store?.memberRole && store.memberRole !== "OWNER") {
       markStoreSeatSession(true);
-      return fallback;
     }
   } catch {
-    /* Keep the seller recharge destination when the account is not a store seat. */
+    /* Seller workspace stays the landing page when the account is not a store seat. */
   }
   return dest;
 }

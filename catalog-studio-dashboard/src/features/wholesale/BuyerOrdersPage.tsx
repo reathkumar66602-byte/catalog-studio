@@ -13,8 +13,6 @@ import {
   deliveryAddressPayload,
   type DeliveryAddressForm,
 } from "./DeliveryAddressFields";
-import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
-import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import {
   canBuyerCancel,
   formatDateTime,
@@ -27,7 +25,6 @@ import {
 export function BuyerOrdersPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const planReadOnly = usePlanReadOnly();
   const [page, setPage] = useState(0);
 
   const orders = useQuery({
@@ -56,7 +53,6 @@ export function BuyerOrdersPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      {planReadOnly && <PlanReadOnlyBanner />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{t("buyerOrders.title")}</h1>
@@ -166,7 +162,7 @@ export function BuyerOrdersPage() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span />
-            {!planReadOnly && canBuyerCancel(order.status) && (
+            {canBuyerCancel(order.status) && (
               <button
                 type="button"
                 disabled={cancel.isPending}
@@ -183,8 +179,7 @@ export function BuyerOrdersPage() {
           {order.buyerAddress ? (
             <p className="text-xs text-slate-600">Delivery address: {order.buyerAddress}</p>
           ) : null}
-          {!planReadOnly &&
-            (order.status === "PLACED" ||
+          {(order.status === "PLACED" ||
               ((order.status === "ACCEPTED" ||
                 order.status === "PAYMENT_SUBMITTED" ||
                 order.status === "READY_FOR_DISPATCH") &&

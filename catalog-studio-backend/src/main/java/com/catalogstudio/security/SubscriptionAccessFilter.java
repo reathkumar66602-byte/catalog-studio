@@ -29,6 +29,9 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             "/api/v1/site",
             "/api/v1/files",
             "/api/v1/campaign-content",
+            // Promotions are billed per approved request. Sign-in, ownership,
+            // admin review, and Cashfree payment still apply; a seller plan does not.
+            "/api/v1/promo-campaigns",
             "/api/v1/referrals",
             "/api/v1/places",
             "/api/v1/admin",
@@ -69,7 +72,9 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-        if (access.accessReadable() && isReadMethod(request.getMethod())) {
+        // Unpaid and expired sellers may browse the workspace. Paid seller writes stay locked.
+        // Pay-per-use promotion requests are exempt above, because each campaign is charged separately.
+        if (isReadMethod(request.getMethod())) {
             filterChain.doFilter(request, response);
             return;
         }
