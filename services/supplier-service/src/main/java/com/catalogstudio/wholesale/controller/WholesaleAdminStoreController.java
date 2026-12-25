@@ -2,9 +2,13 @@ package com.catalogstudio.wholesale.controller;
 
 import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.security.SecurityUtils;
+import com.catalogstudio.wholesale.crypto.StoreVaultService;
 import com.catalogstudio.wholesale.dto.AdminStoreSummaryResponse;
 import com.catalogstudio.wholesale.dto.StoreSeatRequestResponse;
+import com.catalogstudio.wholesale.dto.StoreVaultBreakGlassRedeemRequest;
+import com.catalogstudio.wholesale.dto.StoreVaultStatusResponse;
 import com.catalogstudio.wholesale.service.WholesaleStoreSeatService;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class WholesaleAdminStoreController {
 
     private final WholesaleStoreSeatService seatService;
+    private final StoreVaultService vaultService;
 
     @GetMapping("/stores")
     public ApiResponse<Page<AdminStoreSummaryResponse>> stores(
@@ -55,6 +60,16 @@ public class WholesaleAdminStoreController {
         return ApiResponse.ok(
                 "Store seat limit updated",
                 seatService.updateSeatLimit(storeNumber, limit, SecurityUtils.currentUserId()));
+    }
+
+    @PostMapping("/stores/{storeNumber}/vault/break-glass")
+    public ApiResponse<StoreVaultStatusResponse> redeemBreakGlass(
+            @PathVariable long storeNumber,
+            @Valid @RequestBody StoreVaultBreakGlassRedeemRequest request
+    ) {
+        return ApiResponse.ok(
+                "Support grant accepted. This store stays unlocked until the grant expires.",
+                vaultService.redeemBreakGlass(storeNumber, SecurityUtils.currentUserId(), request.grantCode()));
     }
 
     @GetMapping("/seat-requests")

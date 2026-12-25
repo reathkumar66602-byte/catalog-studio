@@ -35,24 +35,34 @@ public class BillingLedgerController {
                     COALESCE(SUM(o.igst_amount) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_igst,
                     COALESCE(SUM(o.grand_total) FILTER (WHERE o.bill_amounts_enc IS NULL), 0) AS total_billed,
                     COUNT(o.id) FILTER (WHERE o.bill_amounts_enc IS NOT NULL) AS sealed_bills,
-                    (SELECT COALESCE(SUM(p.current_balance), 0)
+                    (SELECT COALESCE(SUM(p.current_balance) FILTER (WHERE p.party_amounts_enc IS NULL), 0)
                      FROM wholesale_parties p
                      JOIN wholesale_stores ps ON ps.id = p.store_id
-                     WHERE ps.owner_user_id = ?) AS total_receivable
+                     WHERE ps.owner_user_id = ?) AS total_receivable,
+                    (SELECT COUNT(p.id)
+                     FROM wholesale_parties p
+                     JOIN wholesale_stores ps ON ps.id = p.store_id
+                     WHERE ps.owner_user_id = ? AND p.party_amounts_enc IS NOT NULL) AS sealed_khata
                 FROM wholesale_stores s
                 LEFT JOIN wholesale_orders o
                   ON o.store_id = s.id AND o.status IN ('ACCEPTED', 'FULFILLED')
                 WHERE s.owner_user_id = ?
-                """, userId, userId);
+                """, userId, userId, userId);
         Object sealed = row.get("sealed_bills");
         boolean vaultSealed = sealed instanceof Number number && number.longValue() > 0;
+        Object sealedKhata = row.get("sealed_khata");
+        boolean khataSealed = sealedKhata instanceof Number number && number.longValue() > 0;
         row.put("vault_sealed", vaultSealed);
+        row.put("khata_sealed", khataSealed);
         if (vaultSealed) {
             row.put("total_taxable", null);
             row.put("total_cgst", null);
             row.put("total_sgst", null);
             row.put("total_igst", null);
             row.put("total_billed", null);
+        }
+        if (khataSealed) {
+            row.put("total_receivable", null);
         }
         return ApiResponse.ok(row);
     }

@@ -41,4 +41,10 @@ public class StoreVaultKey {
 
     @Column(name = "rotated_at")
     private Instant rotatedAt;
+
+    @Column(name = "rotation_required", nullable = false)
+    private boolean rotationRequired;
+
+    @Column(name = "rotation_reason", length = 80)
+    private String rotationReason;
 }

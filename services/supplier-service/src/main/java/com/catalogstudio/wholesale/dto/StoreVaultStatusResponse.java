@@ -1,5 +1,7 @@
 package com.catalogstudio.wholesale.dto;
 
+import java.time.Instant;
+
 public record StoreVaultStatusResponse(
         boolean hasStore,
         boolean owner,
@@ -9,4 +11,10 @@ public record StoreVaultStatusResponse(
         long sealedBills,
         long pendingPlaintextBills,
         boolean numericTotalsCleared,
-        String proofHint) {}
+        String proofHint,
+        long recoveryCodesRemaining,
+        boolean rotationRequired,
+        String rotationReason,
+        boolean breakGlassActive,
+        Instant breakGlassExpiresAt,
+        boolean sharedUnlockCache) {}

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, History, Plus, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
 import { StoreWorkspaceNotice, storeHttpStatus } from "./StoreWorkspaceNotice";
+import { VaultUnlockBanner, vaultLockedError } from "../settings/VaultUnlockBanner";
 import type { WholesaleStore } from "./wholesale";
 import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
 import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
@@ -178,6 +179,7 @@ export function SupplierKhataLedgerPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       {planReadOnly && <PlanReadOnlyBanner />}
+      {tab === "khata" && <VaultUnlockBanner force={vaultLockedError(parties.error) || vaultLockedError(entries.error)} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Party Khata &amp; Stock Book</h1>

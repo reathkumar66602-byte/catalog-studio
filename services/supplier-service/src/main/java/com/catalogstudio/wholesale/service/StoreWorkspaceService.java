@@ -60,6 +60,25 @@ public class StoreWorkspaceService {
     }
 
     @Transactional(readOnly = true)
+    public StoreWorkspace requireVisibleAny(Long userId, StorePermission... permissions) {
+        accessService.requireSupplierAccess(userId);
+        StoreWorkspace workspace = findWorkspace(userId)
+                .orElseThrow(() -> ApiException.notFound("Create your store first"));
+        if (workspace.hidden()) {
+            throw ApiException.forbidden(
+                    "This store is closed. Data is retained until the scheduled purge date and is no longer available.");
+        }
+        if (permissions != null) {
+            for (StorePermission permission : permissions) {
+                if (permission != null && workspace.can(permission)) {
+                    return workspace;
+                }
+            }
+        }
+        throw ApiException.forbidden("You do not have permission for this store action.");
+    }
+
+    @Transactional(readOnly = true)
     public StoreWorkspace requireWritable(Long userId, StorePermission permission) {
         StoreWorkspace workspace = requireVisible(userId, permission);
         accessService.requireWritableAccess(userId);

@@ -81,6 +81,10 @@ public class BillAmountCrypto {
     }
 
     private void revealOrder(WholesaleOrder order) {
+        if (vault.rewrapping()) {
+            order.markAmountsReadable(true);
+            return;
+        }
         if (!StringUtils.hasText(order.storedBillAmountsEnc())) {
             order.markAmountsReadable(true);
             return;
@@ -95,6 +99,10 @@ public class BillAmountCrypto {
     }
 
     private void revealItem(WholesaleOrderItem item) {
+        if (vault.rewrapping()) {
+            item.markAmountsReadable(true);
+            return;
+        }
         if (!StringUtils.hasText(item.storedItemAmountsEnc())) {
             item.markAmountsReadable(true);
             return;

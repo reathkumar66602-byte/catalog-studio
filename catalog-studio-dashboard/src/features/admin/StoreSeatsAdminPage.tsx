@@ -40,6 +40,7 @@ export function StoreSeatsAdminPage() {
   const [message, setMessage] = useState("Please reply to this email so we can confirm extra staff seats and share a payment link.");
   const [quote, setQuote] = useState<Record<string, { amount: string; description: string; expiryHours: string; extraEmails: string; sendOwner: boolean; sendStore: boolean }>>({});
   const [limitByStore, setLimitByStore] = useState<Record<number, string>>({});
+  const [grantByStore, setGrantByStore] = useState<Record<number, string>>({});
   const [notice, setNotice] = useState("");
 
   const stores = useQuery({
@@ -108,6 +109,15 @@ export function StoreSeatsAdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-seat-requests"] });
     },
   });
+  const redeemGrant = useMutation({
+    mutationFn: (store: AdminStore) =>
+      api.post(`/wholesale/admin/stores/${store.storeNumber}/vault/break-glass`, {
+        grantCode: (grantByStore[store.storeNumber] || "").trim(),
+      }),
+    onSuccess: async () => {
+      setNotice("Support grant accepted. This store stays unlocked until the grant expires. Ask the owner to rotate the bill key afterwards.");
+    },
+  });
   const updateLimit = useMutation({
     mutationFn: (store: AdminStore) =>
       api.put(`/wholesale/admin/stores/${store.storeNumber}/seat-limit`, {
@@ -145,10 +155,10 @@ export function StoreSeatsAdminPage() {
         )}
       </div>
       {notice && <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900">{notice}</p>}
-      {(contact.isError || payLink.isError || refreshPay.isError || applySeats.isError || reject.isError || updateLimit.isError) && (
+      {(contact.isError || payLink.isError || refreshPay.isError || applySeats.isError || reject.isError || updateLimit.isError || redeemGrant.isError) && (
         <p className="text-sm text-red-600">
           {apiErrorMessage(
-            contact.error || payLink.error || refreshPay.error || applySeats.error || reject.error || updateLimit.error,
+            contact.error || payLink.error || refreshPay.error || applySeats.error || reject.error || updateLimit.error || redeemGrant.error,
           )}
         </p>
       )}
@@ -364,6 +374,23 @@ export function StoreSeatsAdminPage() {
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
               >
                 Increase / update seats
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                value={grantByStore[store.storeNumber] || ""}
+                onChange={(e) => setGrantByStore((prev) => ({ ...prev, [store.storeNumber]: e.target.value }))}
+                placeholder="Owner support grant code"
+                className="min-w-[16rem] flex-1 rounded-lg border px-2 py-1.5 text-xs"
+                autoComplete="off"
+              />
+              <button
+                type="button"
+                onClick={() => redeemGrant.mutate(store)}
+                disabled={redeemGrant.isPending || !(grantByStore[store.storeNumber] || "").trim()}
+                className="rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+              >
+                Redeem support grant
               </button>
             </div>
           </div>

@@ -2,11 +2,14 @@ package com.catalogstudio.wholesale.service;
 
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.wholesale.dto.PageResponse;
+import com.catalogstudio.wholesale.crypto.StoreVaultService;
 import com.catalogstudio.wholesale.entity.WholesaleParty;
 import com.catalogstudio.wholesale.entity.WholesalePartyEntry;
 import com.catalogstudio.wholesale.entity.WholesalePartyEntry.EntryType;
+import com.catalogstudio.wholesale.entity.WholesalePartyPendingPost;
 import com.catalogstudio.wholesale.entity.WholesaleStore;
 import com.catalogstudio.wholesale.repository.WholesalePartyEntryRepository;
+import com.catalogstudio.wholesale.repository.WholesalePartyPendingPostRepository;
 import com.catalogstudio.wholesale.repository.WholesalePartyRepository;
 import com.catalogstudio.wholesale.repository.WholesaleStoreRepository;
 import com.catalogstudio.wholesale.security.StorePermission;
@@ -37,9 +40,11 @@ public class WholesalePartyKhataService {
 
     private final WholesalePartyRepository partyRepository;
     private final WholesalePartyEntryRepository entryRepository;
+    private final WholesalePartyPendingPostRepository pendingPostRepository;
     private final WholesaleStoreRepository storeRepository;
     private final WholesaleAccessService accessService;
     private final StoreWorkspaceService workspaceService;
+    private final StoreVaultService vaultService;
 
     @Transactional(readOnly = true)
     public List<PartyRow> listParties(Long supplierUserId) {
@@ -82,6 +87,10 @@ public class WholesalePartyKhataService {
         WholesaleStore store = requireWritableStore(supplierUserId);
         WholesaleParty party = partyRepository.findByUuidAndStoreId(partyUuid, store.getId())
                 .orElseThrow(() -> ApiException.notFound("Party not found"));
+        if (vaultService.sealingEnabled(store.getId()) && !vaultService.unlocked(store.getId())
+                && StringUtils.hasText(party.storedPartyAmountsEnc())) {
+            throw StoreVaultService.locked();
+        }
 
         EntryType type;
         try {
@@ -118,6 +127,19 @@ public class WholesalePartyKhataService {
                 .build());
 
         return toEntryRow(saved);
+    }
+
+    @Transactional
+    public void queueLockedCreditBill(Long supplierUserId, UUID partyUuid, BigDecimal amount, String referenceId, String note) {
+        WholesaleStore store = requireWritableStore(supplierUserId);
+        WholesalePartyPendingPost post = new WholesalePartyPendingPost();
+        post.setStoreId(store.getId());
+        post.setPartyUuid(partyUuid);
+        post.setAmount(money(amount));
+        post.setReferenceId(trimToNull(referenceId));
+        post.setNote(trimToNull(note));
+        post.setActorUserId(supplierUserId);
+        pendingPostRepository.save(post);
     }
 
     @Transactional(readOnly = true)

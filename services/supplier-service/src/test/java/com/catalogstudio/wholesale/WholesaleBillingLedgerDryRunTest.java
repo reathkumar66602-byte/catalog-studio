@@ -103,7 +103,9 @@ class WholesaleBillingLedgerDryRunTest {
             return e;
         });
 
-        WholesalePartyKhataService service = new WholesalePartyKhataService(partyRepo, entryRepo, storeRepo, access, workspace);
+        WholesalePartyKhataService service = new WholesalePartyKhataService(
+                partyRepo, entryRepo, mock(com.catalogstudio.wholesale.repository.WholesalePartyPendingPostRepository.class),
+                storeRepo, access, workspace, mock(com.catalogstudio.wholesale.crypto.StoreVaultService.class));
         PartyRow created = service.createParty(99L, new CreatePartyRequest(
                 "Ramesh Garments", "9876543210", null, "19AAAAA0000A1Z5", "Kolkata", new BigDecimal("500.00")));
         assertEquals(new BigDecimal("500.00"), created.currentBalance());

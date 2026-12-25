@@ -9,4 +9,8 @@ public interface WholesalePartyEntryRepository extends JpaRepository<WholesalePa
 
     Page<WholesalePartyEntry> findByStoreIdAndPartyIdOrderByCreatedAtDesc(
             Long storeId, Long partyId, Pageable pageable);
+
+    Page<WholesalePartyEntry> findByStoreIdAndEntryAmountsEncIsNull(Long storeId, Pageable pageable);
+
+    Page<WholesalePartyEntry> findByStoreId(Long storeId, Pageable pageable);
 }

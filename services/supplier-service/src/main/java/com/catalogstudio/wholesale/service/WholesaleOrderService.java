@@ -338,15 +338,27 @@ public class WholesaleOrderService {
                 supplierUserId);
 
         if (creditSale) {
-            partyKhataService.recordEntry(
-                    supplierUserId,
-                    request.partyId(),
-                    new RecordEntryRequest(
-                            "DEBIT_BILL",
-                            bill.grandTotal(),
-                            null,
-                            order.getOrderNumber(),
-                            "Auto from shop bill"));
+            try {
+                partyKhataService.recordEntry(
+                        supplierUserId,
+                        request.partyId(),
+                        new RecordEntryRequest(
+                                "DEBIT_BILL",
+                                bill.grandTotal(),
+                                null,
+                                order.getOrderNumber(),
+                                "Auto from shop bill"));
+            } catch (com.catalogstudio.common.exception.ApiException ex) {
+                if (!"STORE_VAULT_LOCKED".equals(ex.getCode())) {
+                    throw ex;
+                }
+                partyKhataService.queueLockedCreditBill(
+                        supplierUserId,
+                        request.partyId(),
+                        bill.grandTotal(),
+                        order.getOrderNumber(),
+                        "Auto from shop bill");
+            }
         }
 
         refreshProducts(cart.productIds());

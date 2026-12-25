@@ -58,7 +58,29 @@ class StoreVaultCryptoTest {
         byte[] cipher = new byte[packed.length];
         System.arraycopy(stored, prefix.length, cipher, 0, packed.length);
         assertArrayEquals(pdf, AesGcm.decrypt(dek, cipher));
-        assertEquals(32, Base64.getUrlDecoder().decode(
+        assertEquals(32, Base64.getDecoder().decode(
                 StoreVaultService.normalize(StoreVaultService.newVaultKey()).substring(4)).length);
+    }
+
+    @Test
+    void recoveryCodeWrapsDekAndHashDoesNotRevealCode() {
+        String recovery = StoreVaultService.newPrefixedKey("CSRC");
+        byte[] salt = "recovery-salt-16".getBytes(StandardCharsets.US_ASCII);
+        byte[] dek = AesGcm.randomKey();
+        String wrapped = AesGcm.wrapKey(StoreVaultService.derive(recovery, salt, 20_000), dek);
+        assertArrayEquals(dek, AesGcm.unwrapKey(StoreVaultService.derive(recovery, salt, 20_000), wrapped));
+        assertNotEquals(recovery, StoreVaultService.hashCode(recovery));
+        assertEquals(StoreVaultService.hashCode(recovery), StoreVaultService.hashCode(recovery.replace("-", "")));
+        assertThrows(RuntimeException.class, () ->
+                AesGcm.unwrapKey(StoreVaultService.derive("CSRC-WRONG-CODE-0001", salt, 20_000), wrapped));
+    }
+
+    @Test
+    void khataPayloadRoundTrip() {
+        byte[] dek = AesGcm.randomKey();
+        String sealed = KhataAmountCrypto.encrypt(dek, 4L, "{\"currentBalance\":\"250.00\"}");
+        assertTrue(sealed.startsWith("enc:v4:k4:"));
+        assertEquals("{\"currentBalance\":\"250.00\"}", KhataAmountCrypto.decrypt(dek, sealed));
+        assertNotEquals("250.00", sealed);
     }
 }
