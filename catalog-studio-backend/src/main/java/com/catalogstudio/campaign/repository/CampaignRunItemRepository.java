@@ -19,6 +19,18 @@ public interface CampaignRunItemRepository extends JpaRepository<CampaignRunItem
 
     List<CampaignRunItem> findByCampaignRunIdAndStatus(Long campaignRunId, ItemStatus status);
 
+    @EntityGraph(attributePaths = {"campaignRun", "user", "campaignRun.tipVideo"})
+    List<CampaignRunItem> findWithUserByCampaignRunIdAndStatus(Long campaignRunId, ItemStatus status);
+
+    @Query("""
+            select i.campaignRun.id
+            from CampaignRunItem i
+            where i.status = com.catalogstudio.campaign.entity.CampaignRunItem.ItemStatus.PENDING
+            group by i.campaignRun.id
+            order by i.campaignRun.id
+            """)
+    List<Long> findPendingRunIds();
+
     @Query("""
             select i.user.id, count(i)
             from CampaignRunItem i

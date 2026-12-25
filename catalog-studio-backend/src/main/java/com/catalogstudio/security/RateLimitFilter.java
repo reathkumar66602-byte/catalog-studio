@@ -37,6 +37,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
+        if (path.startsWith("/api/v1/campaign-content/")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         boolean strictAuth = path.startsWith("/api/v1/auth/")
                 && !path.equals("/api/v1/auth/providers")
                 && !path.equals("/api/v1/auth/logout")

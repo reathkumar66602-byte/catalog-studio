@@ -30,9 +30,10 @@ public class ExpiringSubscriptionAdminController {
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "ALL") String category,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "endDate,asc") String sort
     ) {
-        return ApiResponse.ok(expiringSubscriptionAdminService.list(q, category, page, size));
+        return ApiResponse.ok(expiringSubscriptionAdminService.list(q, category, page, size, sort));
     }
 
     @PostMapping("/{id}/notify")
@@ -46,9 +47,10 @@ public class ExpiringSubscriptionAdminController {
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "ALL") String category,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "endDate,asc") String sort
     ) {
-        ExpiryNotifyResult result = expiringSubscriptionAdminService.notifyPage(q, category, page, size);
+        ExpiryNotifyResult result = expiringSubscriptionAdminService.notifyPage(q, category, page, size, sort);
         return ApiResponse.ok(result.message(), result);
     }
 }

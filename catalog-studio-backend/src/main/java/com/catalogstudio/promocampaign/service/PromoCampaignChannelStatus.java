@@ -3,6 +3,7 @@ package com.catalogstudio.promocampaign.service;
 import com.catalogstudio.campaign.service.SmsOutboundService;
 import com.catalogstudio.campaign.service.WhatsAppOutboundService;
 import com.catalogstudio.config.CatalogStudioProperties;
+import com.catalogstudio.email.campaigns.ZohoCampaignsSendService;
 import com.catalogstudio.promocampaign.dto.PromoCampaignQuoteResponse.ChannelCapability;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.Channel;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ public class PromoCampaignChannelStatus {
     private final CatalogStudioProperties properties;
     private final WhatsAppOutboundService whatsAppOutboundService;
     private final SmsOutboundService smsOutboundService;
+    private final ZohoCampaignsSendService zohoCampaignsSendService;
 
     public List<ChannelCapability> capabilities() {
         List<ChannelCapability> list = new ArrayList<>();
@@ -55,7 +57,7 @@ public class PromoCampaignChannelStatus {
             return new ChannelCapability(
                     Channel.EMAIL.name(),
                     "READY",
-                    "Ready to send promotional emails to your audience.");
+                    "Ready to send promotional emails through Zoho Campaigns.");
         }
         return new ChannelCapability(
                 Channel.EMAIL.name(),
@@ -94,6 +96,6 @@ public class PromoCampaignChannelStatus {
 
     private boolean emailReady() {
         CatalogStudioProperties.Mail mail = properties.mail();
-        return mail != null && mail.enabled();
+        return mail != null && mail.enabled() && zohoCampaignsSendService.configured();
     }
 }

@@ -86,15 +86,11 @@ public class GeminiSupportClient implements SupportAiClient {
                     || !StringUtils.hasText(kbContext);
             boolean groundedMarker = startsWithIgnoreCase(trimmed, "GROUNDED:");
             String cleaned = stripConfidenceMarker(trimmed);
-            boolean suggest = uncertain
-                    || cleaned.toLowerCase().contains("support ticket")
-                    || cleaned.toLowerCase().contains("create a ticket")
-                    || cleaned.toLowerCase().contains("create a support ticket");
-            boolean confident = groundedMarker && !uncertain && !suggest && cleaned.length() > 40;
+            boolean confident = groundedMarker && !uncertain && cleaned.length() > 40;
             if (uncertain || !StringUtils.hasText(kbContext)) {
                 return AiReply.escalate(StringUtils.hasText(cleaned) ? cleaned : SupportAiPrompts.escalateMessage(locale));
             }
-            return new AiReply(cleaned, confident, suggest || !confident);
+            return new AiReply(cleaned, confident, !confident);
         } catch (Exception ex) {
             log.warn("Gemini support reply error: {}", ex.toString());
             throw new IllegalStateException("Gemini request failed", ex);

@@ -218,9 +218,20 @@ catalogstudio:
     base-url: ${MEESHO_PANEL_BASE_URL:https://supplier.meesho.com}
     live-auth-required: ${MEESHO_PANEL_LIVE_AUTH_REQUIRED:false}
   campaign:
-    # Keep low for Zoho SMTP; raise only when MAIL_PROVIDER=zeptomail for bulk.
+    # WhatsApp/SMS still drain in small batches. Email campaigns go out through Zoho Campaigns.
     dispatch-delay-ms: ${CAMPAIGN_DISPATCH_DELAY_MS:60000}
     batch-size: ${CAMPAIGN_BATCH_SIZE:8}
+    content-cleanup-ms: ${CAMPAIGN_CONTENT_CLEANUP_MS:3600000}
+  zoho-campaigns:
+    enabled: ${ZOHO_CAMPAIGNS_ENABLED:true}
+    client-id: ${ZOHO_CAMPAIGNS_CLIENT_ID:}
+    client-secret: ${ZOHO_CAMPAIGNS_CLIENT_SECRET:}
+    refresh-token: ${ZOHO_CAMPAIGNS_REFRESH_TOKEN:}
+    accounts-url: ${ZOHO_CAMPAIGNS_ACCOUNTS_URL:https://accounts.zoho.in}
+    api-base-url: ${ZOHO_CAMPAIGNS_API_BASE_URL:https://campaigns.zoho.in/api/v1.1}
+    from-email: ${ZOHO_CAMPAIGNS_FROM_EMAIL:support@catalogstudio.in}
+    from-name: ${ZOHO_CAMPAIGNS_FROM_NAME:Catalog Studio}
+    topic-id: ${ZOHO_CAMPAIGNS_TOPIC_ID:}
   wholesale:
     bill-retention-days: ${WHOLESALE_BILL_RETENTION_DAYS:2190}
     bill-purge-cron: ${WHOLESALE_BILL_PURGE_CRON:0 15 4 * * *}

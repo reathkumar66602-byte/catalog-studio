@@ -114,7 +114,7 @@ export function apiErrorCode(error: unknown): string | undefined {
   return typeof data.code === "string" && data.code.trim() ? data.code.trim() : undefined;
 }
 
-export function apiErrorMessage(error: unknown, fallback = "Something went wrong") {
+export function apiErrorMessage(error: unknown, fallback = "We could not complete this request. Please try again.") {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
       if (error.code === "ECONNABORTED") {
@@ -131,6 +131,9 @@ export function apiErrorMessage(error: unknown, fallback = "Something went wrong
       return data.errors.map((item) => item.message).filter(Boolean).join(" ") || data.message || fallback;
     }
     const raw = data?.message || fallback;
+    if (/^something went wrong\.?$/i.test(raw.trim())) {
+      return fallback;
+    }
     // Never dump raw Meta/MSG91 JSON into the UI.
     if (/OAuthException|Invalid parameter|fbtrace_id|messaging_product/i.test(raw)) {
       return "WhatsApp could not send the OTP. Use SMS for mobile verification (email OTP is separate).";

@@ -11,6 +11,7 @@ import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.subscription.entity.Subscription;
 import com.catalogstudio.subscription.entity.SubscriptionExpiryNotice;
 import com.catalogstudio.subscription.repository.SubscriptionExpiryNoticeRepository;
+import com.catalogstudio.subscription.repository.SubscriptionExpiringQueryRepository;
 import com.catalogstudio.subscription.repository.SubscriptionRepository;
 import com.catalogstudio.subscription.service.SubscriptionExpiryWindows;
 import com.catalogstudio.user.entity.User;
@@ -44,6 +45,7 @@ public class ExpiringSubscriptionAdminService {
     private static final int BULK_NOTIFY_CAP = 50;
 
     private final SubscriptionRepository subscriptionRepository;
+    private final SubscriptionExpiringQueryRepository expiringQueryRepository;
     private final SubscriptionExpiryNoticeRepository noticeRepository;
     private final UserRepository userRepository;
     private final SupplierStoreOwnerClient storeOwnerClient;
@@ -52,49 +54,31 @@ public class ExpiringSubscriptionAdminService {
     private final CatalogStudioProperties properties;
 
     @Transactional(readOnly = true)
-    public Page<ExpiringSubscriptionRow> list(String q, String category, int page, int size) {
+    public Page<ExpiringSubscriptionRow> list(String q, String category, int page, int size, String sort) {
         String normalized = SubscriptionExpiryWindows.normalizeCategory(category);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         LocalDate today = LocalDate.now();
-        String query = StringUtils.hasText(q) ? q.trim() : null;
-        Set<Long> storeOwners = loadStoreOwners();
+        String query = StringUtils.hasText(q) ? q.trim() : "";
+        SortSpec sortSpec = parseSort(sort);
+        boolean categorySort = "category".equals(sortSpec.field());
+        Set<Long> storeOwners = loadStoreOwners(!"ALL".equals(normalized) || categorySort);
         PageRequest pageable = PageRequest.of(safePage, safeSize);
-        Page<Object[]> rows;
-        if ("STORE".equals(normalized)) {
-            if (storeOwners.isEmpty()) {
-                return new PageImpl<>(List.of(), pageable, 0);
-            }
-            rows = subscriptionRepository.findExpiringPaidForStoreOwners(
-                    today,
-                    SubscriptionExpiryWindows.monthlyUntil(today),
-                    SubscriptionExpiryWindows.longTermUntil(today),
-                    query,
-                    storeOwners,
-                    pageable);
-        } else if ("SELLER".equals(normalized)) {
-            rows = storeOwners.isEmpty()
-                    ? subscriptionRepository.findExpiringPaid(
-                            today,
-                            SubscriptionExpiryWindows.monthlyUntil(today),
-                            SubscriptionExpiryWindows.longTermUntil(today),
-                            query,
-                            pageable)
-                    : subscriptionRepository.findExpiringPaidExcludingStoreOwners(
-                            today,
-                            SubscriptionExpiryWindows.monthlyUntil(today),
-                            SubscriptionExpiryWindows.longTermUntil(today),
-                            query,
-                            storeOwners,
-                            pageable);
-        } else {
-            rows = subscriptionRepository.findExpiringPaid(
-                    today,
-                    SubscriptionExpiryWindows.monthlyUntil(today),
-                    SubscriptionExpiryWindows.longTermUntil(today),
-                    query,
-                    pageable);
+        CollectionFilter filter = collectionFilter(normalized, storeOwners);
+        if (filter.emptyResult()) {
+            return new PageImpl<>(List.of(), pageable, 0);
         }
+        Page<Object[]> rows = expiringQueryRepository.findExpiring(
+                today,
+                SubscriptionExpiryWindows.monthlyUntil(today),
+                SubscriptionExpiryWindows.longTermUntil(today),
+                query,
+                filter.includeUserIds(),
+                filter.excludeUserIds(),
+                storeOwners,
+                sortSpec.field(),
+                sortSpec.ascending(),
+                pageable);
         Map<Long, Instant> notices = latestNotices(rows.getContent());
         return rows.map(row -> toRow(row, storeOwners, today, notices));
     }
@@ -104,7 +88,7 @@ public class ExpiringSubscriptionAdminService {
         User actor = currentAdmin();
         User target = userRepository.findByUuid(userUuid)
                 .orElseThrow(() -> ApiException.notFound("User not found"));
-        NoticeOutcome outcome = sendNotice(actor, target, LocalDate.now(), loadStoreOwners());
+        NoticeOutcome outcome = sendNotice(actor, target, LocalDate.now(), loadStoreOwners(true));
         return switch (outcome) {
             case SENT -> new ExpiryNotifyResult(1, 0, 0, "Expiry reminder sent");
             case SKIPPED -> new ExpiryNotifyResult(0, 1, 0, "Reminder already sent in the last 12 hours, or this plan is outside the notice window");
@@ -113,13 +97,13 @@ public class ExpiringSubscriptionAdminService {
     }
 
     @Transactional
-    public ExpiryNotifyResult notifyPage(String q, String category, int page, int size) {
+    public ExpiryNotifyResult notifyPage(String q, String category, int page, int size, String sort) {
         User actor = currentAdmin();
-        Page<ExpiringSubscriptionRow> rows = list(q, category, page, Math.min(size, BULK_NOTIFY_CAP));
+        Page<ExpiringSubscriptionRow> rows = list(q, category, page, Math.min(size, BULK_NOTIFY_CAP), sort);
         int sent = 0;
         int skipped = 0;
         int failed = 0;
-        Set<Long> storeOwners = loadStoreOwners();
+        Set<Long> storeOwners = loadStoreOwners(true);
         LocalDate today = LocalDate.now();
         for (ExpiringSubscriptionRow row : rows.getContent()) {
             User target = userRepository.findByUuid(row.id()).orElse(null);
@@ -231,11 +215,35 @@ public class ExpiringSubscriptionAdminService {
         );
     }
 
-    private Set<Long> loadStoreOwners() {
+    private CollectionFilter collectionFilter(String category, Set<Long> storeOwners) {
+        if ("STORE".equals(category)) {
+            return storeOwners.isEmpty()
+                    ? CollectionFilter.none()
+                    : new CollectionFilter(storeOwners, null, false);
+        }
+        if ("SELLER".equals(category) && !storeOwners.isEmpty()) {
+            return new CollectionFilter(null, storeOwners, false);
+        }
+        return new CollectionFilter(null, null, false);
+    }
+
+    private static SortSpec parseSort(String sort) {
+        String raw = StringUtils.hasText(sort) ? sort.trim() : "endDate,asc";
+        String[] parts = raw.split(",", 2);
+        String field = SubscriptionExpiringQueryRepository.normalizeField(parts[0]);
+        boolean ascending = parts.length < 2 || SubscriptionExpiringQueryRepository.ascending(parts[1]);
+        return new SortSpec(field, ascending);
+    }
+
+    private Set<Long> loadStoreOwners(boolean required) {
         try {
             return storeOwnerClient.ownerUserIds();
         } catch (RuntimeException ex) {
-            throw ApiException.unavailable("Could not load supplier store owners. Try again in a moment.");
+            if (required) {
+                throw ApiException.unavailable("Could not load supplier store owners. Try again in a moment.");
+            }
+            log.warn("Supplier store owner lookup skipped for expiring-plan list: {}", ex.toString());
+            return Set.of();
         }
     }
 
@@ -246,5 +254,13 @@ public class ExpiringSubscriptionAdminService {
 
     private enum NoticeOutcome {
         SENT, SKIPPED, FAILED
+    }
+
+    private record SortSpec(String field, boolean ascending) {}
+
+    private record CollectionFilter(Set<Long> includeUserIds, Set<Long> excludeUserIds, boolean emptyResult) {
+        static CollectionFilter none() {
+            return new CollectionFilter(null, null, true);
+        }
     }
 }

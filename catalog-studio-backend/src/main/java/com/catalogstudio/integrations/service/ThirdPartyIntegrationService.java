@@ -9,6 +9,7 @@ import com.catalogstudio.integrations.dto.UpdateThirdPartyIntegrationRequest;
 import com.catalogstudio.integrations.entity.ThirdPartyIntegration;
 import com.catalogstudio.integrations.repository.ThirdPartyIntegrationRepository;
 import com.catalogstudio.security.SecurityUtils;
+import com.catalogstudio.email.campaigns.ZohoCampaignsProperties;
 import com.catalogstudio.subscription.payment.CashfreeProperties;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -30,6 +31,7 @@ public class ThirdPartyIntegrationService {
     private final ThirdPartyIntegrationRepository repository;
     private final CatalogStudioProperties properties;
     private final CashfreeProperties cashfreeProperties;
+    private final ZohoCampaignsProperties zohoCampaignsProperties;
 
     @Transactional(readOnly = true)
     public ThirdPartyIntegrationsDashboardDto dashboard() {
@@ -175,6 +177,14 @@ public class ThirdPartyIntegrationService {
                         zepto
                                 ? "MAIL_PROVIDER=zeptomail"
                                 : "ZeptoMail token missing or MAIL_PROVIDER≠zeptomail");
+            }
+            case "zoho_campaigns" -> {
+                boolean ok = zohoCampaignsProperties.configured();
+                yield new RuntimeStatus(
+                        ok,
+                        ok
+                                ? "Zoho Campaigns OAuth ready"
+                                : "ZOHO_CAMPAIGNS_CLIENT_ID / SECRET / REFRESH_TOKEN / TOPIC_ID missing");
             }
             case "zoho_mail" -> {
                 boolean smtp = properties.mail().enabled() && properties.mail().smtpReady();

@@ -3,6 +3,9 @@ package com.catalogstudio.promocampaign.service;
 import com.catalogstudio.campaign.service.SmsOutboundService;
 import com.catalogstudio.campaign.service.WhatsAppOutboundService;
 import com.catalogstudio.config.CatalogStudioProperties;
+import com.catalogstudio.email.campaigns.ZohoCampaignsRecipient;
+import com.catalogstudio.email.campaigns.ZohoCampaignsSendService;
+import com.catalogstudio.email.campaigns.ZohoCampaignsTemplate;
 import com.catalogstudio.email.service.MailDispatchService;
 import com.catalogstudio.promocampaign.entity.PromoCampaignDeliveryLog;
 import com.catalogstudio.promocampaign.entity.PromoCampaignEnums.Channel;
@@ -24,8 +27,10 @@ import com.catalogstudio.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +52,7 @@ public class PromoCampaignLodgeService {
     private final PromoCampaignDeliveryLogRepository deliveryLogRepository;
     private final UserRepository userRepository;
     private final MailDispatchService mailDispatchService;
+    private final ZohoCampaignsSendService zohoCampaignsSendService;
     private final WhatsAppOutboundService whatsAppOutboundService;
     private final SmsOutboundService smsOutboundService;
     private final PromoCampaignChannelStatus channelStatus;
@@ -65,6 +71,7 @@ public class PromoCampaignLodgeService {
             PromoCampaignDeliveryLogRepository deliveryLogRepository,
             UserRepository userRepository,
             MailDispatchService mailDispatchService,
+            ZohoCampaignsSendService zohoCampaignsSendService,
             WhatsAppOutboundService whatsAppOutboundService,
             SmsOutboundService smsOutboundService,
             PromoCampaignChannelStatus channelStatus,
@@ -80,6 +87,7 @@ public class PromoCampaignLodgeService {
         this.deliveryLogRepository = deliveryLogRepository;
         this.userRepository = userRepository;
         this.mailDispatchService = mailDispatchService;
+        this.zohoCampaignsSendService = zohoCampaignsSendService;
         this.whatsAppOutboundService = whatsAppOutboundService;
         this.smsOutboundService = smsOutboundService;
         this.channelStatus = channelStatus;
@@ -305,9 +313,12 @@ public class PromoCampaignLodgeService {
             List<PromoCampaignImage> images,
             BatchResult result
     ) {
-        while (iterator.hasNext()) {
-            Long userId = iterator.next();
-            User user = userRepository.findById(userId).orElse(null);
+        List<Long> userIds = new ArrayList<>();
+        iterator.forEachRemaining(userIds::add);
+        Map<Long, User> usersById = loadUsers(userIds);
+        String emailBatchError = sendPromoEmailBatch(schedule, channels, userIds, usersById, subject, html);
+        for (Long userId : userIds) {
+            User user = usersById.get(userId);
             if (user == null) {
                 result.failed++;
                 continue;
@@ -332,7 +343,9 @@ public class PromoCampaignLodgeService {
                     deliveryStatus = PromoCampaignDeliveryLog.Status.SKIPPED;
                     error = skipReason;
                 } else {
-                    error = sendOnChannel(channel, request, user, subject, html, text, images);
+                    error = channel == Channel.EMAIL
+                            ? emailBatchError
+                            : sendOnChannel(channel, request, user, subject, html, text, images);
                     if (error == null) {
                         channelOk++;
                         deliveryStatus = PromoCampaignDeliveryLog.Status.ACCEPTED;
@@ -377,6 +390,55 @@ public class PromoCampaignLodgeService {
             recipient.setProcessedAt(Instant.now());
             recipientRepository.save(recipient);
         }
+    }
+
+    private Map<Long, User> loadUsers(List<Long> userIds) {
+        Map<Long, User> usersById = new HashMap<>();
+        for (int i = 0; i < userIds.size(); i += 500) {
+            List<Long> chunk = userIds.subList(i, Math.min(i + 500, userIds.size()));
+            for (User user : userRepository.findAllById(chunk)) {
+                usersById.put(user.getId(), user);
+            }
+        }
+        return usersById;
+    }
+
+    private String sendPromoEmailBatch(
+            PromoCampaignSchedule schedule,
+            List<Channel> channels,
+            List<Long> userIds,
+            Map<Long, User> usersById,
+            String subject,
+            String html
+    ) {
+        if (!channels.contains(Channel.EMAIL)) {
+            return null;
+        }
+        List<ZohoCampaignsRecipient> recipients = new ArrayList<>();
+        for (Long userId : userIds) {
+            User user = usersById.get(userId);
+            if (user == null || !StringUtils.hasText(user.getEmail())) {
+                continue;
+            }
+            String idempotencyKey = schedule.getId() + ":" + user.getId() + ":EMAIL";
+            if (deliveryLogRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {
+                continue;
+            }
+            recipients.add(new ZohoCampaignsRecipient(
+                    user.getEmail(),
+                    user.getName(),
+                    ZohoCampaignsTemplate.contactFields(user.getEmail(), user.getName(), null)));
+        }
+        if (recipients.isEmpty()) {
+            return null;
+        }
+        PromoCampaignRequest request = schedule.getRequest();
+        return zohoCampaignsSendService.sendBulk(
+                "CS promo " + (request == null ? schedule.getUuid() : request.getUuid())
+                        + " wave " + schedule.getWaveIndex(),
+                subject,
+                html,
+                recipients);
     }
 
     private void finalizeSchedule(PromoCampaignSchedule schedule, PromoCampaignRequest request, BatchResult result) {
@@ -429,7 +491,7 @@ public class PromoCampaignLodgeService {
 
     private static String providerName(Channel channel) {
         return switch (channel) {
-            case EMAIL -> "ZEPTO_OR_SMTP";
+            case EMAIL -> "ZOHO_CAMPAIGNS";
             case WHATSAPP -> "META";
             case SMS -> "MSG91";
         };

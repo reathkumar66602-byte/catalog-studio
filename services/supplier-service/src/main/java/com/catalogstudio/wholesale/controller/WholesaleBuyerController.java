@@ -5,6 +5,7 @@ import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.wholesale.dto.BillHistoryResponse;
 import com.catalogstudio.wholesale.dto.BuyerRefundBankOtpRequest;
 import com.catalogstudio.wholesale.dto.ConfirmGoodsReceiptRequest;
+import com.catalogstudio.wholesale.dto.DeliveryAddressRequest;
 import com.catalogstudio.wholesale.dto.GoodsReceiptResponse;
 import com.catalogstudio.wholesale.dto.OrderPreviewRequest;
 import com.catalogstudio.wholesale.dto.OrderPreviewResponse;
@@ -29,6 +30,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -78,6 +80,14 @@ public class WholesaleBuyerController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bill.pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdf);
+    }
+
+    @PutMapping("/orders/{id}/delivery-address")
+    public ApiResponse<OrderResponse> updateDeliveryAddress(
+            @PathVariable UUID id, @Valid @RequestBody DeliveryAddressRequest request) {
+        return ApiResponse.ok(
+                "Delivery address updated",
+                orderService.updateBuyerDeliveryAddress(SecurityUtils.currentUserId(), id, request));
     }
 
     @PostMapping("/orders/{id}/cancel")

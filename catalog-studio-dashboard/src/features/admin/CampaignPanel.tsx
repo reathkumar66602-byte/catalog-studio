@@ -7,6 +7,8 @@ type CampaignCapabilities = {
   whatsappConfigured: boolean;
   whatsappMessage: string;
   emailEnabled: boolean;
+  zohoCampaignsConfigured?: boolean;
+  zohoCampaignsMessage?: string;
 };
 
 type CampaignRun = {
@@ -135,6 +137,15 @@ export function CampaignPanel() {
           If credits run out mid-campaign, the run pauses — top up Zoho/Meta, then Resume. Use Retry failed
           for one-off delivery errors.
         </p>
+        {caps.data && caps.data.zohoCampaignsConfigured === false ? (
+          <p className="mt-2 text-sm text-amber-700">
+            {caps.data.zohoCampaignsMessage ||
+              "Zoho Campaigns is not connected yet. Campaign email will pause until the Campaigns keys are added."}
+          </p>
+        ) : null}
+        {caps.data?.zohoCampaignsConfigured ? (
+          <p className="mt-2 text-sm text-teal-800">Campaign email sends through Zoho Campaigns.</p>
+        ) : null}
       </div>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <label className="text-sm">
@@ -202,7 +213,10 @@ export function CampaignPanel() {
         <div className="flex items-end">
           <button
             type="button"
-            disabled={trigger.isPending}
+            disabled={
+              trigger.isPending ||
+              ((channel === "EMAIL" || channel === "BOTH") && caps.data?.zohoCampaignsConfigured === false)
+            }
             onClick={() => {
               setMessage("");
               trigger.mutate();

@@ -71,6 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/cashfree/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/marketplaces/amazon/callback").permitAll()
                         .requestMatchers("/api/v1/files/**", "/payment-qr.jpg").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/campaign-content/**").permitAll()
                         .requestMatchers("/api/v1/extension/**").permitAll()
                         .requestMatchers("/internal/v1/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

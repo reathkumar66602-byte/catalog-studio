@@ -350,9 +350,19 @@ export function SupplierOrderLifecyclePanel({ order }: { order: WholesaleOrder }
           <input className={fieldClass} placeholder="Courier name" value={dispatchForm.courierName} onChange={(e) => setDispatchForm({ ...dispatchForm, courierName: e.target.value })} />
           <input className={fieldClass} placeholder="Tracking ID" value={dispatchForm.trackingNumber} onChange={(e) => setDispatchForm({ ...dispatchForm, trackingNumber: e.target.value })} />
           <input className={fieldClass} placeholder="Tracking URL (optional)" value={dispatchForm.trackingUrl} onChange={(e) => setDispatchForm({ ...dispatchForm, trackingUrl: e.target.value })} />
+          {!order.buyerAddress && (
+            <p className="text-xs font-medium text-amber-800">
+              Add the buyer delivery address on this order before courier dispatch.
+            </p>
+          )}
           <button
             type="button"
-            disabled={dispatch.isPending || !dispatchForm.courierName || !dispatchForm.trackingNumber}
+            disabled={
+              dispatch.isPending ||
+              !dispatchForm.courierName ||
+              !dispatchForm.trackingNumber ||
+              !order.buyerAddress
+            }
             onClick={() => dispatch.mutate()}
             className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
           >
@@ -416,7 +426,12 @@ export function SupplierOrderLifecyclePanel({ order }: { order: WholesaleOrder }
           <input className={fieldClass} placeholder="Tracking" value={exchangeDispatch.trackingNumber} onChange={(e) => setExchangeDispatch({ ...exchangeDispatch, trackingNumber: e.target.value })} />
           <button
             type="button"
-            disabled={exchangeShip.isPending || !exchangeDispatch.courierName || !exchangeDispatch.trackingNumber}
+            disabled={
+              exchangeShip.isPending ||
+              !exchangeDispatch.courierName ||
+              !exchangeDispatch.trackingNumber ||
+              !/\b[1-9][0-9]{5}\b/.test(order.buyerAddress || "")
+            }
             onClick={() => exchangeShip.mutate()}
             className="rounded-lg bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
           >

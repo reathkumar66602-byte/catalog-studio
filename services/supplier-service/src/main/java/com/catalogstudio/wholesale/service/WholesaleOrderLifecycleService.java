@@ -219,6 +219,9 @@ public class WholesaleOrderLifecycleService {
         // ACCEPTED is allowed for legacy orders that never went through payment submission.
         requireStatus(order, "Only orders ready for dispatch can be dispatched",
                 Status.READY_FOR_DISPATCH, Status.ACCEPTED);
+        if (order.getSource() == null || order.getSource() == WholesaleOrder.Source.ONLINE) {
+            DeliveryAddress.requireCourierReady(order.getBuyerAddress());
+        }
         order.setCourierName(request.courierName().trim());
         order.setCourierTrackingNumber(request.trackingNumber().trim());
         order.setCourierTrackingUrl(trimToNull(request.trackingUrl()));

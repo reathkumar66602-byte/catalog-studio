@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "../../api/client";
-import { AdminTableBar } from "./AdminTableBar";
+import { AdminTableBar, SortHeader } from "./AdminTableBar";
 import type { PageResult } from "./adminTypes";
 import { cycleUnit, planTitle } from "../subscription/planDisplay";
 
@@ -34,6 +34,7 @@ export function ExpiringPlansAdminPage() {
   const [debounced, setDebounced] = useState("");
   const [category, setCategory] = useState<Category>("ALL");
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState("endDate,asc");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -46,13 +47,14 @@ export function ExpiringPlansAdminPage() {
   }, [query]);
 
   const list = useQuery({
-    queryKey: ["admin-expiring-plans", debounced, category, page],
+    queryKey: ["admin-expiring-plans", debounced, category, page, sort],
     queryFn: async () =>
       (
         await api.get("/admin/workspace/subscriptions/expiring", {
-          params: { q: debounced || undefined, category, page, size: 20 },
+          params: { q: debounced, category, page, size: 20, sort },
         })
       ).data.data as PageResult<ExpiringRow>,
+    retry: 1,
   });
 
   const notifyOne = useMutation({
@@ -73,7 +75,7 @@ export function ExpiringPlansAdminPage() {
     mutationFn: async () =>
       (
         await api.post("/admin/workspace/subscriptions/expiring/notify-page", null, {
-          params: { q: debounced || undefined, category, page, size: 20 },
+          params: { q: debounced, category, page, size: 20, sort },
         })
       ).data.data as NotifyResult,
     onSuccess: async (result) => {
@@ -88,6 +90,10 @@ export function ExpiringPlansAdminPage() {
   });
 
   const rows = list.data?.content || [];
+  const changeSort = (next: string) => {
+    setSort(next);
+    setPage(0);
+  };
 
   return (
     <div className="space-y-5">
@@ -146,21 +152,40 @@ export function ExpiringPlansAdminPage() {
       {message && <p className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">{message}</p>}
       {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {list.isError && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {apiErrorMessage(list.error, "Could not load expiring plans")}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <p>{apiErrorMessage(list.error, "Could not load expiring plans. Please try again.")}</p>
+          <button
+            type="button"
+            onClick={() => list.refetch()}
+            className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-800"
+          >
+            Try again
+          </button>
+        </div>
       )}
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
-              <th className="px-4 py-3 font-medium">User</th>
-              <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 font-medium">Plan</th>
-              <th className="px-4 py-3 font-medium">Ends</th>
-              <th className="px-4 py-3 font-medium">Days left</th>
-              <th className="px-4 py-3 font-medium">Last notice</th>
+              <th className="px-4 py-3 font-medium">
+                <SortHeader label="User" field="name" sort={sort} onSort={changeSort} />
+              </th>
+              <th className="px-4 py-3 font-medium">
+                <SortHeader label="Category" field="category" sort={sort} onSort={changeSort} />
+              </th>
+              <th className="px-4 py-3 font-medium">
+                <SortHeader label="Plan" field="plan" sort={sort} onSort={changeSort} />
+              </th>
+              <th className="px-4 py-3 font-medium">
+                <SortHeader label="Ends" field="endDate" sort={sort} onSort={changeSort} />
+              </th>
+              <th className="px-4 py-3 font-medium">
+                <SortHeader label="Days left" field="daysLeft" sort={sort} onSort={changeSort} />
+              </th>
+              <th className="px-4 py-3 font-medium">
+                <SortHeader label="Last notice" field="lastNotifiedAt" sort={sort} onSort={changeSort} />
+              </th>
               <th className="px-4 py-3 font-medium">Action</th>
             </tr>
           </thead>
@@ -172,10 +197,17 @@ export function ExpiringPlansAdminPage() {
                 </td>
               </tr>
             )}
-            {!list.isLoading && rows.length === 0 && (
+            {!list.isLoading && !list.isError && rows.length === 0 && (
               <tr>
                 <td className="px-4 py-6 text-slate-500" colSpan={7}>
                   No paid plans are inside the reminder window.
+                </td>
+              </tr>
+            )}
+            {list.isError && (
+              <tr>
+                <td className="px-4 py-6 text-slate-500" colSpan={7}>
+                  The expiring-plan list is unavailable right now.
                 </td>
               </tr>
             )}

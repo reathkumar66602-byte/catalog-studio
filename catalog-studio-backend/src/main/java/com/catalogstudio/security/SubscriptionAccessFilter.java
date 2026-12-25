@@ -28,6 +28,7 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             "/api/v1/transactions",
             "/api/v1/site",
             "/api/v1/files",
+            "/api/v1/campaign-content",
             "/api/v1/referrals",
             "/api/v1/places",
             "/api/v1/admin",

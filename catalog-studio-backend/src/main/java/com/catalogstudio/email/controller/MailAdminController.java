@@ -2,6 +2,7 @@ package com.catalogstudio.email.controller;
 
 import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.config.CatalogStudioProperties;
+import com.catalogstudio.email.campaigns.ZohoCampaignsSendService;
 import com.catalogstudio.email.dto.MailIdentity;
 import com.catalogstudio.email.service.MailIdentityService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +24,7 @@ public class MailAdminController {
 
     private final CatalogStudioProperties properties;
     private final MailIdentityService mailIdentityService;
+    private final ZohoCampaignsSendService zohoCampaignsSendService;
 
     @GetMapping("/status")
     public ApiResponse<Map<String, Object>> status() {
@@ -41,6 +43,8 @@ public class MailAdminController {
         boolean ready = mail != null && mail.enabled()
                 && (mail.smtpProvider() ? mail.smtpReady() : StringUtils.hasText(mail.zeptomailSendToken()));
         out.put("readyForOutbound", ready);
+        out.put("zohoCampaignsConfigured", zohoCampaignsSendService.configured());
+        out.put("zohoCampaignsMessage", zohoCampaignsSendService.capabilityMessage());
         out.put("hint", ready
                 ? "Outbound mail looks configured. If register OTP still fails, check server logs for ZeptoMail/SMTP errors and spam folders."
                 : "Mail is not ready. Set MAIL_ENABLED=true and either Zoho SMTP credentials or ZEPTOMAIL_SEND_TOKEN.");

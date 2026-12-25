@@ -17,6 +17,9 @@ import com.catalogstudio.campaign.repository.CampaignRunRepository;
 import com.catalogstudio.campaign.repository.NotificationTemplateRepository;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.config.CatalogStudioProperties;
+import com.catalogstudio.email.campaigns.ZohoCampaignsRecipient;
+import com.catalogstudio.email.campaigns.ZohoCampaignsSendService;
+import com.catalogstudio.email.campaigns.ZohoCampaignsTemplate;
 import com.catalogstudio.email.service.EmailTemplateRenderer;
 import com.catalogstudio.email.service.MailDispatchService;
 import com.catalogstudio.security.SecurityUtils;
@@ -44,7 +47,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 @Slf4j
@@ -64,6 +69,8 @@ public class CampaignService {
     private final WhatsAppOutboundService whatsAppOutboundService;
     private final TipVideoService tipVideoService;
     private final CatalogStudioProperties properties;
+    private final ZohoCampaignsSendService zohoCampaignsSendService;
+    private final PlatformTransactionManager transactionManager;
 
     @Transactional(readOnly = true)
     public List<NotificationTemplateResponse> templates() {
@@ -133,6 +140,8 @@ public class CampaignService {
         map.put("whatsappConfigured", whatsAppOutboundService.configured());
         map.put("whatsappMessage", whatsAppOutboundService.capabilityMessage());
         map.put("emailEnabled", properties.mail() == null || properties.mail().enabled());
+        map.put("zohoCampaignsConfigured", zohoCampaignsSendService.configured());
+        map.put("zohoCampaignsMessage", zohoCampaignsSendService.capabilityMessage());
         return map;
     }
 
@@ -210,6 +219,15 @@ public class CampaignService {
                 run.setStatus(RunStatus.RUNNING);
                 run.setStartedAt(java.time.Instant.now());
             }
+            if (emailHandledByCampaigns(run) && run.getChannel() == DeliveryChannel.EMAIL) {
+                continue;
+            }
+            if (emailHandledByCampaigns(run)
+                    && run.getChannel() == DeliveryChannel.BOTH
+                    && !"EMAIL_OK".equals(item.getErrorMessage())
+                    && !StringUtils.hasText(item.getErrorMessage())) {
+                continue;
+            }
             boolean pausedForBilling = processItem(item, run);
             runIds.add(run.getId());
             if (pausedForBilling) {
@@ -224,6 +242,169 @@ public class CampaignService {
             }
         }
         return processed;
+    }
+
+    /**
+     * Sends queued campaign email through Zoho Campaigns outside the WhatsApp batch transaction.
+     * The provider call can take minutes for a large audience, so run status is saved after Zoho returns.
+     */
+    public int dispatchPendingEmailRunsViaCampaigns() {
+        List<Long> runIds = itemRepository.findPendingRunIds();
+        if (runIds.isEmpty()) {
+            return 0;
+        }
+        int processed = 0;
+        for (Long runId : runIds) {
+            CampaignRun run = runRepository.findById(runId).orElse(null);
+            if (run == null || run.getStatus() == RunStatus.PAUSED || run.getStatus() == RunStatus.FAILED) {
+                continue;
+            }
+            if (run.getChannel() != DeliveryChannel.EMAIL && run.getChannel() != DeliveryChannel.BOTH) {
+                continue;
+            }
+            processed += sendRunEmailsViaCampaigns(run);
+            if (!emailHandledByCampaigns(run) || run.getChannel() == DeliveryChannel.EMAIL) {
+                finalizeRunIfComplete(run.getId());
+            }
+        }
+        return processed;
+    }
+
+    private boolean emailHandledByCampaigns(CampaignRun run) {
+        return zohoCampaignsSendService.configured()
+                && (run.getChannel() == DeliveryChannel.EMAIL || run.getChannel() == DeliveryChannel.BOTH);
+    }
+
+    private int sendRunEmailsViaCampaigns(CampaignRun run) {
+        List<CampaignRunItem> pending = itemRepository.findWithUserByCampaignRunIdAndStatus(
+                run.getId(), ItemStatus.PENDING);
+        if (pending.isEmpty()) {
+            return 0;
+        }
+        if (run.getStatus() == RunStatus.PENDING) {
+            run.setStatus(RunStatus.RUNNING);
+            run.setStartedAt(java.time.Instant.now());
+        }
+        NotificationTemplate template = templateRepository
+                .findFirstByCampaignTypeAndChannelAndEnabledTrue(run.getCampaignType(), Channel.EMAIL)
+                .orElse(null);
+        if (template == null) {
+            for (CampaignRunItem item : pending) {
+                markSkipped(item, run, "Email template missing for " + run.getCampaignType());
+            }
+            saveCampaignState(run, pending);
+            return pending.size();
+        }
+        if (properties.mail() != null && !properties.mail().enabled()) {
+            for (CampaignRunItem item : pending) {
+                markSkipped(item, run, "Email sending is disabled");
+            }
+            saveCampaignState(run, pending);
+            return pending.size();
+        }
+        if (!zohoCampaignsSendService.configured()) {
+            pauseRun(run, ZohoCampaignsSendService.NOT_CONFIGURED);
+            saveCampaignState(run, pending);
+            return 0;
+        }
+
+        User sampleUser = pending.stream()
+                .map(CampaignRunItem::getUser)
+                .filter(u -> u != null)
+                .findFirst()
+                .orElse(null);
+        if (sampleUser == null) {
+            for (CampaignRunItem item : pending) {
+                markSkipped(item, run, "User deactivated");
+            }
+            saveCampaignState(run, pending);
+            return pending.size();
+        }
+        Map<String, String> shared = buildVariables(sampleUser, run);
+        String subject = ZohoCampaignsTemplate.toMergeHtml(nullToEmpty(template.getSubject()), shared);
+        String html = ZohoCampaignsTemplate.toMergeHtml(
+                StringUtils.hasText(template.getBodyHtml()) ? template.getBodyHtml() : template.getBodyText(),
+                shared);
+
+        List<ZohoCampaignsRecipient> recipients = new ArrayList<>();
+        List<CampaignRunItem> sendable = new ArrayList<>();
+        int processed = 0;
+        for (CampaignRunItem item : pending) {
+            User user = item.getUser();
+            if (user == null || user.getStatus() == User.UserStatus.DISABLED) {
+                markSkipped(item, run, "User deactivated");
+                processed++;
+                continue;
+            }
+            if (!StringUtils.hasText(user.getEmail())) {
+                if (run.getChannel() == DeliveryChannel.EMAIL) {
+                    markSkipped(item, run, "User has no email");
+                    processed++;
+                }
+                continue;
+            }
+            Map<String, String> vars = buildVariables(user, run);
+            recipients.add(new ZohoCampaignsRecipient(
+                    user.getEmail().trim(),
+                    user.getName(),
+                    ZohoCampaignsTemplate.contactFields(user.getEmail(), user.getName(), vars)));
+            sendable.add(item);
+        }
+        if (sendable.isEmpty()) {
+            saveCampaignState(run, pending);
+            return processed;
+        }
+        saveCampaignState(run, pending);
+        var send = zohoCampaignsSendService.sendBulkResult(
+                "CS " + run.getCampaignType().name() + " " + run.getUuid(),
+                subject,
+                html,
+                recipients);
+        String error = send.error();
+        if (send.ok()) {
+            run.setZohoListKey(send.listKey());
+            run.setZohoCampaignKey(send.campaignKey());
+        }
+        if (error != null && CampaignBillingErrors.isBillingOrQuotaError(error)) {
+            pauseRun(run, error);
+            saveCampaignState(run, sendable);
+            return processed;
+        }
+        if (error != null && error.equals(ZohoCampaignsSendService.NOT_CONFIGURED)) {
+            pauseRun(run, error);
+            saveCampaignState(run, sendable);
+            return processed;
+        }
+        for (CampaignRunItem item : sendable) {
+            if (error == null) {
+                if (run.getChannel() == DeliveryChannel.EMAIL) {
+                    item.setStatus(ItemStatus.SENT);
+                    item.setSentAt(java.time.Instant.now());
+                    item.setErrorMessage(null);
+                    run.setSentCount(run.getSentCount() + 1);
+                } else {
+                    item.setErrorMessage("EMAIL_OK");
+                }
+            } else if (run.getChannel() == DeliveryChannel.EMAIL) {
+                item.setStatus(ItemStatus.FAILED);
+                item.setErrorMessage(error);
+                run.setFailedCount(run.getFailedCount() + 1);
+            } else {
+                item.setErrorMessage(error);
+            }
+            processed++;
+        }
+        saveCampaignState(run, sendable);
+        return processed;
+    }
+
+    private void saveCampaignState(CampaignRun run, List<CampaignRunItem> items) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            runRepository.save(run);
+            if (items != null && !items.isEmpty()) {
+                itemRepository.saveAll(items);
+            }
+        });
     }
 
     /**
@@ -244,7 +425,17 @@ public class CampaignService {
         String lastSkip = null;
         String lastError = null;
 
-        if (emailWanted) {
+        if (emailWanted && emailHandledByCampaigns(run)) {
+            if ("EMAIL_OK".equals(item.getErrorMessage())) {
+                anySent = true;
+            } else if (StringUtils.hasText(item.getErrorMessage())
+                    && !"EMAIL_OK".equals(item.getErrorMessage())
+                    && run.getChannel() == DeliveryChannel.BOTH) {
+                lastError = item.getErrorMessage();
+            } else if (!StringUtils.hasText(user.getEmail()) && run.getChannel() == DeliveryChannel.BOTH) {
+                lastSkip = "User has no email";
+            }
+        } else if (emailWanted) {
             String emailResult = sendEmail(run.getCampaignType(), user, vars);
             if (emailResult == null) {
                 anySent = true;
@@ -483,6 +674,7 @@ public class CampaignService {
         }
         run.setStatus(RunStatus.DONE);
         run.setFinishedAt(java.time.Instant.now());
+        runRepository.save(run);
     }
 
     private List<User> selectAudience(CampaignType type, Integer maxPriorSends) {

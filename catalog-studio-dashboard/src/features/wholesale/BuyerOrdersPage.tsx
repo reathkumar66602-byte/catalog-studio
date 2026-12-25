@@ -7,6 +7,12 @@ import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
 import { GoodsReceiptPanel } from "./GoodsReceiptPanel";
 import { BuyerOrderLifecyclePanel } from "./OrderLifecyclePanels";
+import {
+  DeliveryAddressEditor,
+  isCourierReadyAddress,
+  deliveryAddressPayload,
+  type DeliveryAddressForm,
+} from "./DeliveryAddressFields";
 import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
 import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import {
@@ -35,6 +41,14 @@ export function BuyerOrdersPage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["ws-buyer-orders"] });
       await qc.invalidateQueries({ queryKey: ["ws-products"] });
+    },
+  });
+
+  const saveAddress = useMutation({
+    mutationFn: ({ id, form }: { id: string; form: DeliveryAddressForm }) =>
+      api.put(`/wholesale/buyer/orders/${id}/delivery-address`, deliveryAddressPayload(form)),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["ws-buyer-orders"] });
     },
   });
 
@@ -165,6 +179,23 @@ export function BuyerOrdersPage() {
               </button>
             )}
           </div>
+
+          {order.buyerAddress ? (
+            <p className="text-xs text-slate-600">Delivery address: {order.buyerAddress}</p>
+          ) : null}
+          {!planReadOnly &&
+            (order.status === "PLACED" ||
+              ((order.status === "ACCEPTED" ||
+                order.status === "PAYMENT_SUBMITTED" ||
+                order.status === "READY_FOR_DISPATCH") &&
+                !isCourierReadyAddress(order.buyerAddress))) && (
+              <DeliveryAddressEditor
+                currentAddress={order.buyerAddress}
+                saving={saveAddress.isPending}
+                error={saveAddress.isError ? apiErrorMessage(saveAddress.error) : null}
+                onSave={(form) => saveAddress.mutate({ id: order.id, form })}
+              />
+            )}
 
           <BuyerOrderLifecyclePanel order={order} />
 

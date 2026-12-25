@@ -47,7 +47,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
                           OR (UPPER(p.billingCycle) NOT IN ('MONTHLY', 'MONTH') AND s.endDate <= :longUntil)
                       )
                       AND (
-                          :q IS NULL
+                          :q = ''
                           OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR COALESCE(u.mobile, '') LIKE CONCAT('%', :q, '%')
@@ -75,7 +75,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
                           OR (UPPER(p.billingCycle) NOT IN ('MONTHLY', 'MONTH') AND s.endDate <= :longUntil)
                       )
                       AND (
-                          :q IS NULL
+                          :q = ''
                           OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR COALESCE(u.mobile, '') LIKE CONCAT('%', :q, '%')
@@ -113,7 +113,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
                           OR (UPPER(p.billingCycle) NOT IN ('MONTHLY', 'MONTH') AND s.endDate <= :longUntil)
                       )
                       AND (
-                          :q IS NULL
+                          :q = ''
                           OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR COALESCE(u.mobile, '') LIKE CONCAT('%', :q, '%')
@@ -142,7 +142,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
                           OR (UPPER(p.billingCycle) NOT IN ('MONTHLY', 'MONTH') AND s.endDate <= :longUntil)
                       )
                       AND (
-                          :q IS NULL
+                          :q = ''
                           OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR COALESCE(u.mobile, '') LIKE CONCAT('%', :q, '%')
@@ -181,7 +181,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
                           OR (UPPER(p.billingCycle) NOT IN ('MONTHLY', 'MONTH') AND s.endDate <= :longUntil)
                       )
                       AND (
-                          :q IS NULL
+                          :q = ''
                           OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR COALESCE(u.mobile, '') LIKE CONCAT('%', :q, '%')
@@ -210,7 +210,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
                           OR (UPPER(p.billingCycle) NOT IN ('MONTHLY', 'MONTH') AND s.endDate <= :longUntil)
                       )
                       AND (
-                          :q IS NULL
+                          :q = ''
                           OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))
                           OR COALESCE(u.mobile, '') LIKE CONCAT('%', :q, '%')

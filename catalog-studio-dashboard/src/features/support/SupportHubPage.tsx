@@ -266,9 +266,32 @@ export function SupportHubPage() {
                     <p className="text-sm text-slate-500">Loading conversation…</p>
                   )}
                   {messages.length === 0 && !loadMessages.isPending && (
-                    <p className="text-sm text-slate-500">
-                      Ask about Catalog Studio — Trending, Shoot, Live Stock, OMS, labels, billing, and more. Replies follow the language selected above.
-                    </p>
+                    <div className="space-y-3">
+                      <p className="text-sm text-slate-500">
+                        Ask about Catalog Studio — Trending, label crop, product analysis, profit calculator, Shoot, Live Stock, GST bills, analytics, billing, and data security.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          "What is trending products?",
+                          "How do I crop a Meesho shipping label?",
+                          "How does product analysis work?",
+                          "How do I use the profit calculator?",
+                          "How is my store data protected?",
+                          "How do I download GST bills and GSTR-1?",
+                          "What is sales analytics?",
+                        ].map((question) => (
+                          <button
+                            key={question}
+                            type="button"
+                            disabled={sendMessage.isPending}
+                            onClick={() => sendMessage.mutate(question)}
+                            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 disabled:opacity-60"
+                          >
+                            {question}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
                   {messages.map((msg) => {
                     const isUser = msg.role?.toUpperCase() === "USER";

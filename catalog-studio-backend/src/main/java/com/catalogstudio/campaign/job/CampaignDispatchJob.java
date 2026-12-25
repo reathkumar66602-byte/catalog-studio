@@ -18,15 +18,15 @@ public class CampaignDispatchJob {
     private int batchSize;
 
     /**
-     * Drains queued campaign recipients slowly.
-     * Zoho Mail SMTP suits transactional mail; bulk at high rate hits 550 unusual-activity blocks.
-     * Prefer ZeptoMail ({@code MAIL_PROVIDER=zeptomail}) for campaigns, with this low rate as safety.
+     * Drains queued campaign recipients.
+     * Email campaigns send through Zoho Campaigns. WhatsApp stays on the small-batch path.
      */
     @Scheduled(fixedDelayString = "${catalogstudio.campaign.dispatch-delay-ms:60000}")
     public void dispatch() {
         try {
             int size = Math.min(Math.max(batchSize, 1), 25);
-            int processed = campaignService.processPendingBatch(size);
+            int processed = campaignService.dispatchPendingEmailRunsViaCampaigns()
+                    + campaignService.processPendingBatch(size);
             if (processed > 0) {
                 log.info("Campaign dispatch processed {} recipients (batchSize={})", processed, size);
             }

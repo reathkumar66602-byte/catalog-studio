@@ -8,6 +8,7 @@ import com.catalogstudio.wholesale.dto.BillHistoryResponse;
 import com.catalogstudio.wholesale.dto.CouponCreateRequest;
 import com.catalogstudio.wholesale.dto.CouponResponse;
 import com.catalogstudio.wholesale.dto.CouponUpdateRequest;
+import com.catalogstudio.wholesale.dto.DeliveryAddressRequest;
 import com.catalogstudio.wholesale.dto.DispatchOrderRequest;
 import com.catalogstudio.wholesale.dto.GstLookupRequest;
 import com.catalogstudio.wholesale.dto.GstLookupResponse;
@@ -394,6 +395,14 @@ public class WholesaleSupplierController {
         return ApiResponse.ok(
                 "Exchange dispatched",
                 lifecycleService.dispatchExchange(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PutMapping("/orders/{id}/delivery-address")
+    public ApiResponse<OrderResponse> updateDeliveryAddress(
+            @PathVariable UUID id, @Valid @RequestBody DeliveryAddressRequest request) {
+        return ApiResponse.ok(
+                "Delivery address updated",
+                orderService.updateSupplierDeliveryAddress(SecurityUtils.currentUserId(), id, request));
     }
 
     @PutMapping("/orders/{id}/bill")

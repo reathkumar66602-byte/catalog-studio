@@ -35,6 +35,8 @@ public final class SecretManagerBootstrap {
         DEFAULT_SECRETS.put("SUPPORT_AI_API_KEY", "support-ai-api-key");
         DEFAULT_SECRETS.put("ZEPTOMAIL_SEND_TOKEN", "zeptomail-send-token");
         DEFAULT_SECRETS.put("ZOHO_MAIL_PASSWORD", "zoho-mail-password");
+        DEFAULT_SECRETS.put("ZOHO_CAMPAIGNS_CLIENT_SECRET", "zoho-campaigns-client-secret");
+        DEFAULT_SECRETS.put("ZOHO_CAMPAIGNS_REFRESH_TOKEN", "zoho-campaigns-refresh-token");
         DEFAULT_SECRETS.put("GSTINAPI_API_KEY", "gstinapi-api-key");
         DEFAULT_SECRETS.put("GOOGLE_MAPS_API_KEY", "google-maps-api-key");
         DEFAULT_SECRETS.put("TINGILY_PASSWORD", "tingily-password");

@@ -5,6 +5,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { useAuth } from "../../store/auth";
+import {
+  DeliveryAddressFields,
+  EMPTY_DELIVERY_ADDRESS,
+  deliveryAddressPayload,
+  fromBillingAddress,
+  isDeliveryAddressReady,
+  type DeliveryAddressForm,
+} from "./DeliveryAddressFields";
 import { formatInr, priceRange, type OrderBillPreview, type ProductDetail, type VariantCell } from "./wholesale";
 
 export function WholesaleProductDetailPage() {
@@ -20,6 +28,7 @@ export function WholesaleProductDetailPage() {
   const [mobile, setMobile] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [preview, setPreview] = useState<OrderBillPreview | null>(null);
+  const [address, setAddress] = useState<DeliveryAddressForm>({ ...EMPTY_DELIVERY_ADDRESS });
 
   const product = useQuery({
     queryKey: ["ws-product", idOrSlug],
@@ -91,11 +100,34 @@ export function WholesaleProductDetailPage() {
     if (fromUser) setMobile(fromUser);
   }, [user]);
 
+  const billingAddress = useQuery({
+    queryKey: ["billing-address"],
+    queryFn: async () =>
+      (await api.get("/me/billing-address")).data.data as {
+        addressLine1?: string;
+        addressLine2?: string;
+        landmark?: string;
+        city?: string;
+        state?: string;
+        postalCode?: string;
+        country?: string;
+      },
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (!billingAddress.data) return;
+    setAddress((current) =>
+      current.addressLine1 || current.city || current.postalCode ? current : fromBillingAddress(billingAddress.data),
+    );
+  }, [billingAddress.data]);
+
   const orderPayload = () => ({
     items: lines.map((line) => ({ variantId: line.variant.id, quantity: line.quantity })),
     note: note.trim() || undefined,
     mobile: mobile.trim() || undefined,
     couponCode: couponCode.trim() || undefined,
+    ...deliveryAddressPayload(address),
   });
 
   const previewBill = useMutation({
@@ -360,6 +392,7 @@ export function WholesaleProductDetailPage() {
                   ))}
                 </ul>
               )}
+              <DeliveryAddressFields value={address} onChange={setAddress} />
               <label className="block space-y-1 text-sm">
                 <span className="font-medium">Your mobile (shown to supplier)</span>
                 <input
@@ -456,7 +489,7 @@ export function WholesaleProductDetailPage() {
                 </p>
                 <button
                   type="button"
-                  disabled={totalPcs === 0 || !mobile.trim() || place.isPending}
+                  disabled={totalPcs === 0 || !mobile.trim() || !isDeliveryAddressReady(address) || place.isPending}
                   onClick={() => place.mutate()}
                   className="rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                 >

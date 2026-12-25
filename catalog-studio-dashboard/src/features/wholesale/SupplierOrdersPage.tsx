@@ -7,6 +7,12 @@ import { useI18n } from "../../i18n/LanguageProvider";
 import { BillPdfButton } from "./BillPdfButton";
 import { VaultUnlockBanner, vaultLockedError } from "../settings/VaultUnlockBanner";
 import { SupplierOrderLifecyclePanel } from "./OrderLifecyclePanels";
+import {
+  DeliveryAddressEditor,
+  deliveryAddressPayload,
+  isCourierReadyAddress,
+  type DeliveryAddressForm,
+} from "./DeliveryAddressFields";
 import { StoreLifecycleBanner } from "./StoreLifecycleBanner";
 import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
 import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
@@ -220,6 +226,9 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
       if (!estimatedDispatchAt) {
         throw new Error("Estimated dispatch date/time is required");
       }
+      if (order.source !== "MANUAL" && !isCourierReadyAddress(order.buyerAddress)) {
+        throw new Error("Add a courier delivery address with PIN before accepting this order");
+      }
       const lines = order.items
         .filter((item) => prices[item.id] !== undefined && prices[item.id] !== "" && Number(prices[item.id]) !== item.unitPrice)
         .map((item) => ({ itemId: item.id, unitPrice: Number(prices[item.id]) }));
@@ -237,6 +246,11 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
   });
   const fulfill = useMutation({
     mutationFn: () => api.post(`/wholesale/supplier/orders/${order.id}/fulfill`),
+    onSuccess: refresh,
+  });
+  const saveAddress = useMutation({
+    mutationFn: (form: DeliveryAddressForm) =>
+      api.put(`/wholesale/supplier/orders/${order.id}/delivery-address`, deliveryAddressPayload(form)),
     onSuccess: refresh,
   });
 
@@ -290,6 +304,27 @@ function SupplierOrderCard({ order, storeName }: { order: WholesaleOrder; storeN
           </p>
         </div>
       )}
+
+      {order.buyerAddress ? (
+        <p className="text-xs text-slate-600">Delivery address: {order.buyerAddress}</p>
+      ) : (
+        <p className="text-xs font-medium text-amber-800">Delivery address is missing. Add it before accept or dispatch.</p>
+      )}
+      {!planReadOnly &&
+        order.status !== "DISPATCHED" &&
+        order.status !== "FULFILLED" &&
+        order.status !== "CANCELLED" &&
+        order.status !== "REJECTED" &&
+        order.status !== "REFUNDED" &&
+        order.status !== "EXCHANGE_DISPATCHED" &&
+        (!isCourierReadyAddress(order.buyerAddress) || order.status === "PLACED") && (
+          <DeliveryAddressEditor
+            currentAddress={order.buyerAddress}
+            saving={saveAddress.isPending}
+            error={saveAddress.isError ? apiErrorMessage(saveAddress.error) : null}
+            onSave={(form) => saveAddress.mutate(form)}
+          />
+        )}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-left text-sm">

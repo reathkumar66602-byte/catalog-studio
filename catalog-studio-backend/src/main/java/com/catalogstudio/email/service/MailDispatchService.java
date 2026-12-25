@@ -1,6 +1,7 @@
 package com.catalogstudio.email.service;
 
 import com.catalogstudio.config.CatalogStudioProperties;
+import com.catalogstudio.email.campaigns.ZohoCampaignsSendService;
 import com.catalogstudio.email.dto.MailIdentity;
 import com.catalogstudio.email.dto.OutboundMail;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class MailDispatchService {
     private final MailIdentityService identityService;
     private final ZeptoMailTransport zeptoMailTransport;
     private final ZohoSmtpTransport zohoSmtpTransport;
+    private final ZohoCampaignsSendService zohoCampaignsSendService;
 
     public boolean sendHtml(String to, String subject, String htmlBody, String textBody) {
         MailIdentity identity = identityService.current();
@@ -32,8 +34,8 @@ public class MailDispatchService {
     }
 
     /**
-     * Bulk campaign sends: prefer ZeptoMail when configured (Zoho SMTP is transactional and
-     * hits 550 unusual-activity blocks under volume). Falls back to SMTP if Zepto fails.
+     * Campaign and promo email goes through Zoho Campaigns. Zoho Mail SMTP stays on OTP
+     * and other transactional mail.
      */
     public boolean sendCampaignHtml(String to, String subject, String htmlBody, String textBody) {
         return sendCampaignHtmlOrError(to, subject, htmlBody, textBody) == null;
@@ -48,29 +50,10 @@ public class MailDispatchService {
             log.info("Mail disabled; skip campaign send to {}", to);
             return "Email sending is disabled";
         }
-        MailIdentity identity = identityService.current();
-        OutboundMail mail = new OutboundMail(
-                identity.fromEmail(),
-                identity.fromName(),
-                to,
-                identity.supportEmail(),
-                subject,
-                htmlBody,
-                textBody,
-                "campaign");
-        boolean zeptoReady = StringUtils.hasText(properties.mail().zeptomailSendToken());
-        if (zeptoReady) {
-            String zeptoError = zeptoMailTransport.sendOrError(mail);
-            if (zeptoError == null) {
-                return null;
-            }
-            log.warn("ZeptoMail campaign send failed for {}; falling back to SMTP ({})", to, zeptoError);
-            if (zohoSmtpTransport.send(mail)) {
-                return null;
-            }
-            return zeptoError;
+        if (zohoCampaignsSendService.configured()) {
+            return zohoCampaignsSendService.sendOne(to, null, subject, htmlBody);
         }
-        return zohoSmtpTransport.send(mail) ? null : "Email provider did not accept message";
+        return ZohoCampaignsSendService.NOT_CONFIGURED;
     }
 
     public boolean sendHtml(String to, String replyTo, String subject, String htmlBody, String textBody, String reference) {

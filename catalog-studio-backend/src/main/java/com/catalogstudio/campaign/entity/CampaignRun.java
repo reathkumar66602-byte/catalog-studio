@@ -97,6 +97,12 @@ public class CampaignRun {
     @Column(name = "finished_at")
     private Instant finishedAt;
 
+    @Column(name = "zoho_list_key", length = 80)
+    private String zohoListKey;
+
+    @Column(name = "zoho_campaign_key", length = 80)
+    private String zohoCampaignKey;
+
     @PrePersist
     void prePersist() {
         if (uuid == null) {

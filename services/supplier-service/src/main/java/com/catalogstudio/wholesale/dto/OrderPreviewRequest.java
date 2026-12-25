@@ -22,6 +22,7 @@ public record OrderPreviewRequest(
         List<PlaceOrderRequest.Item> placeItems = items.stream()
                 .map(i -> new PlaceOrderRequest.Item(i.variantId(), i.quantity()))
                 .toList();
-        return new PlaceOrderRequest(placeItems, note, mobile, couponCode);
+        return new PlaceOrderRequest(
+                placeItems, note, mobile, couponCode, null, null, null, null, null, null, null, null);
     }
 }

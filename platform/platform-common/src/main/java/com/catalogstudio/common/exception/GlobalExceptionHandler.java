@@ -105,6 +105,6 @@ public class GlobalExceptionHandler {
             }
         }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error("Something went wrong", traceId));
+                .body(ApiResponse.error("We could not complete this request. Please try again.", traceId));
     }
 }

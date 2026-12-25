@@ -8,6 +8,7 @@ import com.catalogstudio.supplier.client.UserSnapshot;
 import com.catalogstudio.supplier.messaging.DomainEventPublisher;
 import com.catalogstudio.wholesale.dto.AcceptOrderRequest;
 import com.catalogstudio.wholesale.dto.BillEditRequest;
+import com.catalogstudio.wholesale.dto.DeliveryAddressRequest;
 import com.catalogstudio.wholesale.dto.ManualBillRequest;
 import com.catalogstudio.wholesale.dto.OrderPreviewResponse;
 import com.catalogstudio.wholesale.dto.OrderResponse;
@@ -124,6 +125,7 @@ public class WholesaleOrderService {
         BillTotals bill = computeBill(cart.subtotal(), applied.discountAmount(), cart.store().getGstPercent());
 
         UserSnapshot buyer = userDirectoryClient.findById(buyerUserId).orElse(null);
+        String buyerAddress = DeliveryAddress.requireFrom(request);
         Instant now = Instant.now();
         WholesaleOrder order = orderRepository.saveAndFlush(WholesaleOrder.builder()
                 .orderNumber(uniqueOrderNumber())
@@ -146,6 +148,7 @@ public class WholesaleOrderService {
                 .buyerEmail(buyer != null ? trimToNull(buyer.email()) : null)
                 .buyerMobile(buyerMobile)
                 .buyerMobileUpdatedAt(now)
+                .buyerAddress(buyerAddress)
                 .currency("INR")
                 .placedAt(now)
                 .build());
@@ -216,6 +219,34 @@ public class WholesaleOrderService {
                 .filter(o -> Objects.equals(o.getBuyerUserId(), buyerUserId))
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
         return mapper.orders(List.of(order), true).get(0);
+    }
+
+    // --- supplier -------------------------------------------------------------------------
+    @Transactional
+    public OrderResponse updateBuyerDeliveryAddress(Long buyerUserId, UUID orderId, DeliveryAddressRequest request) {
+        accessService.requireLiveStockBuyer(buyerUserId);
+        WholesaleOrder order = orderRepository.lockByUuid(orderId)
+                .orElseThrow(() -> ApiException.notFound("Order not found"));
+        if (order.getBuyerUserId() == null || !order.getBuyerUserId().equals(buyerUserId)) {
+            throw ApiException.notFound("Order not found");
+        }
+        if (!canBuyerEditAddress(order)) {
+            throw ApiException.conflict("Delivery address can be updated only before the store dispatches this order.");
+        }
+        order.setBuyerAddress(DeliveryAddress.requireFrom(request));
+        orderRepository.saveAndFlush(order);
+        return mapper.orders(List.of(order), true).get(0);
+    }
+
+    @Transactional
+    public OrderResponse updateSupplierDeliveryAddress(Long supplierUserId, UUID orderId, DeliveryAddressRequest request) {
+        WholesaleOrder order = lockOwnedOrder(supplierUserId, orderId);
+        if (!canSupplierEditAddress(order)) {
+            throw ApiException.conflict("Delivery address can be updated only before this order is dispatched.");
+        }
+        order.setBuyerAddress(DeliveryAddress.requireFrom(request));
+        orderRepository.saveAndFlush(order);
+        return mapper.orders(List.of(order), false).get(0);
     }
 
     // --- supplier -------------------------------------------------------------------------
@@ -385,6 +416,9 @@ public class WholesaleOrderService {
         if (online && (request == null || request.estimatedDispatchAt() == null)) {
             throw ApiException.badRequest("Set an estimated dispatch date to accept this order");
         }
+        if (online) {
+            DeliveryAddress.requireCourierReady(order.getBuyerAddress());
+        }
         List<WholesaleOrderItem> items = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
         Map<Long, WholesaleVariant> variants = loadVariants(items);
 
@@ -514,7 +548,14 @@ public class WholesaleOrderService {
         order.setBuyerMobile(request.buyerMobile().trim());
         order.setBuyerEmail(trimToNull(request.buyerEmail()));
         order.setBuyerGstin(trimToNull(request.buyerGstin()));
-        order.setBuyerAddress(trimToNull(request.buyerAddress()));
+        if (StringUtils.hasText(request.buyerAddress())) {
+            DeliveryAddress.requireCourierReady(request.buyerAddress());
+            order.setBuyerAddress(request.buyerAddress().trim());
+        } else if (order.getSource() == null || order.getSource() == WholesaleOrder.Source.ONLINE) {
+            DeliveryAddress.requireCourierReady(order.getBuyerAddress());
+        } else {
+            order.setBuyerAddress(trimToNull(request.buyerAddress()));
+        }
         if (request.supplierNote() != null) {
             order.setSupplierNote(trimToNull(request.supplierNote()));
         }
@@ -737,6 +778,25 @@ public class WholesaleOrderService {
             userDirectoryClient.updateMobile(buyerUserId, mobile);
         }
         return mobile;
+    }
+
+    private static boolean canBuyerEditAddress(WholesaleOrder order) {
+        WholesaleOrder.Status status = order.getStatus();
+        return status == WholesaleOrder.Status.PLACED
+                || ((status == WholesaleOrder.Status.ACCEPTED
+                                || status == WholesaleOrder.Status.PAYMENT_SUBMITTED
+                                || status == WholesaleOrder.Status.READY_FOR_DISPATCH)
+                        && !DeliveryAddress.isCourierReady(order.getBuyerAddress()));
+    }
+
+    private static boolean canSupplierEditAddress(WholesaleOrder order) {
+        WholesaleOrder.Status status = order.getStatus();
+        return status != WholesaleOrder.Status.DISPATCHED
+                && status != WholesaleOrder.Status.FULFILLED
+                && status != WholesaleOrder.Status.CANCELLED
+                && status != WholesaleOrder.Status.REJECTED
+                && status != WholesaleOrder.Status.REFUNDED
+                && status != WholesaleOrder.Status.EXCHANGE_DISPATCHED;
     }
 
     private void publishOrderEvent(String type, WholesaleOrder order, WholesaleStore store) {

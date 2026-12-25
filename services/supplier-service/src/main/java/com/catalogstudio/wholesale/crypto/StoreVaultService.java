@@ -452,21 +452,21 @@ public class StoreVaultService {
         StoreVaultBreakGlass active = activeGrant(storeId);
         String hint;
         if (row == null) {
-            hint = "Bills are still readable by Catalog Studio servers. Create a store bill key to lock totals.";
+            hint = "Bill totals are visible until you create a store bill key.";
         } else if (!row.isSealingEnabled()) {
-            hint = "Key created. Save the recovery codes, tick that you saved them, then confirm to seal bills and khata.";
+            hint = "Save the key and recovery codes, then confirm to seal bills.";
         } else if (recoveryRepository.countByStoreIdAndUsedAtIsNull(storeId) == 0) {
-            hint = "Create recovery codes now with the current bill key. Without them, a lost key cannot be recovered.";
+            hint = "Create new recovery codes and store them offline.";
         } else if (row.isRotationRequired()) {
-            hint = "Rotate the store bill key now. A recovery code or support grant was used.";
+            hint = "Rotate the store bill key now.";
         } else if (partyRepository.countByStoreIdAndPartyAmountsEncIsNull(storeId) > 0) {
             hint = unlocked
-                    ? "Khata balances are being sealed with the store key."
-                    : "Unlock once to seal khata balances with the same store key.";
+                    ? "Khata balances are being sealed."
+                    : "Unlock once to finish sealing khata balances.";
         } else if (!unlocked) {
-            hint = "Bill and khata totals are sealed. Catalog Studio cannot read rupee amounts until someone enters the store key.";
+            hint = "Bills are sealed. Enter the store bill key to open totals.";
         } else {
-            hint = "Store is unlocked on this server. Lock it to prove Catalog Studio cannot read bill totals.";
+            hint = "Bills are unlocked for this session. Lock them when you finish.";
         }
         return new StoreVaultStatusResponse(
                 true,

@@ -389,29 +389,18 @@ public class WholesaleMapper {
             }
             OrderResponse.BuyerInfo buyer = null;
             if (!buyerView) {
-                if (order.getSource() == WholesaleOrder.Source.MANUAL || order.getBuyerUserId() == null) {
-                    buyer = new OrderResponse.BuyerInfo(
-                            order.getBuyerName(),
-                            order.getBuyerEmail(),
-                            order.getBuyerMobile(),
-                            order.getBuyerGstin(),
-                            order.getBuyerAddress());
-                } else {
-                    UserSnapshot user = buyers.get(order.getBuyerUserId());
-                    if (user != null) {
-                        String mobile = StringUtils.hasText(order.getBuyerMobile())
-                                ? order.getBuyerMobile()
-                                : user.mobile();
-                        String name = StringUtils.hasText(order.getBuyerName())
-                                ? order.getBuyerName()
-                                : user.name();
-                        String email = StringUtils.hasText(order.getBuyerEmail())
-                                ? order.getBuyerEmail()
-                                : user.email();
-                        buyer = new OrderResponse.BuyerInfo(
-                                name, email, mobile, order.getBuyerGstin(), order.getBuyerAddress());
-                    }
-                }
+                UserSnapshot user = order.getBuyerUserId() == null ? null : buyers.get(order.getBuyerUserId());
+                String name = StringUtils.hasText(order.getBuyerName())
+                        ? order.getBuyerName()
+                        : user == null ? null : user.name();
+                String email = StringUtils.hasText(order.getBuyerEmail())
+                        ? order.getBuyerEmail()
+                        : user == null ? null : user.email();
+                String mobile = StringUtils.hasText(order.getBuyerMobile())
+                        ? order.getBuyerMobile()
+                        : user == null ? null : user.mobile();
+                buyer = new OrderResponse.BuyerInfo(
+                        name, email, mobile, order.getBuyerGstin(), order.getBuyerAddress());
             }
             result.add(new OrderResponse(
                     order.getUuid(),
