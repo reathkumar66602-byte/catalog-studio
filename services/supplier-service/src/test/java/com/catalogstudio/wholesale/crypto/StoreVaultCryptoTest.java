@@ -83,4 +83,14 @@ class StoreVaultCryptoTest {
         assertEquals("{\"currentBalance\":\"250.00\"}", KhataAmountCrypto.decrypt(dek, sealed));
         assertNotEquals("250.00", sealed);
     }
+
+    @Test
+    void buyerCopyRoundTripDoesNotUseOwnerDek() {
+        String sealed = BillAmountCrypto.encryptBuyer("{\"grandTotal\":\"118.00\"}");
+        assertTrue(sealed.startsWith("buy:v1:"));
+        assertEquals("{\"grandTotal\":\"118.00\"}", BillAmountCrypto.decryptBuyer(sealed));
+        assertNotEquals("118.00", sealed);
+        byte[] dek = AesGcm.randomKey();
+        assertThrows(RuntimeException.class, () -> BillAmountCrypto.decrypt(dek, sealed));
+    }
 }

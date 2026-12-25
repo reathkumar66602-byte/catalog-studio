@@ -88,6 +88,9 @@ public class WholesaleOrderItem {
     @Column(name = "item_amounts_enc", columnDefinition = "text")
     private String itemAmountsEnc;
 
+    @Column(name = "buyer_item_amounts_enc", columnDefinition = "text")
+    private String buyerItemAmountsEnc;
+
     @Transient
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
@@ -130,6 +133,14 @@ public class WholesaleOrderItem {
 
     public void storeItemAmountsEnc(String itemAmountsEnc) {
         this.itemAmountsEnc = itemAmountsEnc;
+    }
+
+    public String storedBuyerItemAmountsEnc() {
+        return buyerItemAmountsEnc;
+    }
+
+    public void storeBuyerItemAmountsEnc(String buyerItemAmountsEnc) {
+        this.buyerItemAmountsEnc = buyerItemAmountsEnc;
     }
 
     public boolean amountsReadable() {

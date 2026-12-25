@@ -133,6 +133,7 @@ public class WholesaleBillHistoryService {
                 .stream()
                 .collect(Collectors.toMap(WholesaleStore::getId, s -> s));
         return orders.stream().map(order -> {
+            com.catalogstudio.wholesale.crypto.BillAmountCrypto.openForBuyer(order);
             WholesaleStore store = stores.get(order.getStoreId());
             return row(order, store == null ? null : store.getStoreName(),
                     store == null ? null : store.getStoreName(),

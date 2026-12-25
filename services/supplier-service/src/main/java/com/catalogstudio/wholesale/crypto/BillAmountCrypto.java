@@ -1,6 +1,7 @@
 package com.catalogstudio.wholesale.crypto;
 
 import com.catalogstudio.common.crypto.AesGcm;
+import com.catalogstudio.common.crypto.DataKek;
 import com.catalogstudio.wholesale.entity.WholesaleOrder;
 import com.catalogstudio.wholesale.entity.WholesaleOrderItem;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -22,6 +23,7 @@ import org.springframework.util.StringUtils;
 public class BillAmountCrypto {
 
     public static final String PREFIX = "enc:v3:s";
+    public static final String BUYER_PREFIX = "buy:v1:";
 
     private static volatile BillAmountCrypto INSTANCE;
 
@@ -80,6 +82,18 @@ public class BillAmountCrypto {
         return INSTANCE.vault.pdfUrlFor(order, buyerView);
     }
 
+    public static void openForBuyer(WholesaleOrder order) {
+        if (INSTANCE != null) {
+            INSTANCE.revealBuyerOrder(order);
+        }
+    }
+
+    public static void openForBuyer(WholesaleOrderItem item) {
+        if (INSTANCE != null) {
+            INSTANCE.revealBuyerItem(item);
+        }
+    }
+
     private void revealOrder(WholesaleOrder order) {
         if (vault.rewrapping()) {
             order.markAmountsReadable(true);
@@ -132,7 +146,9 @@ public class BillAmountCrypto {
         if (!order.amountsReadable() && StringUtils.hasText(order.storedBillAmountsEnc())) {
             return;
         }
-        order.storeBillAmountsEnc(encrypt(dek, order.getStoreId(), orderPayload(order)));
+        String payload = orderPayload(order);
+        order.storeBillAmountsEnc(encrypt(dek, order.getStoreId(), payload));
+        order.storeBuyerAmountsEnc(encryptBuyer(payload));
         order.clearNumericTotals();
         order.markAmountsReadable(true);
     }
@@ -149,8 +165,32 @@ public class BillAmountCrypto {
         if (dek == null) {
             return;
         }
-        item.storeItemAmountsEnc(encrypt(dek, storeId, itemPayload(item)));
+        String payload = itemPayload(item);
+        item.storeItemAmountsEnc(encrypt(dek, storeId, payload));
+        item.storeBuyerItemAmountsEnc(encryptBuyer(payload));
         item.clearNumericPrices();
+        item.markAmountsReadable(true);
+    }
+
+    private void revealBuyerOrder(WholesaleOrder order) {
+        if (order.amountsReadable()) {
+            return;
+        }
+        if (!StringUtils.hasText(order.storedBuyerAmountsEnc())) {
+            return;
+        }
+        applyOrder(order, decryptBuyer(order.storedBuyerAmountsEnc()));
+        order.markAmountsReadable(true);
+    }
+
+    private void revealBuyerItem(WholesaleOrderItem item) {
+        if (item.amountsReadable()) {
+            return;
+        }
+        if (!StringUtils.hasText(item.storedBuyerItemAmountsEnc())) {
+            return;
+        }
+        applyItem(item, decryptBuyer(item.storedBuyerItemAmountsEnc()));
         item.markAmountsReadable(true);
     }
 
@@ -224,6 +264,15 @@ public class BillAmountCrypto {
 
     public static String encrypt(byte[] dek, Long storeId, String plain) {
         return PREFIX + storeId + ":" + AesGcm.encryptToBase64(dek, plain);
+    }
+
+    public static String encryptBuyer(String plain) {
+        return BUYER_PREFIX + AesGcm.encryptToBase64(DataKek.primaryKey(), plain);
+    }
+
+    public static String decryptBuyer(String stored) {
+        String payload = stored.startsWith(BUYER_PREFIX) ? stored.substring(BUYER_PREFIX.length()) : stored;
+        return AesGcm.decryptFromBase64(DataKek.primaryKey(), payload);
     }
 
     public static String decrypt(byte[] dek, String stored) {

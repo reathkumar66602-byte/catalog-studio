@@ -68,6 +68,7 @@ public class StoreVaultService {
     private static final int MAX_FAILURES = 8;
     private static final long FAILURE_WINDOW_SECONDS = 15 * 60;
     private static final String PDF_PREFIX = "vaultpdf:v1:";
+    private static final String BUYER_PDF_PREFIX = "buyerpdf:v1:";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final StoreVaultKeyRepository vaultRepository;
@@ -203,6 +204,9 @@ public class StoreVaultService {
                 .orElseThrow(() -> ApiException.badRequest("Create the store bill key first."));
         byte[] dek = unwrapOrReject(storeId, row, vaultKey);
         remember(storeId, dek, Instant.now().plusSeconds(UNLOCK_TTL_SECONDS));
+        if (row.isSealingEnabled()) {
+            sealPending(storeId);
+        }
         List<String> codes = replaceRecoveryCodes(storeId, dek);
         auditService.record(storeId, "RECOVERY_ISSUE", "Owner created new recovery codes");
         return new StoreVaultSetupResponse(
@@ -257,6 +261,7 @@ public class StoreVaultService {
         revokeOpenGrants(storeId, "Rotated after key change");
         List<String> recoveryCodes = replaceRecoveryCodes(storeId, newDek);
         remember(storeId, newDek, Instant.now().plusSeconds(UNLOCK_TTL_SECONDS));
+        sealPending(storeId);
         auditService.record(storeId, "ROTATE", "Owner rotated the store bill key");
         return new StoreVaultSetupResponse(
                 nextKey,
@@ -275,6 +280,7 @@ public class StoreVaultService {
         }
         byte[] dek = unwrapOrReject(storeId, row, vaultKey);
         remember(storeId, dek, Instant.now().plusSeconds(UNLOCK_TTL_SECONDS));
+        sealPending(storeId);
         revokeOpenGrants(storeId, "Replaced by a new support grant");
         int windowHours = hours == null ? (int) BREAK_GLASS_MAX_HOURS : Math.min(hours, (int) BREAK_GLASS_MAX_HOURS);
         String grantCode = newPrefixedKey("CSBG");
@@ -315,6 +321,7 @@ public class StoreVaultService {
                 .orElseThrow(() -> ApiException.unauthorized("That support grant is not valid."));
         if (!storeId.equals(grant.getStoreId())
                 || grant.getRevokedAt() != null
+                || grant.getRedeemedAt() != null
                 || grant.getExpiresAt().isBefore(Instant.now())) {
             throw ApiException.unauthorized("That support grant is not valid.");
         }
@@ -376,7 +383,7 @@ public class StoreVaultService {
         }
         byte[] dek = dekIfUnlocked(storeId);
         if (dek == null) {
-            return pdf;
+            return wrapBuyerPdf(pdf);
         }
         byte[] packed = AesGcm.encrypt(dek, pdf);
         byte[] prefix = PDF_PREFIX.getBytes(StandardCharsets.US_ASCII);
@@ -387,6 +394,10 @@ public class StoreVaultService {
     }
 
     public byte[] revealPdf(Long storeId, byte[] stored) {
+        if (buyerPdf(stored)) {
+            requireDek(storeId);
+            return unwrapBuyerPdf(stored);
+        }
         if (!vaultPdf(stored)) {
             return stored;
         }
@@ -395,6 +406,10 @@ public class StoreVaultService {
         byte[] packed = new byte[stored.length - prefix.length];
         System.arraycopy(stored, prefix.length, packed, 0, packed.length);
         return AesGcm.decrypt(dek, packed);
+    }
+
+    public static boolean buyerPdf(byte[] stored) {
+        return hasPrefix(stored, BUYER_PDF_PREFIX);
     }
 
     public static boolean vaultPdf(byte[] stored) {
@@ -414,7 +429,7 @@ public class StoreVaultService {
         if (order == null || !StringUtils.hasText(order.getBillPdfUrl())) {
             return order == null ? null : order.getBillPdfUrl();
         }
-        if (!StringUtils.hasText(order.storedBillAmountsEnc())) {
+        if (!StringUtils.hasText(order.storedBillAmountsEnc()) && !sealingEnabled(order.getStoreId())) {
             return order.getBillPdfUrl();
         }
         String role = buyerView ? "buyer" : "supplier";
@@ -521,7 +536,36 @@ public class StoreVaultService {
             orderRepository.flush();
             itemRepository.flush();
         }
+        sealBuyerCopies(storeId);
         sealKhata(storeId);
+    }
+
+    private void sealBuyerCopies(Long storeId) {
+        for (int page = 0; page < 200; page++) {
+            List<WholesaleOrder> batch = orderRepository
+                    .findByStoreIdAndBillAmountsEncIsNotNullAndBuyerAmountsEncIsNull(storeId, PageRequest.of(0, 50))
+                    .getContent();
+            if (batch.isEmpty()) {
+                break;
+            }
+            for (WholesaleOrder order : batch) {
+                List<WholesaleOrderItem> items = itemRepository.findByOrderIdOrderByIdAsc(order.getId());
+                itemRepository.saveAll(items);
+                orderRepository.save(order);
+            }
+            orderRepository.flush();
+            itemRepository.flush();
+        }
+        for (int page = 0; page < 400; page++) {
+            List<WholesaleOrderItem> batch = itemRepository
+                    .findByStoreIdAndItemAmountsEncIsNotNullAndBuyerItemAmountsEncIsNull(storeId, PageRequest.of(0, 50))
+                    .getContent();
+            if (batch.isEmpty()) {
+                break;
+            }
+            itemRepository.saveAll(batch);
+            itemRepository.flush();
+        }
     }
 
     private void sealKhata(Long storeId) {
@@ -557,14 +601,14 @@ public class StoreVaultService {
                 continue;
             }
             BigDecimal current = party.getCurrentBalance() == null ? BigDecimal.ZERO : party.getCurrentBalance();
-            BigDecimal next = current.add(post.getAmount()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal next = current.add(post.resolvedAmount()).setScale(2, RoundingMode.HALF_UP);
             party.setCurrentBalance(next);
             partyRepository.save(party);
             partyEntryRepository.save(WholesalePartyEntry.builder()
                     .storeId(storeId)
                     .partyId(party.getId())
                     .entryType(WholesalePartyEntry.EntryType.DEBIT_BILL)
-                    .amount(post.getAmount())
+                    .amount(post.resolvedAmount())
                     .balanceAfter(next)
                     .referenceId(post.getReferenceId())
                     .note(post.getNote())
@@ -641,7 +685,9 @@ public class StoreVaultService {
         }
         try {
             byte[] stored = storageService.read(order.getBillPdfStorageKey());
-            byte[] plain = vaultPdf(stored) ? AesGcm.decrypt(dekIfUnlocked(order.getStoreId()), stripPdf(stored)) : stored;
+            byte[] plain = vaultPdf(stored)
+                    ? AesGcm.decrypt(dekIfUnlocked(order.getStoreId()), stripPdf(stored))
+                    : buyerPdf(stored) ? unwrapBuyerPdf(stored) : stored;
             byte[] packed = AesGcm.encrypt(dek, plain);
             byte[] prefix = PDF_PREFIX.getBytes(StandardCharsets.US_ASCII);
             byte[] out = new byte[prefix.length + packed.length];
@@ -662,7 +708,44 @@ public class StoreVaultService {
     }
 
     private static byte[] stripPdf(byte[] stored) {
-        byte[] prefix = PDF_PREFIX.getBytes(StandardCharsets.US_ASCII);
+        return stripPrefix(stored, PDF_PREFIX);
+    }
+
+    private static byte[] wrapBuyerPdf(byte[] pdf) {
+        byte[] packed = AesGcm.encrypt(DataKek.primaryKey(), pdf);
+        return withPrefix(BUYER_PDF_PREFIX, packed);
+    }
+
+    private static byte[] unwrapBuyerPdf(byte[] stored) {
+        return AesGcm.decrypt(DataKek.primaryKey(), stripPrefix(stored, BUYER_PDF_PREFIX));
+    }
+
+    private static boolean hasPrefix(byte[] stored, String prefixText) {
+        if (stored == null) {
+            return false;
+        }
+        byte[] prefix = prefixText.getBytes(StandardCharsets.US_ASCII);
+        if (stored.length < prefix.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if (stored[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static byte[] withPrefix(String prefixText, byte[] packed) {
+        byte[] prefix = prefixText.getBytes(StandardCharsets.US_ASCII);
+        byte[] out = new byte[prefix.length + packed.length];
+        System.arraycopy(prefix, 0, out, 0, prefix.length);
+        System.arraycopy(packed, 0, out, prefix.length, packed.length);
+        return out;
+    }
+
+    private static byte[] stripPrefix(byte[] stored, String prefixText) {
+        byte[] prefix = prefixText.getBytes(StandardCharsets.US_ASCII);
         byte[] packed = new byte[stored.length - prefix.length];
         System.arraycopy(stored, prefix.length, packed, 0, packed.length);
         return packed;

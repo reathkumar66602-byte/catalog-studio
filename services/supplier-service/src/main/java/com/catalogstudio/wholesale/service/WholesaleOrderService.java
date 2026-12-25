@@ -266,7 +266,17 @@ public class WholesaleOrderService {
         WholesaleOrder order = orderRepository.findByUuid(orderId)
                 .filter(o -> Objects.equals(o.getBuyerUserId(), buyerUserId))
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
-        return readBillPdf(order);
+        WholesaleStore store = storeRepository.findById(order.getStoreId())
+                .orElseThrow(() -> ApiException.notFound("Store not found"));
+        List<WholesaleOrderItem> items = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
+        com.catalogstudio.wholesale.crypto.BillAmountCrypto.openForBuyer(order);
+        for (WholesaleOrderItem item : items) {
+            com.catalogstudio.wholesale.crypto.BillAmountCrypto.openForBuyer(item);
+        }
+        if (!order.amountsReadable()) {
+            return readBillPdf(order);
+        }
+        return billPdfService.renderInvoice(store, order, items);
     }
 
     private byte[] readBillPdf(WholesaleOrder order) {
@@ -667,7 +677,7 @@ public class WholesaleOrderService {
     private void attachBillPdfAndMaybeEmail(
             WholesaleStore store, WholesaleOrder order, List<WholesaleOrderItem> items) {
         replaceBillPdf(store, order, items);
-        if (StringUtils.hasText(order.getBuyerEmail()) && !vaultService.sealingEnabled(store.getId())) {
+        if (StringUtils.hasText(order.getBuyerEmail())) {
             boolean sent = sendBillEmail(order, store);
             if (sent) {
                 order.setBillEmailedAt(Instant.now());
@@ -741,8 +751,16 @@ public class WholesaleOrderService {
                 store == null ? null : store.getStoreName(),
                 order.getStatus() == null ? null : order.getStatus().name(),
                 order.getGrandTotal(),
-                order.getBillPdfUrl(),
+                buyerBillLink(order),
                 Instant.now()));
+    }
+
+    private String buyerBillLink(WholesaleOrder order) {
+        if (vaultService.sealingEnabled(order.getStoreId())
+                || StringUtils.hasText(order.storedBillAmountsEnc())) {
+            return "https://www.catalogstudio.in/live-stock/bills";
+        }
+        return order.getBillPdfUrl();
     }
 
     public static boolean isInterState(String storeGstin, String buyerGstin) {

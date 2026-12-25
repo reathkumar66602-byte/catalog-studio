@@ -57,6 +57,7 @@ public class WholesalePartyKhataService {
     @Transactional
     public PartyRow createParty(Long supplierUserId, CreatePartyRequest req) {
         WholesaleStore store = requireWritableStore(supplierUserId);
+        requireKhataUnlocked(store.getId());
         BigDecimal opening = money(req.openingBalance());
         WholesaleParty party = partyRepository.save(WholesaleParty.builder()
                 .storeId(store.getId())
@@ -87,10 +88,7 @@ public class WholesalePartyKhataService {
         WholesaleStore store = requireWritableStore(supplierUserId);
         WholesaleParty party = partyRepository.findByUuidAndStoreId(partyUuid, store.getId())
                 .orElseThrow(() -> ApiException.notFound("Party not found"));
-        if (vaultService.sealingEnabled(store.getId()) && !vaultService.unlocked(store.getId())
-                && StringUtils.hasText(party.storedPartyAmountsEnc())) {
-            throw StoreVaultService.locked();
-        }
+        requireKhataUnlocked(store.getId());
 
         EntryType type;
         try {
@@ -135,7 +133,9 @@ public class WholesalePartyKhataService {
         WholesalePartyPendingPost post = new WholesalePartyPendingPost();
         post.setStoreId(store.getId());
         post.setPartyUuid(partyUuid);
-        post.setAmount(money(amount));
+        post.setAmountEnc(com.catalogstudio.common.crypto.AesGcm.encryptToBase64(
+                com.catalogstudio.common.crypto.DataKek.primaryKey(),
+                money(amount).toPlainString()));
         post.setReferenceId(trimToNull(referenceId));
         post.setNote(trimToNull(note));
         post.setActorUserId(supplierUserId);
@@ -152,6 +152,12 @@ public class WholesalePartyKhataService {
                 store.getId(), party.getId(), pageable);
         List<EntryRow> rows = result.getContent().stream().map(WholesalePartyKhataService::toEntryRow).toList();
         return PageResponse.of(result, rows);
+    }
+
+    private void requireKhataUnlocked(Long storeId) {
+        if (vaultService.sealingEnabled(storeId) && !vaultService.unlocked(storeId)) {
+            throw StoreVaultService.locked();
+        }
     }
 
     private WholesaleStore requireStore(Long supplierUserId) {

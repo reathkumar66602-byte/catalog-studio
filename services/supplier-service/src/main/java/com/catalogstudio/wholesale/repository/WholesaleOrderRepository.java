@@ -44,6 +44,8 @@ public interface WholesaleOrderRepository extends JpaRepository<WholesaleOrder, 
 
     Page<WholesaleOrder> findByStoreIdAndBillAmountsEncIsNull(Long storeId, Pageable pageable);
 
+    Page<WholesaleOrder> findByStoreIdAndBillAmountsEncIsNotNullAndBuyerAmountsEncIsNull(Long storeId, Pageable pageable);
+
     @Query("""
             SELECT COUNT(o) FROM WholesaleOrder o
             WHERE o.storeId = :storeId

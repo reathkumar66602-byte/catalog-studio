@@ -59,6 +59,10 @@ public class WholesaleBillPdfService {
         return new StoredBill(stored.publicUrl(), stored.storageKey());
     }
 
+    public byte[] renderInvoice(WholesaleStore store, WholesaleOrder order, List<WholesaleOrderItem> items) {
+        return render(store, order, items);
+    }
+
     private byte[] render(WholesaleStore store, WholesaleOrder order, List<WholesaleOrderItem> items) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();

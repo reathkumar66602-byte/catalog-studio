@@ -28,8 +28,22 @@ public class WholesalePartyPendingPost {
     @Column(name = "party_uuid", nullable = false)
     private UUID partyUuid;
 
-    @Column(nullable = false, precision = 14, scale = 2)
+    @Column(precision = 14, scale = 2)
     private BigDecimal amount;
+
+    @Column(name = "amount_enc", columnDefinition = "text")
+    private String amountEnc;
+
+    public BigDecimal resolvedAmount() {
+        if (amount != null) {
+            return amount;
+        }
+        if (amountEnc == null || amountEnc.isBlank()) {
+            return BigDecimal.ZERO;
+        }
+        return new BigDecimal(com.catalogstudio.common.crypto.AesGcm.decryptFromBase64(
+                com.catalogstudio.common.crypto.DataKek.primaryKey(), amountEnc));
+    }
 
     @Column(name = "reference_id", length = 80)
     private String referenceId;

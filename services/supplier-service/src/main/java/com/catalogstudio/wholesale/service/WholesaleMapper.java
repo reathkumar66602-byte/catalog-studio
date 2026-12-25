@@ -323,6 +323,14 @@ public class WholesaleMapper {
         List<Long> orderIds = orders.stream().map(WholesaleOrder::getId).toList();
         Map<Long, List<WholesaleOrderItem>> itemsByOrder = new HashMap<>();
         List<WholesaleOrderItem> allItems = orderItemRepository.findByOrderIdInOrderByIdAsc(orderIds);
+        if (buyerView) {
+            for (WholesaleOrder order : orders) {
+                com.catalogstudio.wholesale.crypto.BillAmountCrypto.openForBuyer(order);
+            }
+            for (WholesaleOrderItem item : allItems) {
+                com.catalogstudio.wholesale.crypto.BillAmountCrypto.openForBuyer(item);
+            }
+        }
         for (WholesaleOrderItem item : allItems) {
             itemsByOrder.computeIfAbsent(item.getOrderId(), k -> new ArrayList<>()).add(item);
         }

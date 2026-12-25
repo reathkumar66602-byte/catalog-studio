@@ -294,7 +294,7 @@ function BillHistoryView({ role }: { role: Role }) {
       )}
       {history.isError && vaultLockedError(history.error) && role === "buyer" && (
         <p className="text-sm text-amber-800">
-          This store has locked its bill totals. Ask the store owner to unlock, then refresh.
+          This invoice is not available yet. Refresh after the store finishes bill-key setup.
         </p>
       )}
 

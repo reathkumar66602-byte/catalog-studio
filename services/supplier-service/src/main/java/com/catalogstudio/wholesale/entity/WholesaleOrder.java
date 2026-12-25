@@ -155,6 +155,9 @@ public class WholesaleOrder {
     @Column(name = "bill_amounts_enc", columnDefinition = "text")
     private String billAmountsEnc;
 
+    @Column(name = "buyer_amounts_enc", columnDefinition = "text")
+    private String buyerAmountsEnc;
+
     @Transient
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
@@ -364,6 +367,14 @@ public class WholesaleOrder {
 
     public void storeBillAmountsEnc(String billAmountsEnc) {
         this.billAmountsEnc = billAmountsEnc;
+    }
+
+    public String storedBuyerAmountsEnc() {
+        return buyerAmountsEnc;
+    }
+
+    public void storeBuyerAmountsEnc(String buyerAmountsEnc) {
+        this.buyerAmountsEnc = buyerAmountsEnc;
     }
 
     public boolean amountsReadable() {
