@@ -16,7 +16,6 @@ import {
   isListedState,
   matchCityName,
   matchIndianState,
-  panFromGstin,
   stateFromGstin,
 } from "./indiaLocations";
 import { StorePlaceSearch } from "./StorePlaceSearch";
@@ -30,7 +29,6 @@ type StoreForm = {
   state: string;
   addressLine: string;
   pincode: string;
-  pan: string;
   phone: string;
   email: string;
   gstPercent: string;
@@ -62,7 +60,6 @@ const EMPTY_FORM: StoreForm = {
   state: "",
   addressLine: "",
   pincode: "",
-  pan: "",
   phone: "",
   email: "",
   gstPercent: "18",
@@ -136,7 +133,6 @@ export function SupplierStorePage() {
       state: nextState,
       addressLine: current.addressLine || "",
       pincode: current.pincode || "",
-      pan: current.pan || "",
       phone: current.phone || "",
       email: current.email || "",
       gstPercent: String(current.gstPercent ?? 18),
@@ -169,7 +165,6 @@ export function SupplierStorePage() {
         gstin: data.gstin,
         storeName: data.storeName,
         state: f.state || stateFromGstin(data.gstin),
-        pan: f.pan || panFromGstin(data.gstin),
       }));
       setSaved("");
     },
@@ -217,7 +212,6 @@ export function SupplierStorePage() {
             state: form.state,
             addressLine: form.addressLine,
             pincode: form.pincode,
-            pan: form.pan,
             phone: form.phone,
             email: form.email,
             gstPercent: Number(form.gstPercent) || 18,
@@ -610,24 +604,14 @@ export function SupplierStorePage() {
                     )}
                   </label>
                   {current && (
-                    <>
-                      <label className="space-y-1 text-sm">
-                        <span className="font-medium">{t("store.pin")}</span>
-                        <input
-                          value={form.pincode}
-                          onChange={(e) => update("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))}
-                          className={inputClass}
-                        />
-                      </label>
-                      <label className="space-y-1 text-sm">
-                        <span className="font-medium">{t("store.pan")}</span>
-                        <input
-                          value={form.pan}
-                          onChange={(e) => update("pan", e.target.value.toUpperCase())}
-                          className={`${inputClass} font-mono uppercase`}
-                        />
-                      </label>
-                    </>
+                    <label className="space-y-1 text-sm">
+                      <span className="font-medium">{t("store.pin")}</span>
+                      <input
+                        value={form.pincode}
+                        onChange={(e) => update("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        className={inputClass}
+                      />
+                    </label>
                   )}
                 </div>
               </Section>

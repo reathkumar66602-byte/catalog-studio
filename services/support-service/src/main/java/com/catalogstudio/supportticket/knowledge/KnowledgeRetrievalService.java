@@ -29,7 +29,12 @@ public class KnowledgeRetrievalService {
 
     private static final Map<String, List<String>> SYNONYMS = Map.ofEntries(
             Map.entry("trending", List.of("trending", "bestseller", "demand")),
+            Map.entry("treding", List.of("trending")),
+            Map.entry("tranding", List.of("trending")),
             Map.entry("trend", List.of("trending")),
+            Map.entry("analysis", List.of("analysis", "analyze", "listing")),
+            Map.entry("anaysis", List.of("analysis")),
+            Map.entry("analyze", List.of("analysis")),
             Map.entry("ট্রেন্ড", List.of("trending")),
             Map.entry("ট্রেন্ডিং", List.of("trending")),
             Map.entry("ट्रेंड", List.of("trending")),
@@ -60,7 +65,9 @@ public class KnowledgeRetrievalService {
             Map.entry("ledger", List.of("ledger", "khata", "stock", "udhaar")),
             Map.entry("credit", List.of("credit", "udhaar", "khata", "party")),
             Map.entry("encrypt", List.of("encrypt", "security", "bank", "password", "pan")),
-            Map.entry("security", List.of("security", "encrypt", "password", "bank")),
+            Map.entry("security", List.of("security", "encrypt", "password", "bank", "bill", "lock")),
+            Map.entry("rotate", List.of("rotate", "bill", "key", "security")),
+            Map.entry("vault", List.of("vault", "bill", "key", "security")),
             Map.entry("password", List.of("password", "security", "login")),
             Map.entry("सुरक्षा", List.of("security", "encrypt", "bank")),
             Map.entry("एन्क्रिप्ट", List.of("encrypt", "security", "bank"))
@@ -224,11 +231,16 @@ public class KnowledgeRetrievalService {
             }
         }
         String lower = message.toLowerCase(Locale.ROOT);
-        if (lower.contains("trending") || lower.contains("ট্রেন্ড") || lower.contains("ट्रेंड")
+        if (lower.contains("trending") || lower.contains("treding") || lower.contains("tranding")
+                || lower.contains("ট্রেন্ড") || lower.contains("ट्रेंड")
                 || lower.contains("bestseller") || lower.contains("best seller")) {
             expanded.add("trending");
             expanded.add("bestseller");
             expanded.add("demand");
+        }
+        if (lower.contains("product analysis") || lower.contains("anaysis") || lower.contains("analyse")
+                || lower.contains("analyze")) {
+            expanded.add("analysis");
         }
         if (lower.contains("label crop") || lower.contains("shipping label") || lower.contains("merge pdf")
                 || lower.contains("label tools") || lower.contains("thermal")

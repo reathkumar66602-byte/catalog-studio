@@ -124,7 +124,7 @@ final class SupportChatCopy {
 
     static final Map<String, String> TRENDING = Map.ofEntries(
             Map.entry("en", """
-                    Trending products is Catalog Studio marketplace research (not Product Shoot / AI photos).
+                    Trending products is Catalog Studio marketplace research. It shows ranked Flipkart, Amazon, and Meesho listings so you can see what is selling before you source or list. It does not create your catalog, generate AI photos, or place marketplace orders.
 
                     How to use:
                     1) Open Seller tools → Trending products (/trending). Login + active plan required.
@@ -133,7 +133,7 @@ final class SupportChatCopy {
                     4) Each card shows rank, image, title, price/MRP, rating/reviews when available.
                     5) Tap Open listing to view the live marketplace page.
 
-                    Notes: last 10 results per marketplace+category can be saved; Shoot is for AI catalog photos; Product analysis is for AI titles from your photos. If Trending opens Subscription, recharge your plan. Still stuck? Create a Support Ticket with marketplace + category + time.
+                    Related tools: Product Shoot makes AI catalog photos. Product analysis writes titles from your photos. The profit calculator estimates Meesho margin. If Trending opens Subscription, recharge your plan.
                     """.trim()),
             Map.entry("hi", """
                     Trending products मार्केट रिसर्च है (Product Shoot / AI फोटो नहीं)।
@@ -230,6 +230,211 @@ final class SupportChatCopy {
             Map.entry("or", "Meesho profit calculator ମାର୍ଜିନ୍ ଅନୁମାନ. Seller tools → Meesho calculator."),
             Map.entry("ja", "Meesho利益計算機はマージン見積もりです（注文はしません）。Seller tools → Meesho calculator。Return/RTOは%または₹。"),
             Map.entry("zh", "Meesho 利润计算器用于估算毛利（不下单）。Seller tools → Meesho calculator。Return/RTO 可选 % 或 ₹。")
+    );
+
+    static final Map<String, String> PRODUCT_ANALYSIS = Map.ofEntries(
+            Map.entry("en", """
+                    Product analysis turns your product photos into marketplace listing copy. It does not research trending products and does not crop shipping labels.
+
+                    How to use:
+                    1) Open Seller tools → Product analysis (/products/analyze).
+                    2) Upload one or more product photos.
+                    3) Choose Meesho, Flipkart, or Amazon.
+                    4) Catalog Studio generates an SEO title, description, attributes, and category suggestions.
+                    5) Review the copy, save it to Products, or open Analysis History for past runs.
+
+                    Each run uses your monthly photo-analysis quota. If the menu is missing, check Subscription.
+                    """.trim()),
+            Map.entry("hi", "Product analysis आपकी प्रोडक्ट फोटो से Meesho/Flipkart/Amazon लिस्टिंग टाइटल और विवरण बनाता है। Seller tools → Product analysis खोलें, फोटो अपलोड करें, मार्केट चुनें, फिर Products में सेव करें। यह Trending रिसर्च नहीं है।")
+    );
+
+    static final Map<String, String> SHOOT = Map.ofEntries(
+            Map.entry("en", """
+                    Product Shoot prepares AI catalog photos from your garment or product image. It is separate from Trending research and from Product analysis listing copy.
+
+                    How to use:
+                    1) Open Seller tools → Shoot (/shoot).
+                    2) Upload the product photo and follow the shoot options on that page.
+                    3) Download the generated catalog photos for your listing.
+
+                    Shoot uses your plan photo quota. If Shoot is blocked, recharge Subscription.
+                    """.trim()),
+            Map.entry("hi", "Product Shoot AI कैटलॉग फोटो बनाता है। Seller tools → Shoot खोलें। यह Trending या Product analysis नहीं है।")
+    );
+
+    static final Map<String, String> SECURITY = Map.ofEntries(
+            Map.entry("en", """
+                    Catalog Studio does not use HashiCorp Vault. Store protection works like this:
+
+                    Account locks
+                    1) Login passwords are hashed with BCrypt. Staff cannot read the original password.
+                    2) PAN, bank account, and marketplace secrets are encrypted. Admin screens show only a masked bank account.
+
+                    Optional bill lock — turn on
+                    Bill lock is optional. Turn it on only if you want bill and khata totals hidden until you enter a key. Checkout still works while locked.
+                    1) Sign in as the store owner and open Settings → Data security (/settings/security).
+                    2) In Optional bill lock, tap Turn on bill lock.
+                    3) Catalog Studio shows the store bill key once, plus recovery codes. Copy both and save them offline. Catalog Studio cannot show them again.
+                    4) If you leave before confirm, the old key is not shown again. Tap Create a new key before confirm, then save the new key and codes.
+                    5) Tick I saved the store bill key and recovery codes offline.
+                    6) Paste the bill key to confirm. This only checks that you copied the same key. It does not give the key to Catalog Studio staff.
+                    7) Tap Confirm and seal bills. Existing bill and khata totals stay hidden until the key is entered.
+                    8) To prove the lock: tap Lock bills now, then open Supplier → Bills. Totals should ask for the key.
+                    9) To open bills, PDF, Excel, or GSTR-1: enter the store bill key and tap Unlock bills. After billing work, tap Lock bills now.
+
+                    If you lose the bill key
+                    1) If a recovery code is still unused, enter it and tap Use recovery code. Then rotate the key immediately.
+                    2) If the key and every recovery code are lost after confirm, Catalog Studio cannot restore sealed bill or khata totals.
+
+                    How to rotate the store bill key
+                    Rotate when the key was shared, a recovery code was used, a support grant was used, or the page says Rotate the store bill key now.
+                    1) Open Settings → Data security.
+                    2) If bills are locked, unlock with the current key. If the key is lost, use a recovery code first.
+                    3) Tap Key options.
+                    4) If you still have the current key, paste it in Current store bill key.
+                    5) After recovery, if the store is still unlocked, tap Rotate key. The lost key is not required.
+                    6) Tap Rotate key. Catalog Studio shows a new key and new recovery codes once. Save them offline.
+                    7) The old key and old recovery codes stop working at once.
+
+                    Support help
+                    Support can explain these steps. Support cannot open sealed totals unless the owner creates a 2-hour support grant. After support finishes, rotate the key. Never paste a password, OTP, or bill key in chat.
+                    """.trim()),
+            Map.entry("hi", """
+                    Catalog Studio HashiCorp Vault इस्तेमाल नहीं करता। स्टोर सुरक्षा इस तरह काम करती है:
+
+                    खाता ताले
+                    1) लॉगिन पासवर्ड BCrypt हैश में सेव होता है। स्टाफ मूल पासवर्ड नहीं पढ़ सकता।
+                    2) PAN, बैंक खाता और मार्केटप्लेस सीक्रेट एन्क्रिप्ट रहते हैं। एडमिन स्क्रीन केवल मास्क किया बैंक खाता दिखाती है।
+
+                    वैकल्पिक बिल लॉक — चालू करें
+                    बिल लॉक वैकल्पिक है। बिल और खाता योग छिपाने हों तभी चालू करें। लॉक रहते भी नई बुकिंग चलती है।
+                    1) स्टोर मालिक के रूप में साइन इन करें और सेटिंग्स → डेटा सुरक्षा खोलें (/settings/security)।
+                    2) वैकल्पिक बिल लॉक में बिल लॉक चालू करें दबाएँ।
+                    3) कैटलॉग स्टूडियो बिल कुंजी और रिकवरी कोड एक बार दिखाता है। दोनों कॉपी कर ऑफ़लाइन सेव करें। ये फिर नहीं दिखेंगे।
+                    4) पुष्टि से पहले छोड़ दें तो पुरानी कुंजी फिर नहीं दिखती। पुष्टि से पहले नई कुंजी बनाएँ दबाएँ, फिर नई कुंजी और कोड सेव करें।
+                    5) मैंने स्टोर बिल कुंजी और रिकवरी कोड ऑफ़लाइन सेव कर लिए हैं, यह टिक करें।
+                    6) पुष्टि के लिए बिल कुंजी पेस्ट करें। यह केवल जाँच है कि आपने वही कुंजी कॉपी की। इससे कुंजी कैटलॉग स्टूडियो स्टाफ को नहीं मिलती।
+                    7) पुष्टि करें और बिल बंद करें दबाएँ। पुराने बिल और खाता योग कुंजी डालने तक छिपे रहते हैं।
+                    8) लॉक जाँचने के लिए अभी बिल बंद करें दबाएँ, फिर Supplier → Bills खोलें। योग कुंजी माँगेंगे।
+                    9) बिल, PDF, Excel या GSTR-1 खोलने के लिए स्टोर बिल कुंजी डालें और बिल खोलें दबाएँ। काम के बाद अभी बिल बंद करें दबाएँ।
+
+                    बिल कुंजी खो जाए
+                    1) अगर कोई रिकवरी कोड बचा है तो उसे डालकर रिकवरी कोड इस्तेमाल करें दबाएँ। फिर तुरंत कुंजी बदलें।
+                    2) पुष्टि के बाद कुंजी और सभी रिकवरी कोड खो गए तो कैटलॉग स्टूडियो बंद बिल या खाता योग वापस नहीं ला सकता।
+
+                    स्टोर बिल कुंजी कैसे बदलें
+                    कुंजी शेयर हुई हो, रिकवरी कोड इस्तेमाल हुआ हो, सपोर्ट ग्रांट इस्तेमाल हुआ हो, या पेज कहे अभी स्टोर बिल कुंजी बदलें, तब बदलें।
+                    1) सेटिंग्स → डेटा सुरक्षा खोलें।
+                    2) बिल बंद हों तो मौजूदा कुंजी से खोलें। कुंजी खो गई हो तो पहले रिकवरी कोड इस्तेमाल करें।
+                    3) कुंजी विकल्प दबाएँ।
+                    4) मौजूदा कुंजी हो तो उसे मौजूदा स्टोर बिल कुंजी में पेस्ट करें।
+                    5) रिकवरी के बाद स्टोर खुला हो तो कुंजी बदलें दबाएँ। खोई कुंजी ज़रूरी नहीं।
+                    6) कुंजी बदलें दबाएँ। नई कुंजी और नए रिकवरी कोड एक बार दिखेंगे। ऑफ़लाइन सेव करें।
+                    7) पुरानी कुंजी और पुराने रिकवरी कोड तुरंत बंद हो जाते हैं।
+
+                    सपोर्ट ये कदम समझा सकता है। मालिक 2 घंटे का सपोर्ट ग्रांट न बनाए तो सपोर्ट बंद योग नहीं खोल सकता। सपोर्ट के बाद कुंजी बदलें। चैट में पासवर्ड, OTP या बिल कुंजी न भेजें।
+                    """.trim())
+    );
+
+    static final Map<String, String> OVERVIEW = Map.ofEntries(
+            Map.entry("en", """
+                    Catalog Studio help can answer these seller tools:
+
+                    1) Trending products — research ranked Flipkart, Amazon, and Meesho listings (/trending)
+                    2) Label crop — crop Flipkart, Meesho, or Amazon shipping-label PDFs (/tools/labels)
+                    3) Product analysis — AI titles and descriptions from your photos (/products/analyze)
+                    4) Profit calculator — estimate Meesho margin before listing (/tools/meesho-calculator)
+                    5) Product Shoot — AI catalog photos (/shoot)
+                    6) Live Stock / Party Khata / GST bills — wholesale orders, udhaar, and GSTR-1
+                    7) Sales analytics, marketplaces, campaigns, store team, and subscription
+                    8) Data security — password hashing, encryption, and the owner bill key
+
+                    Ask a specific question, for example: “What is trending products?”
+                    """.trim()),
+            Map.entry("hi", "पूछें: Trending products क्या है, Label crop कैसे करें, Product analysis, Profit calculator, Shoot, Live Stock, या डेटा सुरक्षा।")
+    );
+
+    static final Map<String, String> ACCOUNT = Map.ofEntries(
+            Map.entry("en", """
+                    Catalog Studio never shows or emails your original password. Passwords are stored as BCrypt hashes.
+
+                    1) To reset a forgotten password, open Login → Forgot password.
+                    2) You can also use Continue with Google on Login or Register.
+                    3) Never paste a password, OTP, bill key, or API secret in chat.
+
+                    Open Settings → Data security for the store protection proof.
+                    """.trim()),
+            Map.entry("hi", "पासवर्ड BCrypt हैश में सेव होता है। भूल गए हों तो Login → Forgot password इस्तेमाल करें। चैट में पासवर्ड या OTP न भेजें।")
+    );
+
+    static final Map<String, String> GST_BILLS = Map.ofEntries(
+            Map.entry("en", """
+                    Wholesale GST bills and GSTR-1 live under Live Stock.
+
+                    Supplier:
+                    1) Open Supplier → Bills after an order is billed.
+                    2) Download the GST bill PDF.
+                    3) Export GSTR-1 Excel from the bills page for the selected period.
+
+                    Buyer:
+                    1) Open Live Stock → My bills to download the invoice copy.
+
+                    After the owner confirms a bill key, sealed rupee totals open only with that key. Buyers can still read their own invoice copies.
+                    """.trim()),
+            Map.entry("hi", "सप्लायर: Supplier → Bills से GST बिल और GSTR-1 Excel लें। बायर: Live Stock → My bills। बिल कुंजी कन्फर्म होने के बाद सील योग मालिक की कुंजी से खुलते हैं।")
+    );
+
+    static final Map<String, String> ANALYTICS = Map.ofEntries(
+            Map.entry("en", """
+                    Sales analytics shows store performance. It is separate from Trending products research.
+
+                    1) Open OMS & Inventory → Sales analytics, or Dashboard KPIs.
+                    2) Review 30-day revenue, order count, average order value, marketplace split, and low-stock SKUs.
+                    3) Filter by Meesho, Flipkart, Amazon, or Myntra and date range.
+
+                    Trending products (/trending) ranks public marketplace listings. Sales analytics ranks your own orders.
+                    """.trim()),
+            Map.entry("hi", "Sales analytics आपके ऑर्डर का प्रदर्शन दिखाता है। OMS & Inventory → Sales analytics खोलें। यह Trending products रिसर्च नहीं है।")
+    );
+
+    static final Map<String, String> STORE_TEAM = Map.ofEntries(
+            Map.entry("en", """
+                    Supplier store team lets staff work without the owner's personal seller plan.
+
+                    1) Owner opens Supplier → Store team.
+                    2) Invite a store manager, billing clerk, or inventory clerk.
+                    3) Staff sign in with their own login and only see the store permissions they were given.
+
+                    Staff cannot read the owner password. Sealed bill totals still need the owner bill key unless the owner issues a 2-hour support grant.
+                    """.trim()),
+            Map.entry("hi", "Supplier → Store team से मैनेजर, बिलिंग क्लर्क या इन्वेंटरी क्लर्क जोड़ें। स्टाफ अपने लॉगिन से काम करते हैं। सील बिल योग के लिए मालिक की बिल कुंजी चाहिए।")
+    );
+
+    static final Map<String, String> MARKETPLACE = Map.ofEntries(
+            Map.entry("en", """
+                    Marketplace connections sync orders and stock into Catalog Studio OMS.
+
+                    1) Open OMS & Inventory → Marketplaces.
+                    2) Connect Meesho, Amazon, Flipkart, or Myntra with the credentials from that seller panel.
+                    3) Imported orders appear on Orders / OMS. Inventory updates can push stock back.
+
+                    Never paste marketplace passwords or API secrets in chat. Shipping-label crop is a different tool: Seller tools → Label tools.
+                    """.trim()),
+            Map.entry("hi", "OMS & Inventory → Marketplaces से Meesho/Amazon/Flipkart/Myntra जोड़ें। चैट में पासवर्ड न भेजें। लेबल क्रॉप अलग टूल है: Seller tools → Label tools।")
+    );
+
+    static final Map<String, String> CAMPAIGNS = Map.ofEntries(
+            Map.entry("en", """
+                    Promo campaigns send WhatsApp, SMS, or email offers to a chosen audience.
+
+                    1) Open Campaigns → Promo Campaigns.
+                    2) Create a campaign, pick the channel, and write the message.
+                    3) Target by state, city, or shopping interests and preview reach and price.
+                    4) Pay with Cashfree. Admin review happens before dispatch. Rejected campaigns are refunded.
+
+                    This is marketing, not Trending product research and not OMS order sync.
+                    """.trim()),
+            Map.entry("hi", "Campaigns → Promo Campaigns से WhatsApp/SMS/ईमेल कैंपेन बनाएं, ऑडियंस चुनें और Cashfree से भुगतान करें।")
     );
 
     static final Map<String, String> BILLING = Map.ofEntries(

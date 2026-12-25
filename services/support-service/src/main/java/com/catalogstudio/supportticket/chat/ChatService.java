@@ -8,6 +8,7 @@ import com.catalogstudio.supportticket.ai.SupportAiClient;
 import com.catalogstudio.supportticket.ai.SupportAiClientResolver;
 import com.catalogstudio.supportticket.ai.SupportAiPrompts;
 import com.catalogstudio.supportticket.ai.SupportChatGuard;
+import com.catalogstudio.supportticket.ai.SupportProductGuide;
 import com.catalogstudio.supportticket.dto.ChatMessageRequest;
 import com.catalogstudio.supportticket.dto.ChatMessageResponse;
 import com.catalogstudio.supportticket.dto.ChatSessionResponse;
@@ -22,9 +23,11 @@ import com.catalogstudio.supportticket.repository.SupportChatMessageRepository;
 import com.catalogstudio.supportticket.repository.SupportChatSessionRepository;
 import com.catalogstudio.supportticket.service.SupportMapper;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,29 +71,27 @@ public class ChatService {
                 .content(content)
                 .build());
 
-        List<SupportChatMessage> history = messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
-        List<SupportAiClient.ChatTurn> turns = history.stream()
-                .filter(m -> m.getRole() != ChatMessageRole.SYSTEM)
-                .filter(m -> !m.getId().equals(userMessage.getId()))
-                .map(m -> new SupportAiClient.ChatTurn(
-                        m.getRole() == ChatMessageRole.ASSISTANT ? "assistant" : "user",
-                        m.getContent()))
-                .toList();
+        SupportAiClient.AiReply reply = SupportProductGuide.reply(session.getLocale(), content);
+        if (reply == null) {
+            int maxTurns = chatGuard.historyTurnLimit();
+            List<SupportChatMessage> history = new ArrayList<>(messageRepository.findRecentTurns(
+                    session.getId(), userMessage.getId(), PageRequest.of(0, maxTurns)));
+            Collections.reverse(history);
+            List<SupportAiClient.ChatTurn> turns = history.stream()
+                    .map(m -> new SupportAiClient.ChatTurn(
+                            m.getRole() == ChatMessageRole.ASSISTANT ? "assistant" : "user",
+                            m.getContent()))
+                    .toList();
 
-        int maxTurns = chatGuard.historyTurnLimit();
-        if (turns.size() > maxTurns) {
-            turns = new ArrayList<>(turns.subList(turns.size() - maxTurns, turns.size()));
-        }
+            var retrieval = knowledgeRetrievalService.retrieve(session.getLocale(), content);
+            // Only pass curated KB when retrieval is grounded — prevents wrong-doc hallucinations.
+            String kb = retrieval.grounded() ? retrieval.context() : "";
+            reply = aiClientResolver.reply(session.getLocale(), turns, content, kb);
 
-        var retrieval = knowledgeRetrievalService.retrieve(session.getLocale(), content);
-        // Only pass curated KB when retrieval is grounded — prevents wrong-doc hallucinations.
-        String kb = retrieval.grounded() ? retrieval.context() : "";
-        SupportAiClient.AiReply reply = aiClientResolver.reply(
-                session.getLocale(), turns, content, kb);
-
-        // Empty/ungrounded retrieval → escalate to human ticket rather than invent features.
-        if (!retrieval.grounded() && (reply == null || !reply.confident())) {
-            reply = SupportAiClient.AiReply.escalate(SupportAiPrompts.escalateMessage(session.getLocale()));
+            // Empty/ungrounded retrieval → escalate to human ticket rather than invent features.
+            if (!retrieval.grounded() && (reply == null || !reply.confident())) {
+                reply = SupportAiClient.AiReply.escalate(SupportAiPrompts.escalateMessage(session.getLocale()));
+            }
         }
 
         if (reply.suggestTicket()) {
@@ -122,7 +123,10 @@ public class ChatService {
         SupportChatSession session = sessionRepository
                 .findByUuidAndCustomerUserId(sessionUuid, user.id())
                 .orElseThrow(() -> ApiException.notFound("Chat session not found"));
-        return messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId()).stream()
+        List<SupportChatMessage> recent = new ArrayList<>(
+                messageRepository.findBySessionIdOrderByCreatedAtDesc(session.getId(), PageRequest.of(0, 200)));
+        Collections.reverse(recent);
+        return recent.stream()
                 .map(m -> SupportMapper.toChatMessage(
                         m, m.getMetadata() != null && m.getMetadata().contains("suggestTicket")))
                 .toList();
