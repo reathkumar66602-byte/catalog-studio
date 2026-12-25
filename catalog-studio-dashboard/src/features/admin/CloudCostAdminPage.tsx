@@ -195,7 +195,7 @@ export function CloudCostAdminPage() {
     return <p className="text-red-600">{apiErrorMessage(error, t("admin.cloudCost.loadFail"))}</p>;
   }
 
-  const dailyRows = data.daily.map((day) => ({ date: day.date, cost: Number(day.cost || 0) }));
+  const dailyRows = (data.daily || []).map((day) => ({ date: day.date, cost: Number(day.cost || 0) }));
   const maxDaily = Math.max(...dailyRows.map((d) => d.cost), 1);
   const dailyTotal = dailyRows.reduce((sum, day) => sum + day.cost, 0);
   const remainingPositive = wallet.remainingBalance >= 0;
@@ -420,38 +420,41 @@ export function CloudCostAdminPage() {
           </p>
         ) : (
           <>
-            <div className="mt-4 flex h-36 items-stretch gap-1">
-              {dailyRows.map((day) => (
-                <div key={day.date} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end">
-                  <div
-                    className="w-full rounded-t bg-teal-600/80 transition group-hover:bg-teal-700"
-                    style={{ height: `${Math.max(6, (day.cost / maxDaily) * 100)}%` }}
-                    title={`${day.date}: ${inr(day.cost, data.currencyCode)}`}
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="mt-3 flex justify-between text-xs text-slate-400">
-              <span>{dailyRows[0]?.date}</span>
-              <span>{dailyRows[dailyRows.length - 1]?.date}</span>
-            </div>
-            <div className="mt-4 max-h-64 overflow-auto">
+            <div className="mt-4 max-h-72 overflow-auto rounded-xl border border-slate-100">
               <table className="min-w-full text-left text-sm">
-                <thead className="sticky top-0 border-b border-slate-200 bg-white text-slate-500">
+                <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="py-2 pr-4 font-medium">Date</th>
-                    <th className="py-2 font-medium">Spend</th>
+                    <th className="px-3 py-2 font-medium">Date</th>
+                    <th className="px-3 py-2 font-medium">Spend</th>
                   </tr>
                 </thead>
                 <tbody>
                   {dailyRows.map((day) => (
                     <tr key={day.date} className="border-b border-slate-100">
-                      <td className="py-2 pr-4 text-slate-700">{day.date}</td>
-                      <td className="py-2 tabular-nums">{inr(day.cost, data.currencyCode)}</td>
+                      <td className="px-3 py-2 text-slate-700">{day.date}</td>
+                      <td className="px-3 py-2 tabular-nums font-medium text-slate-900">{inr(day.cost, data.currencyCode)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mt-4 flex h-40 items-end gap-1 border-b border-slate-100 pb-1">
+              {dailyRows.map((day) => {
+                const barPx = Math.max(8, Math.round((day.cost / maxDaily) * 144));
+                return (
+                  <div key={day.date} className="group relative flex min-w-0 flex-1 flex-col items-center justify-end">
+                    <div
+                      className="w-full rounded-t bg-teal-600 transition group-hover:bg-teal-700"
+                      style={{ height: `${barPx}px` }}
+                      title={`${day.date}: ${inr(day.cost, data.currencyCode)}`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex justify-between text-xs text-slate-400">
+              <span>{dailyRows[0]?.date}</span>
+              <span>{dailyRows[dailyRows.length - 1]?.date}</span>
             </div>
           </>
         )}
