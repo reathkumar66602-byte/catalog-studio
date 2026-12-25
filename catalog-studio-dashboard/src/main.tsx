@@ -5,7 +5,7 @@ import App from "./App";
 import "./index.css";
 
 // Bump when label-PDF crop logic ships so PWA/clients fetch a new hashed bundle.
-const CS_LABEL_PDF_BUILD = "2026-12-19-flipkart-guard-v29";
+const CS_LABEL_PDF_BUILD = "2026-12-25-flipkart-amazon-no-qr-v30";
 const BUILD_STORAGE_KEY = "cs-label-pdf-build";
 // Bump when Cloud Cost or other admin UI ships so stale PWA caches cannot hide the new page.
 const CS_DASHBOARD_BUILD = "2026-12-25-seo-products-v2";

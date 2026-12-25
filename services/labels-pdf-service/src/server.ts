@@ -177,7 +177,7 @@ app.post("/api/v1/labels/crop", upload.single("file"), async (req, res) => {
     const pdf = await crop.cropShippingLabels(file.buffer, {
       marketplace: marketplace as "flipkart" | "meesho" | "amazon",
       printer: printer as "label" | "a4",
-      reviewUrl: reviewUrl || undefined,
+      reviewUrl: marketplace === "meesho" ? reviewUrl || undefined : undefined,
     });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", "attachment; filename=\"catalogStudioCrop.pdf\"");

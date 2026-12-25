@@ -149,7 +149,7 @@ describe("cropShippingLabels", () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it("draws store QR under each bill on the same label page (no extra pages)", async () => {
+  it("does not add Flipkart store QR even when a store link is sent", async () => {
     const a = await samplePage("Flipkart 1");
     const b = await samplePage("Flipkart 2");
     const merged = await mergePdfs([a, b]);
@@ -164,15 +164,12 @@ describe("cropShippingLabels", () => {
     });
     const doc = await PDFDocument.load(cropped);
     const docWithout = await PDFDocument.load(without);
-    // Same page count — QR sits under each bill, not on separate pages.
     expect(doc.getPageCount()).toBe(2);
     expect(docWithout.getPageCount()).toBe(2);
-    const imageCount = countEmbeddedImages(doc);
-    expect(imageCount).toBeGreaterThanOrEqual(1);
-    expect(cropped.byteLength).toBeGreaterThan(without.byteLength);
+    expect(countEmbeddedImages(doc)).toBe(countEmbeddedImages(docWithout));
   });
 
-  it("adds Amazon store QR under the A4 bill without extra pages", async () => {
+  it("does not add Amazon store QR even when a store link is sent", async () => {
     const src = await PDFDocument.create();
     const font = await src.embedFont(StandardFonts.Helvetica);
     const page = src.addPage([595.28, 841.89]);
@@ -186,7 +183,7 @@ describe("cropShippingLabels", () => {
     const doc = await PDFDocument.load(cropped);
     expect(doc.getPageCount()).toBe(1);
     expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
-    expect(countEmbeddedImages(doc)).toBeGreaterThanOrEqual(1);
+    expect(countEmbeddedImages(doc)).toBe(0);
   });
 });
 
@@ -201,8 +198,29 @@ describe("store URL normalize + marketplace labels", () => {
     expect(marketplaceReviewLabel("amazon")).toBe("AMAZON");
   });
 
-  it("embeds store QR under each bill for Meesho, Amazon, and Flipkart (label + A4)", async () => {
-    for (const marketplace of ["meesho", "amazon", "flipkart"] as const) {
+  it("embeds store QR under each Meesho bill (label + A4)", async () => {
+    for (const printer of ["label", "a4"] as const) {
+      const bytes = await samplePage(`meesho ${printer}`);
+      const cropped = await cropShippingLabels(bytes, {
+        marketplace: "meesho",
+        printer,
+        reviewUrl: "https://www.meesho.com/store",
+      });
+      const doc = await PDFDocument.load(cropped);
+      expect(doc.getPageCount()).toBe(1);
+      expect(countEmbeddedImages(doc)).toBeGreaterThanOrEqual(1);
+      if (printer === "label") {
+        expect(doc.getPage(0).getWidth()).toBe(288);
+        expect(doc.getPage(0).getHeight()).toBe(432);
+      } else {
+        expect(doc.getPage(0).getWidth()).toBeCloseTo(595.28, 0);
+        expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
+      }
+    }
+  });
+
+  it("ignores store QR for Flipkart and Amazon label and A4 crops", async () => {
+    for (const marketplace of ["amazon", "flipkart"] as const) {
       for (const printer of ["label", "a4"] as const) {
         const bytes = await samplePage(`${marketplace} ${printer}`);
         const cropped = await cropShippingLabels(bytes, {
@@ -212,14 +230,7 @@ describe("store URL normalize + marketplace labels", () => {
         });
         const doc = await PDFDocument.load(cropped);
         expect(doc.getPageCount()).toBe(1);
-        expect(countEmbeddedImages(doc)).toBeGreaterThanOrEqual(1);
-        if (printer === "label") {
-          expect(doc.getPage(0).getWidth()).toBe(288);
-          expect(doc.getPage(0).getHeight()).toBe(432);
-        } else {
-          expect(doc.getPage(0).getWidth()).toBeCloseTo(595.28, 0);
-          expect(doc.getPage(0).getHeight()).toBeGreaterThan(doc.getPage(0).getWidth());
-        }
+        expect(countEmbeddedImages(doc)).toBe(0);
       }
     }
   });

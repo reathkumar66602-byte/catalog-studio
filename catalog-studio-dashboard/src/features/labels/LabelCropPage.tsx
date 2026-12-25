@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Download, Printer } from "lucide-react";
 import { printPdfBytes } from "../../utils/printPdf";
-import type { LabelMarketplace, PrinterMode } from "./pdf/cropLabels";
+import { marketplaceSupportsStoreCard, type LabelMarketplace, type PrinterMode } from "./pdf/cropLabels";
 import { cropShippingLabelsViaApi } from "./pdf/cropLabelsApi";
 import { cropDownloadName, downloadPdf } from "./pdf/download";
 import { marketplaceReviewLabel, normalizeReviewUrl } from "./pdf/thankYouCard";
@@ -23,9 +23,11 @@ function storeLinkStorageKey(marketplace: LabelMarketplace) {
 }
 
 export function LabelCropPage({ marketplace, title, description, logo, extraLinks, defaultPrinter = "label" }: Props) {
+  const showStoreLink = marketplaceSupportsStoreCard(marketplace);
   const [file, setFile] = useState<File | null>(null);
   const [printer, setPrinter] = useState<PrinterMode>(defaultPrinter);
   const [storeUrl, setStoreUrl] = useState(() => {
+    if (!marketplaceSupportsStoreCard(marketplace)) return "";
     try {
       // Prefer new key; fall back to older review-url key if present.
       return (
@@ -63,6 +65,7 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
   }
 
   useEffect(() => {
+    if (!showStoreLink) return;
     try {
       if (storeUrl.trim()) {
         localStorage.setItem(storeLinkStorageKey(marketplace), storeUrl.trim());
@@ -72,7 +75,7 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     } catch {
       // ignore storage failures
     }
-  }, [marketplace, storeUrl]);
+  }, [marketplace, showStoreLink, storeUrl]);
 
   useEffect(() => {
     if (!file) {
@@ -85,8 +88,8 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     setPrepared(null);
     void (async () => {
       try {
-        const normalized = normalizeReviewUrl(storeUrl);
-        if (storeUrl.trim() && !normalized) {
+        const normalized = showStoreLink ? normalizeReviewUrl(storeUrl) : null;
+        if (showStoreLink && storeUrl.trim() && !normalized) {
           throw new Error("Enter a valid http(s) store link, or leave the field empty");
         }
         const bytes = await cropShippingLabelsViaApi(file, {
@@ -107,7 +110,7 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
     return () => {
       cancelled = true;
     };
-  }, [file, marketplace, printer, storeUrl]);
+  }, [file, marketplace, printer, showStoreLink, storeUrl]);
 
   function save(bytes: Uint8Array) {
     const name = cropDownloadName();
@@ -140,7 +143,7 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
   }
 
   const platform = marketplaceReviewLabel(marketplace);
-  const hasStoreLink = Boolean(normalizeReviewUrl(storeUrl));
+  const hasStoreLink = showStoreLink && Boolean(normalizeReviewUrl(storeUrl));
 
   const buildId =
     typeof window !== "undefined"
@@ -187,26 +190,28 @@ export function LabelCropPage({ marketplace, title, description, logo, extraLink
         </label>
       </div>
 
-      <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/60">
-        <label className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
-          Store link (optional)
-        </label>
-        <p className="mt-1 text-xs text-slate-500">
-          Paste your {platform} store link. We add a thank-you QR card directly under each bill.
-        </p>
-        <input
-          type="url"
-          value={storeUrl}
-          onChange={(e) => setStoreUrl(e.target.value)}
-          placeholder={`https://… your ${platform.toLowerCase()} store link`}
-          className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-        />
-        {hasStoreLink && (
-          <p className="mt-2 text-xs font-medium text-teal-800 dark:text-teal-300">
-            Thank-you QR cards will be included for {platform}.
+      {showStoreLink ? (
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/60">
+          <label className="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+            Store link (optional)
+          </label>
+          <p className="mt-1 text-xs text-slate-500">
+            Paste your {platform} store link. We add a thank-you QR card directly under each bill.
           </p>
-        )}
-      </div>
+          <input
+            type="url"
+            value={storeUrl}
+            onChange={(e) => setStoreUrl(e.target.value)}
+            placeholder={`https://… your ${platform.toLowerCase()} store link`}
+            className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+          />
+          {hasStoreLink && (
+            <p className="mt-2 text-xs font-medium text-teal-800 dark:text-teal-300">
+              Thank-you QR cards will be included for {platform}.
+            </p>
+          )}
+        </div>
+      ) : null}
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <button

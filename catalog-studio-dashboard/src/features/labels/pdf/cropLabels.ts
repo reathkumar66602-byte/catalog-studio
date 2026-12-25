@@ -31,9 +31,14 @@ export type { LabelMarketplace };
 export type CropLabelOptions = {
   marketplace: LabelMarketplace;
   printer: PrinterMode;
-  /** Optional marketplace store link — draws thank-you + QR under each bill. */
+  /** Optional Meesho store link — draws thank-you + QR under each bill. */
   reviewUrl?: string;
 };
+
+/** Thank-you QR cards stay on Meesho only. */
+export function marketplaceSupportsStoreCard(marketplace: LabelMarketplace): boolean {
+  return marketplace === "meesho";
+}
 
 const A4: [number, number] = [595.28, 841.89];
 const THERMAL_4X6: [number, number] = [288, 432];
@@ -270,7 +275,9 @@ export async function cropShippingLabels(
     throw new Error("No pages found in this PDF");
   }
 
-  const reviewUrl = normalizeReviewUrl(options.reviewUrl ?? "");
+  const reviewUrl = marketplaceSupportsStoreCard(options.marketplace)
+    ? normalizeReviewUrl(options.reviewUrl ?? "")
+    : null;
   const store = reviewUrl
     ? await prepareStoreQrAssets(output, options.marketplace, reviewUrl)
     : null;

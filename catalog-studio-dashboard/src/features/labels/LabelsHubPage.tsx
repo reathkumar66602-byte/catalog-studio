@@ -25,8 +25,8 @@ export function LabelsHubPage() {
     {
       to: "/tools/labels/amazon",
       label: "Amazon Label Crop",
-      text: "Crop Amazon shipping labels and optionally add a thank-you + store-link QR card.",
-      hint: "Thermal or A4 · optional store QR",
+      text: "Crop Amazon shipping labels for a label printer or A4 sheet.",
+      hint: "Thermal or A4 shipping labels",
       logo: <AmazonLogo className="h-12 w-12 sm:h-14 sm:w-14" />,
       rail: "bg-[#ff9900]",
     },
