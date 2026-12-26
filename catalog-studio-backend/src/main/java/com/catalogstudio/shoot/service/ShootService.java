@@ -67,9 +67,27 @@ public class ShootService {
             MultipartFile back,
             List<MultipartFile> products
     ) {
+        return create(userId, modeRaw, modelAgeRaw, anglesRaw, flipkart, meesho,
+                meeshoBackgroundRaw, ShootOptions.DEFAULT_MODEL_GENDER, front, back, products);
+    }
+
+    public ShootResponse create(
+            Long userId,
+            String modeRaw,
+            String modelAgeRaw,
+            List<String> anglesRaw,
+            boolean flipkart,
+            boolean meesho,
+            String meeshoBackgroundRaw,
+            String modelGenderRaw,
+            MultipartFile front,
+            MultipartFile back,
+            List<MultipartFile> products
+    ) {
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
         String mode = ShootOptions.mode(modeRaw);
         String modelAge = ShootOptions.modelAge(modelAgeRaw);
+        String modelGender = ShootOptions.modelGender(modelGenderRaw);
         List<String> angles = ShootOptions.angles(anglesRaw, false);
         String meeshoBackground = flipkart
                 ? ShootOptions.DEFAULT_MEESHO_BACKGROUND
@@ -113,7 +131,8 @@ public class ShootService {
                 ? null
                 : new ShootPlan.Ref(filename(0, backFile.contentType()), backFile.contentType(), backFile.bytes());
 
-        List<ShootPlan.Job> full = ShootPlan.jobs(mode, modelAge, angles, flipkart, false, refs, backRef, meeshoBackground);
+        List<ShootPlan.Job> full = ShootPlan.jobs(
+                mode, modelAge, angles, flipkart, false, refs, backRef, meeshoBackground, modelGender);
         List<ShootPlan.Job> jobs = trial && full.size() > 1 ? List.of(full.get(0)) : full;
         if (jobs.isEmpty()) {
             throw ApiException.badRequest("Choose at least one photo to generate");

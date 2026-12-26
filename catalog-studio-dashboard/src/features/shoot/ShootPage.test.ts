@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MEESHO_BACKGROUND, MEESHO_BACKGROUNDS, plannedImageCount } from "./ShootPage";
+import { DEFAULT_MEESHO_BACKGROUND, MEESHO_BACKGROUNDS, MODEL_GENDERS, plannedImageCount } from "./ShootPage";
 
 describe("shoot image count", () => {
   it("counts the selected angles when Flipkart white background is on", () => {
@@ -64,5 +64,9 @@ describe("meesho background options", () => {
       "LIVING_ROOM",
       "COURTYARD",
     ]);
+  });
+
+  it("exposes female, male, and auto model gender choices", () => {
+    expect(MODEL_GENDERS.map((g) => g.id)).toEqual(["FEMALE", "MALE", "AUTO"]);
   });
 });

@@ -21,9 +21,12 @@ public final class ShootOptions {
             "LIVING_ROOM",
             "COURTYARD"
     );
+    public static final String DEFAULT_MODEL_GENDER = "AUTO";
+    public static final List<String> MODEL_GENDERS = List.of("AUTO", "FEMALE", "MALE");
     private static final Set<String> AGE_SET = Set.copyOf(AGES);
     private static final Set<String> ANGLE_SET = Set.copyOf(ANGLE_ORDER);
     private static final Set<String> MEESHO_BACKGROUND_SET = Set.copyOf(MEESHO_BACKGROUNDS);
+    private static final Set<String> MODEL_GENDER_SET = Set.copyOf(MODEL_GENDERS);
 
     private ShootOptions() {}
 
@@ -50,6 +53,17 @@ public final class ShootOptions {
         String value = raw.trim().toUpperCase(Locale.ROOT);
         if (!MEESHO_BACKGROUND_SET.contains(value)) {
             throw ApiException.badRequest("Choose a Meesho background");
+        }
+        return value;
+    }
+
+    public static String modelGender(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_MODEL_GENDER;
+        }
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        if (!MODEL_GENDER_SET.contains(value)) {
+            throw ApiException.badRequest("Choose a model gender (Female, Male, or Auto)");
         }
         return value;
     }

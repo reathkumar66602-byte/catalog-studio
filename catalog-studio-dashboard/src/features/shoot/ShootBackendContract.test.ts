@@ -41,9 +41,15 @@ describe("meesho shoot backend contract", () => {
 
   it("api accepts meeshoBackground and unit tests cover auto plus fixed scenes", () => {
     expect(controllerSrc).toContain('value = "meeshoBackground"');
+    expect(controllerSrc).toContain('value = "modelGender"');
+    expect(optionsSrc).toContain('"MALE"');
+    expect(optionsSrc).toContain('"FEMALE"');
+    expect(promptSrc).toContain("Strictly male only");
+    expect(promptSrc).toContain("Strictly female only");
     expect(testSrc).toContain("defaultShootUsesAutoMeeshoBackgroundAndCuteModel");
     expect(testSrc).toContain("blankMeeshoBackgroundDefaultsToAuto");
     expect(testSrc).toContain("meeshoBackgroundChoiceIsWrittenIntoThePrompt");
     expect(testSrc).toContain("flipkartIgnoresMeeshoBackgroundChoice");
+    expect(testSrc).toContain("maleAndFemaleModelGenderLockPromptStrictly");
   });
 });

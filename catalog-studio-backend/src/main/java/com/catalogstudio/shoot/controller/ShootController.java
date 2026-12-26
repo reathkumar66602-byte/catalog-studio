@@ -33,6 +33,7 @@ public class ShootController {
     public ApiResponse<ShootResponse> create(
             @RequestParam("mode") String mode,
             @RequestParam("modelAge") String modelAge,
+            @RequestParam(value = "modelGender", required = false) String modelGender,
             @RequestParam(value = "angles", required = false) List<String> angles,
             @RequestParam(value = "flipkart", required = false) Boolean flipkart,
             @RequestParam(value = "marketplace", defaultValue = "false") boolean marketplace,
@@ -49,6 +50,7 @@ public class ShootController {
                 flipkart == null ? marketplace : Boolean.TRUE.equals(flipkart),
                 true,
                 meeshoBackground,
+                modelGender,
                 front,
                 back,
                 products);

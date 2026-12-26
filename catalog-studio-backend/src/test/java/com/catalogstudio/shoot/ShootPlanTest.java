@@ -201,4 +201,39 @@ class ShootPlanTest {
         assertThatThrownBy(() -> ShootOptions.modelAge("teen"))
                 .hasMessageContaining("model age");
     }
+
+    @Test
+    void maleAndFemaleModelGenderLockPromptStrictly() {
+        List<ShootPlan.Job> male = ShootPlan.jobs(
+                "SINGLE",
+                "26-32",
+                List.of("FRONT"),
+                false,
+                false,
+                List.of(FRONT),
+                null,
+                "AUTO",
+                "MALE");
+        assertThat(male.get(0).prompt()).contains("Indian male fashion model (Indian man)");
+        assertThat(male.get(0).prompt()).contains("Strictly male only");
+        assertThat(male.get(0).prompt()).contains("menswear catalog pose");
+
+        List<ShootPlan.Job> female = ShootPlan.jobs(
+                "SINGLE",
+                "5-6",
+                List.of("FRONT"),
+                false,
+                false,
+                List.of(FRONT),
+                null,
+                "AUTO",
+                "FEMALE");
+        assertThat(female.get(0).prompt()).contains("Indian girl");
+        assertThat(female.get(0).prompt()).contains("Strictly female only");
+
+        assertThat(ShootOptions.modelGender(null)).isEqualTo("AUTO");
+        assertThat(ShootOptions.modelGender("")).isEqualTo("AUTO");
+        assertThatThrownBy(() -> ShootOptions.modelGender("robot"))
+                .hasMessageContaining("model gender");
+    }
 }

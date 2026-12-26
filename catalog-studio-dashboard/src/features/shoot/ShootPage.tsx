@@ -71,6 +71,12 @@ const ANGLES = [
   { id: "SHOP", label: "Shop shot" },
 ] as const;
 
+export const MODEL_GENDERS = [
+  { id: "FEMALE", label: "Female", hint: "Women / Girls" },
+  { id: "MALE", label: "Male", hint: "Men / Boys" },
+  { id: "AUTO", label: "Auto", hint: "Match from photo" },
+] as const;
+
 export const MEESHO_BACKGROUNDS = [
   {
     id: "AUTO",
@@ -135,6 +141,7 @@ export function ShootPage() {
   const [front, setFront] = useState<Preview | null>(null);
   const [back, setBack] = useState<Preview | null>(null);
   const [products, setProducts] = useState<Preview[]>([]);
+  const [modelGender, setModelGender] = useState<string>("");
   const [modelAge, setModelAge] = useState("");
   const [angles, setAngles] = useState<string[]>(["FRONT"]);
   const [flipkart, setFlipkart] = useState(false);
@@ -222,6 +229,10 @@ export function ShootPage() {
   }
 
   async function generate() {
+    if (!modelGender) {
+      setError("Choose model gender (Female, Male, or Auto)");
+      return;
+    }
     if (!modelAge) {
       setError(t("shoot.chooseAge"));
       return;
@@ -243,6 +254,7 @@ export function ShootPage() {
     setError("");
     const form = new FormData();
     form.append("mode", mode);
+    form.append("modelGender", modelGender);
     form.append("modelAge", modelAge);
     form.append("flipkart", String(flipkart));
     if (!flipkart) form.append("meeshoBackground", meeshoBackground);
@@ -383,7 +395,34 @@ export function ShootPage() {
       </section>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <Step n={2} title="Model age" hint="Gender is read from your garment photo." />
+        <Step n={2} title="Model gender & age" hint="Pick Female or Male so menswear always gets a male model and womenswear gets a female model." />
+
+        <p className="mt-4 text-sm font-medium">
+          Model gender <span className="text-red-600">*</span>
+        </p>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {MODEL_GENDERS.map((g) => {
+            const active = modelGender === g.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setModelGender(g.id)}
+                className={
+                  active
+                    ? "rounded-2xl border-2 border-teal-700 bg-teal-50 px-3 py-2.5 text-left transition dark:bg-teal-950/50"
+                    : "rounded-2xl border border-slate-200 px-3 py-2.5 text-left transition hover:border-slate-300 dark:border-slate-700"
+                }
+              >
+                <span className={`block text-sm font-semibold ${active ? "text-teal-900 dark:text-teal-100" : ""}`}>
+                  {g.label}
+                </span>
+                <span className="block text-[11px] text-slate-500">{g.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <p className="mt-4 text-sm font-medium">Model age <span className="text-red-600">*</span> <span className="font-normal text-slate-500">match the size you sell</span></p>
         <div className="mt-3 space-y-3">
           {AGE_GROUPS.map((group) => (
@@ -714,7 +753,7 @@ function Drop({
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   return (
-    <div className="relative flex min-h-48 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center dark:border-slate-700 dark:bg-slate-950/40">
+    <div className="relative isolate flex min-h-48 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center dark:border-slate-700 dark:bg-slate-950/40">
       {preview ? (
         <>
           <img src={preview.url} alt="" className="absolute inset-0 h-full w-full bg-slate-50 object-contain" />
@@ -722,11 +761,11 @@ function Drop({
             type="button"
             onClick={() => onFile(null)}
             aria-label={`Remove ${label}`}
-            className="absolute right-2 top-2 z-20 rounded-full bg-white/95 p-1.5 text-slate-700 shadow-sm hover:bg-white"
+            className="absolute right-2 top-2 z-[2] rounded-full bg-white/95 p-1.5 text-slate-700 shadow-sm hover:bg-white"
           >
             <X size={14} />
           </button>
-          <div className="relative z-10 mt-auto flex flex-wrap items-center justify-center gap-2 pt-24">
+          <div className="relative z-[1] mt-auto flex flex-wrap items-center justify-center gap-2 pt-24">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}

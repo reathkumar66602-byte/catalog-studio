@@ -825,96 +825,128 @@ function EditProductPanel({
           </button>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1">Colour</th>
-                <th>Swatch</th>
-                <th>Size</th>
-                <th>Price (₹)</th>
-                <th>MRP (₹)</th>
-                <th>Stock qty</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {variantRows.map((row, index) => (
-                <tr key={row.id || `new-${index}`} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="py-1.5 pr-2">
-                    <input
-                      value={row.colorLabel}
-                      onChange={(e) => updateVariantRow(index, { colorLabel: e.target.value })}
-                      placeholder="Default"
-                      className={inputClass}
-                    />
-                  </td>
-                  <td className="pr-2">
-                    <input
-                      type="color"
-                      aria-label="Colour swatch"
-                      value={row.colorHex || "#cccccc"}
-                      onChange={(e) => updateVariantRow(index, { colorHex: e.target.value })}
-                      className="h-8 w-11 rounded border border-slate-200"
-                    />
-                  </td>
-                  <td className="pr-2">
-                    <input
-                      value={row.sizeLabel}
-                      onChange={(e) => updateVariantRow(index, { sizeLabel: e.target.value })}
-                      placeholder="Free"
-                      className={inputClass}
-                    />
-                  </td>
-                  <td className="pr-2">
-                    <input
-                      required
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={row.price}
-                      onChange={(e) => updateVariantRow(index, { price: e.target.value })}
-                      className={inputClass}
-                    />
-                  </td>
-                  <td className="pr-2">
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={row.mrp}
-                      onChange={(e) => updateVariantRow(index, { mrp: e.target.value })}
-                      className={inputClass}
-                    />
-                  </td>
-                  <td className="pr-2">
-                    <input
-                      required
-                      type="number"
-                      min={row.reserved}
-                      value={row.onHand}
-                      onChange={(e) => updateVariantRow(index, { onHand: e.target.value })}
-                      className={inputClass}
-                    />
-                    {row.reserved > 0 && (
-                      <span className="mt-0.5 block text-[10px] text-amber-700">Min {row.reserved} reserved</span>
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      aria-label="Remove variant"
-                      disabled={variantRows.length <= 1 || row.reserved > 0}
-                      onClick={() => removeVariantRow(index)}
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Desktop column headers */}
+        <div className="hidden md:grid md:grid-cols-[1.2fr_64px_0.85fr_0.95fr_0.95fr_0.9fr_36px] md:items-center md:gap-2 md:border-b md:border-slate-200 md:pb-1.5 md:text-xs md:font-medium md:text-slate-500 dark:md:border-slate-700">
+          <span>Colour</span>
+          <span>Swatch</span>
+          <span>Size</span>
+          <span>Price (₹)</span>
+          <span>MRP (₹)</span>
+          <span>Stock qty</span>
+          <span />
+        </div>
+
+        {/* Single responsive DOM per variant: spacious labeled card on mobile, aligned table row on desktop */}
+        <div className="space-y-3 md:space-y-0 md:divide-y md:divide-slate-100 dark:md:divide-slate-800">
+          {variantRows.map((row, index) => (
+            <div
+              key={row.id || `new-${index}`}
+              className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40 md:grid-cols-[1.2fr_64px_0.85fr_0.95fr_0.95fr_0.9fr_36px] md:items-center md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:py-2 dark:md:bg-transparent"
+            >
+              <div className="col-span-2 flex items-center justify-between border-b border-slate-200/80 pb-1.5 dark:border-slate-700 md:hidden">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Variant {index + 1}
+                  {row.sizeLabel || row.colorLabel
+                    ? ` · ${[row.colorLabel, row.sizeLabel].filter(Boolean).join(" / ")}`
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  disabled={variantRows.length <= 1 || row.reserved > 0}
+                  onClick={() => removeVariantRow(index)}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-30"
+                >
+                  <Trash2 size={12} /> Remove
+                </button>
+              </div>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Colour</span>
+                <input
+                  value={row.colorLabel}
+                  onChange={(e) => updateVariantRow(index, { colorLabel: e.target.value })}
+                  placeholder="e.g. Navy"
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Swatch</span>
+                <input
+                  type="color"
+                  aria-label="Colour swatch"
+                  value={row.colorHex || "#cccccc"}
+                  onChange={(e) => updateVariantRow(index, { colorHex: e.target.value })}
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-white p-0.5 md:h-8 md:w-12"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Size</span>
+                <input
+                  value={row.sizeLabel}
+                  onChange={(e) => updateVariantRow(index, { sizeLabel: e.target.value })}
+                  placeholder="e.g. M, L, Free"
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Price (₹) *</span>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="0"
+                  value={row.price}
+                  onChange={(e) => updateVariantRow(index, { price: e.target.value })}
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">MRP (₹)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="Optional"
+                  value={row.mrp}
+                  onChange={(e) => updateVariantRow(index, { mrp: e.target.value })}
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Stock qty *</span>
+                <input
+                  required
+                  type="number"
+                  min={row.reserved}
+                  placeholder="0"
+                  value={row.onHand}
+                  onChange={(e) => updateVariantRow(index, { onHand: e.target.value })}
+                  className={inputClass}
+                />
+                {row.reserved > 0 && (
+                  <span className="mt-0.5 block text-[10px] text-amber-700">Min {row.reserved} reserved</span>
+                )}
+              </label>
+
+              <div className="hidden justify-end md:flex">
+                <button
+                  type="button"
+                  aria-label="Remove variant"
+                  disabled={variantRows.length <= 1 || row.reserved > 0}
+                  onClick={() => removeVariantRow(index)}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -1357,85 +1389,133 @@ function ProductForm({
         <textarea rows={3} maxLength={8000} value={details} onChange={(e) => setDetails(e.target.value)} className={inputClass} />
       </label>
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         <p className="text-sm font-medium">Colour and size variants</p>
-        <div className="grid items-end gap-2 rounded-xl bg-teal-50/70 p-3 text-sm dark:bg-teal-950/30 sm:grid-cols-6">
-          <input placeholder="Colour" value={bulk.colorLabel} onChange={(e) => setBulk({ ...bulk, colorLabel: e.target.value })} className={inputClass} />
-          <input
-            type="color"
-            aria-label="Colour swatch"
-            value={bulk.colorHex || "#cccccc"}
-            onChange={(e) => setBulk({ ...bulk, colorHex: e.target.value })}
-            className="h-9 w-full rounded-lg border border-slate-200"
-          />
-          <input placeholder="Sizes: S, M, L" value={bulk.sizes} onChange={(e) => setBulk({ ...bulk, sizes: e.target.value })} className={`${inputClass} sm:col-span-2`} />
-          <input type="number" min={0} placeholder="Price" value={bulk.price} onChange={(e) => setBulk({ ...bulk, price: e.target.value })} className={inputClass} />
-          <div className="flex gap-2">
-            <input type="number" min={0} placeholder="Stock" value={bulk.stock} onChange={(e) => setBulk({ ...bulk, stock: e.target.value })} className={inputClass} />
-            <button type="button" onClick={addBulkSizes} className="shrink-0 rounded-lg bg-teal-700 px-3 text-xs font-semibold text-white">
-              Add
-            </button>
+        <div className="space-y-2 rounded-xl bg-teal-50/70 p-3 text-sm dark:bg-teal-950/30">
+          <p className="text-xs font-semibold text-teal-900 dark:text-teal-200">Quick-add multiple sizes</p>
+          <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-6">
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">Colour</span>
+              <input placeholder="e.g. Black" value={bulk.colorLabel} onChange={(e) => setBulk({ ...bulk, colorLabel: e.target.value })} className={inputClass} />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">Swatch</span>
+              <input
+                type="color"
+                aria-label="Colour swatch"
+                value={bulk.colorHex || "#cccccc"}
+                onChange={(e) => setBulk({ ...bulk, colorHex: e.target.value })}
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white p-0.5"
+              />
+            </label>
+            <label className="col-span-2 space-y-1">
+              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">Sizes (comma separated)</span>
+              <input placeholder="S, M, L, XL" value={bulk.sizes} onChange={(e) => setBulk({ ...bulk, sizes: e.target.value })} className={inputClass} />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">Price (₹)</span>
+              <input type="number" min={0} placeholder="Price" value={bulk.price} onChange={(e) => setBulk({ ...bulk, price: e.target.value })} className={inputClass} />
+            </label>
+            <div className="space-y-1">
+              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">Stock qty</span>
+              <div className="flex gap-1.5">
+                <input type="number" min={0} placeholder="10" value={bulk.stock} onChange={(e) => setBulk({ ...bulk, stock: e.target.value })} className={inputClass} />
+                <button type="button" onClick={addBulkSizes} className="shrink-0 rounded-lg bg-teal-700 px-3 text-xs font-semibold text-white hover:bg-teal-800">
+                  Add
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1">Colour</th>
-                <th>Swatch</th>
-                <th>Size</th>
-                <th>{t("common.price")}</th>
-                <th>MRP</th>
-                <th>Stock</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {variants.map((row, index) => (
-                <tr key={index} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="py-1 pr-2">
-                    <input value={row.colorLabel} onChange={(e) => setVariant(index, { colorLabel: e.target.value })} placeholder="Default" className={inputClass} />
-                  </td>
-                  <td className="pr-2">
-                    <input
-                      type="color"
-                      aria-label="Swatch"
-                      value={row.colorHex || "#cccccc"}
-                      onChange={(e) => setVariant(index, { colorHex: e.target.value })}
-                      className="h-8 w-12 rounded border border-slate-200"
-                    />
-                  </td>
-                  <td className="pr-2">
-                    <input value={row.sizeLabel} onChange={(e) => setVariant(index, { sizeLabel: e.target.value })} placeholder="Free" className={inputClass} />
-                  </td>
-                  <td className="pr-2">
-                    <input required type="number" min={0} step="0.01" value={row.price} onChange={(e) => setVariant(index, { price: e.target.value })} className={inputClass} />
-                  </td>
-                  <td className="pr-2">
-                    <input type="number" min={0} step="0.01" value={row.mrp} onChange={(e) => setVariant(index, { mrp: e.target.value })} className={inputClass} />
-                  </td>
-                  <td className="pr-2">
-                    <input required type="number" min={0} value={row.stock} onChange={(e) => setVariant(index, { stock: e.target.value })} className={inputClass} />
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      aria-label="Remove variant"
-                      disabled={variants.length === 1}
-                      onClick={() => setVariants((rows) => rows.filter((_, i) => i !== index))}
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Desktop headers */}
+        <div className="hidden md:grid md:grid-cols-[1.2fr_64px_0.85fr_0.95fr_0.95fr_0.85fr_36px] md:items-center md:gap-2 md:border-b md:border-slate-200 md:pb-1.5 md:text-xs md:font-medium md:text-slate-500 dark:md:border-slate-700">
+          <span>Colour</span>
+          <span>Swatch</span>
+          <span>Size</span>
+          <span>{t("common.price")} (₹)</span>
+          <span>MRP (₹)</span>
+          <span>Stock qty</span>
+          <span />
         </div>
-        <button type="button" onClick={() => setVariants((rows) => [...rows, blankVariant()])} className="text-sm font-medium text-teal-700 hover:underline">
-          + Add variant row
+
+        {/* Single responsive DOM per variant: clear labeled card on mobile, compact row on desktop */}
+        <div className="space-y-3 md:space-y-0 md:divide-y md:divide-slate-100 dark:md:divide-slate-800">
+          {variants.map((row, index) => (
+            <div
+              key={index}
+              className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40 md:grid-cols-[1.2fr_64px_0.85fr_0.95fr_0.95fr_0.85fr_36px] md:items-center md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:py-2 dark:md:bg-transparent"
+            >
+              <div className="col-span-2 flex items-center justify-between border-b border-slate-200/80 pb-1.5 dark:border-slate-700 md:hidden">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Variant {index + 1}
+                  {row.sizeLabel || row.colorLabel
+                    ? ` · ${[row.colorLabel, row.sizeLabel].filter(Boolean).join(" / ")}`
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  disabled={variants.length === 1}
+                  onClick={() => setVariants((rows) => rows.filter((_, i) => i !== index))}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-30"
+                >
+                  <Trash2 size={12} /> Remove
+                </button>
+              </div>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Colour</span>
+                <input value={row.colorLabel} onChange={(e) => setVariant(index, { colorLabel: e.target.value })} placeholder="Default" className={inputClass} />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Swatch</span>
+                <input
+                  type="color"
+                  aria-label="Swatch"
+                  value={row.colorHex || "#cccccc"}
+                  onChange={(e) => setVariant(index, { colorHex: e.target.value })}
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-white p-0.5 md:h-8 md:w-12"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Size</span>
+                <input value={row.sizeLabel} onChange={(e) => setVariant(index, { sizeLabel: e.target.value })} placeholder="Free" className={inputClass} />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">{t("common.price")} (₹) *</span>
+                <input required type="number" min={0} step="0.01" placeholder="0" value={row.price} onChange={(e) => setVariant(index, { price: e.target.value })} className={inputClass} />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">MRP (₹)</span>
+                <input type="number" min={0} step="0.01" placeholder="Optional" value={row.mrp} onChange={(e) => setVariant(index, { mrp: e.target.value })} className={inputClass} />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-slate-600 dark:text-slate-300 md:hidden">Stock qty *</span>
+                <input required type="number" min={0} placeholder="0" value={row.stock} onChange={(e) => setVariant(index, { stock: e.target.value })} className={inputClass} />
+              </label>
+
+              <div className="hidden justify-end md:flex">
+                <button
+                  type="button"
+                  aria-label="Remove variant"
+                  disabled={variants.length === 1}
+                  onClick={() => setVariants((rows) => rows.filter((_, i) => i !== index))}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <button type="button" onClick={() => setVariants((rows) => [...rows, blankVariant()])} className="inline-flex items-center gap-1 rounded-lg border border-teal-700 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-300">
+          <Plus size={13} /> Add size / variant
         </button>
       </div>
 
