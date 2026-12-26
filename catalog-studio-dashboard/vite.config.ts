@@ -12,7 +12,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg", "apple-touch-icon.png", "logo.png", "logo.svg"],
+      includeAssets: ["favicon.svg", "apple-touch-icon.png", "logo.png", "logo.svg", "push-sw.js"],
       manifest: {
         id: "/",
         name: "Catalog Studio",
@@ -46,6 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ["/push-sw.js"],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

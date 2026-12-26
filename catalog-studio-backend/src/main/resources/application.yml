@@ -33,6 +33,7 @@ spring:
     password: ${RABBITMQ_PASSWORD:guest}
   flyway:
     enabled: true
+    out-of-order: true
     locations: classpath:db/migration
   jpa:
     open-in-view: false
@@ -75,6 +76,12 @@ catalogstudio:
     labels-pdf-health-url: ${LABELS_PDF_HEALTH_URL:http://labels-pdf-service:8092/health}
     # Empty = derive from catalogstudio.oms.meesho.browser-worker-url (supports home-exit tunnel).
     meesho-browser-health-url: ${MEESHO_BROWSER_HEALTH_URL:}
+  push:
+    enabled: ${PUSH_NOTIFICATIONS_ENABLED:true}
+    vapid-public-key: ${VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${VAPID_PRIVATE_KEY:}
+    vapid-subject: ${VAPID_SUBJECT:mailto:support@catalogstudio.in}
+    broadcast-max-recipients: ${PUSH_BROADCAST_MAX_RECIPIENTS:5000}
   worker:
     enabled: false
   messaging:

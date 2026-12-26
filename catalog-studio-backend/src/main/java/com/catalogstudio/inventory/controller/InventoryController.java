@@ -5,6 +5,8 @@ import com.catalogstudio.inventory.dto.InventoryAdjustRequest;
 import com.catalogstudio.inventory.dto.VariantCreateRequest;
 import com.catalogstudio.inventory.dto.VariantResponse;
 import com.catalogstudio.inventory.service.InventoryService;
+import com.catalogstudio.notification.service.PushSubscriptionService;
+import com.catalogstudio.notification.service.UserNotificationService;
 import com.catalogstudio.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class InventoryController {
 
     private final InventoryService inventoryService;
+    private final UserNotificationService userNotificationService;
 
     @GetMapping("/inventory")
     public ApiResponse<List<VariantResponse>> inventory() {
@@ -39,9 +42,16 @@ public class InventoryController {
     @PostMapping("/products/{productId}/variants")
     public ApiResponse<VariantResponse> createVariant(
             @PathVariable UUID productId, @Valid @RequestBody VariantCreateRequest request) {
-        return ApiResponse.ok(
-                "Variant created",
-                inventoryService.createVariant(SecurityUtils.currentUserId(), productId, request));
+        Long userId = SecurityUtils.currentUserId();
+        VariantResponse created = inventoryService.createVariant(userId, productId, request);
+        userNotificationService.notifySafe(
+                userId,
+                PushSubscriptionService.CAT_INVENTORY,
+                "Added to Central Inventory: " + created.sku(),
+                "SKU " + created.sku() + " (" + created.onHand() + " pcs) is ready across your connected marketplaces.",
+                "/inventory",
+                "oms:var:" + created.id() + ":" + userId);
+        return ApiResponse.ok("Variant created", created);
     }
 
     @PostMapping("/inventory/adjust")

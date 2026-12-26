@@ -1,9 +1,11 @@
 package com.catalogstudio.wholesale.service;
 
 import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.events.supplier.WholesaleOrderLifecycleEvent;
 import com.catalogstudio.storage.StorageService;
 import com.catalogstudio.supplier.client.UserDirectoryClient;
 import com.catalogstudio.supplier.client.UserSnapshot;
+import com.catalogstudio.supplier.messaging.DomainEventPublisher;
 import com.catalogstudio.wholesale.dto.BuyerRefundBankOtpRequest;
 import com.catalogstudio.wholesale.dto.DispatchOrderRequest;
 import com.catalogstudio.wholesale.dto.OrderResponse;
@@ -60,6 +62,8 @@ public class WholesaleOrderLifecycleService {
     private final UserDirectoryClient userDirectoryClient;
     private final StorageService storageService;
     private final WholesaleMapper mapper;
+    private final DomainEventPublisher domainEventPublisher;
+    private final StoreRecipientResolver storeRecipientResolver;
 
     // --- history helper -------------------------------------------------------------------
 
@@ -118,6 +122,7 @@ public class WholesaleOrderLifecycleService {
         try {
             transition(order, Status.PAYMENT_SUBMITTED, buyerUserId, ROLE_BUYER, paymentConfirmationNote);
             transition(order, Status.READY_FOR_DISPATCH, buyerUserId, ROLE_BUYER, "Payment submitted; ready for dispatch");
+            emitOrderEvent(WholesaleOrderLifecycleEvent.PAYMENT_SUBMITTED, order, null);
         } catch (RuntimeException ex) {
             deleteQuietly(newKey);
             throw ex;
@@ -191,6 +196,12 @@ public class WholesaleOrderLifecycleService {
                 ? Status.EXCHANGE_REQUESTED
                 : Status.RETURN_REQUESTED;
         transition(order, target, buyerUserId, ROLE_BUYER, request.type().name() + ": " + request.reason().trim());
+        emitOrderEvent(
+                target == Status.EXCHANGE_REQUESTED
+                        ? WholesaleOrderLifecycleEvent.EXCHANGE_REQUESTED
+                        : WholesaleOrderLifecycleEvent.RETURN_REQUESTED,
+                order,
+                request.reason().trim());
         return mapper.orders(List.of(order), true).get(0);
     }
 
@@ -226,8 +237,10 @@ public class WholesaleOrderLifecycleService {
         order.setCourierTrackingNumber(request.trackingNumber().trim());
         order.setCourierTrackingUrl(trimToNull(request.trackingUrl()));
         order.setDispatchedAt(Instant.now());
+        String trackingDetail = request.courierName().trim() + " · " + request.trackingNumber().trim();
         transition(order, Status.DISPATCHED, supplierUserId, ROLE_SUPPLIER,
                 request.courierName().trim() + " " + request.trackingNumber().trim());
+        emitOrderEvent(WholesaleOrderLifecycleEvent.DISPATCHED, order, trackingDetail);
         return mapper.orders(List.of(order), false).get(0);
     }
 
@@ -242,6 +255,7 @@ public class WholesaleOrderLifecycleService {
                 supplierUserId, ROLE_SUPPLIER, "Returned parcel received");
         transition(order, exchange ? Status.EXCHANGE_CHECKING : Status.PRODUCT_CHECKING,
                 supplierUserId, ROLE_SUPPLIER, "Product check started");
+        emitOrderEvent(WholesaleOrderLifecycleEvent.RETURN_RECEIVED, order, exchange ? "Exchange parcel received" : "Return parcel received");
         return mapper.orders(List.of(order), false).get(0);
     }
 
@@ -287,6 +301,7 @@ public class WholesaleOrderLifecycleService {
             order.setRefundNote(request.note().trim());
         }
         transition(order, Status.REFUND_INITIATED, supplierUserId, ROLE_SUPPLIER, request == null ? null : request.note());
+        emitOrderEvent(WholesaleOrderLifecycleEvent.REFUND_INITIATED, order, request == null ? null : trimToNull(request.note()));
         return mapper.orders(List.of(order), false).get(0);
     }
 
@@ -299,6 +314,7 @@ public class WholesaleOrderLifecycleService {
             order.setRefundNote(request.note().trim());
         }
         transition(order, Status.REFUNDED, supplierUserId, ROLE_SUPPLIER, request == null ? null : request.note());
+        emitOrderEvent(WholesaleOrderLifecycleEvent.REFUNDED, order, request == null ? null : trimToNull(request.note()));
         return mapper.orders(List.of(order), false).get(0);
     }
 
@@ -318,9 +334,34 @@ public class WholesaleOrderLifecycleService {
         order.setExchangeTrackingNumber(request.trackingNumber().trim());
         order.setExchangeTrackingUrl(trimToNull(request.trackingUrl()));
         order.setExchangeDispatchedAt(Instant.now());
+        String detail = request.courierName().trim() + " · " + request.trackingNumber().trim();
         transition(order, Status.EXCHANGE_DISPATCHED, supplierUserId, ROLE_SUPPLIER,
                 request.courierName().trim() + " " + request.trackingNumber().trim());
+        emitOrderEvent(WholesaleOrderLifecycleEvent.EXCHANGE_DISPATCHED, order, detail);
         return mapper.orders(List.of(order), false).get(0);
+    }
+
+    private void emitOrderEvent(String type, WholesaleOrder order, String detail) {
+        try {
+            WholesaleStore store = storeRepository.findById(order.getStoreId()).orElse(null);
+            domainEventPublisher.orderLifecycle(new WholesaleOrderLifecycleEvent(
+                    type,
+                    order.getUuid(),
+                    order.getOrderNumber(),
+                    store == null ? null : store.getOwnerUserId(),
+                    order.getBuyerUserId(),
+                    order.getBuyerEmail(),
+                    order.getBuyerName(),
+                    store == null ? null : store.getStoreName(),
+                    order.getStatus() == null ? null : order.getStatus().name(),
+                    order.getGrandTotal(),
+                    order.getBillPdfUrl(),
+                    Instant.now(),
+                    detail,
+                    storeRecipientResolver.resolveForStore(store)));
+        } catch (RuntimeException ex) {
+            log.warn("Could not publish order lifecycle event {} for {}: {}", type, order.getOrderNumber(), ex.toString());
+        }
     }
 
     // --- internals ------------------------------------------------------------------------

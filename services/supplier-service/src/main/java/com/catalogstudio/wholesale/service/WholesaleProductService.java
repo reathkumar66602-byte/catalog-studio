@@ -1,7 +1,9 @@
 package com.catalogstudio.wholesale.service;
 
 import com.catalogstudio.common.exception.ApiException;
+import com.catalogstudio.events.supplier.WholesaleInventoryEvent;
 import com.catalogstudio.storage.StorageService;
+import com.catalogstudio.supplier.messaging.DomainEventPublisher;
 import com.catalogstudio.wholesale.dto.PageResponse;
 import com.catalogstudio.wholesale.dto.ProductCardResponse;
 import com.catalogstudio.wholesale.dto.ProductCreateRequest;
@@ -29,6 +31,7 @@ import com.catalogstudio.wholesale.repository.WholesaleVariantRepository;
 import com.catalogstudio.wholesale.security.StorePermission;
 import jakarta.persistence.OptimisticLockException;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -68,6 +71,8 @@ public class WholesaleProductService {
     private final WholesaleMapper mapper;
     private final StorageService storageService;
     private final WholesaleStockLedgerService stockLedgerService;
+    private final DomainEventPublisher domainEventPublisher;
+    private final StoreRecipientResolver storeRecipientResolver;
 
     // --- queries --------------------------------------------------------------------------
 
@@ -124,7 +129,21 @@ public class WholesaleProductService {
         }
         ensureStoreCategory(store.getId(), category.getId());
         productRepository.refreshAggregates(product.getId());
-        return mapper.productDetail(reload(product.getId()), true);
+        WholesaleProduct reloaded = reload(product.getId());
+        domainEventPublisher.inventory(new WholesaleInventoryEvent(
+                WholesaleInventoryEvent.PRODUCT_ADDED,
+                reloaded.getUuid(),
+                reloaded.getTitle(),
+                reloaded.getProductCode(),
+                store.getStoreName(),
+                store.getOwnerUserId(),
+                userId,
+                storeRecipientResolver.resolveForStore(store),
+                reloaded.getMinPrice(),
+                reloaded.getTotalStock(),
+                null,
+                Instant.now()));
+        return mapper.productDetail(reloaded, true);
     }
 
     @Transactional
@@ -177,7 +196,21 @@ public class WholesaleProductService {
         categoryRepository.adjustProductCount(product.getCategoryId(), 1);
         storeRepository.adjustProductCount(store.getId(), 1);
         productRepository.refreshAggregates(product.getId());
-        return mapper.productDetail(reload(product.getId()), true);
+        WholesaleProduct reloaded = reload(product.getId());
+        domainEventPublisher.inventory(new WholesaleInventoryEvent(
+                WholesaleInventoryEvent.PRODUCT_PUBLISHED,
+                reloaded.getUuid(),
+                reloaded.getTitle(),
+                reloaded.getProductCode(),
+                store.getStoreName(),
+                store.getOwnerUserId(),
+                userId,
+                storeRecipientResolver.resolveForStore(store),
+                reloaded.getMinPrice(),
+                reloaded.getTotalStock(),
+                null,
+                Instant.now()));
+        return mapper.productDetail(reloaded, true);
     }
 
     /**

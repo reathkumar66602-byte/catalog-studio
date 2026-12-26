@@ -51,6 +51,7 @@ import type { AccountProfile, SubscriptionStatus, UserSummary } from "../types";
 import type { LocaleCode } from "../i18n/catalog";
 import { useI18n } from "../i18n/LanguageProvider";
 import { LanguageSelect } from "../i18n/LanguageSelect";
+import { NotificationBell } from "../features/notifications/NotificationBell";
 import { isStaff, isSuperAdmin, roleLabel } from "../routes/roles";
 import {
   canAccessSupplierWorkspace,
@@ -422,6 +423,7 @@ export function AppLayout() {
               <Menu size={20} />
             </button>
             <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+              <NotificationBell enabled={Boolean(user)} />
               <LanguageSelect compact />
               <NavLink to="/" className="hidden text-sm text-slate-500 hover:text-teal-700 sm:inline">
                 {t("header.website")}

@@ -87,6 +87,7 @@ public class WholesaleOrderService {
     private final WholesaleMapper mapper;
     private final WholesaleBillPdfService billPdfService;
     private final DomainEventPublisher domainEventPublisher;
+    private final StoreRecipientResolver storeRecipientResolver;
     private final StorageService storageService;
     private final WholesaleOrderLifecycleService lifecycleService;
     private final WholesaleStockLedgerService stockLedgerService;
@@ -693,8 +694,25 @@ public class WholesaleOrderService {
                         + product.getTitle() + " (" + variant.getColorLabel() + " / " + variant.getSizeLabel() + ")");
             }
             if (reserveStock) {
+                int beforeAvail = variant.available();
                 variant.setReserved(variant.getReserved() + qty);
                 saveVariant(variant);
+                int afterAvail = variant.available();
+                if (afterAvail <= 5 && beforeAvail > afterAvail) {
+                    domainEventPublisher.inventory(new com.catalogstudio.events.supplier.WholesaleInventoryEvent(
+                            com.catalogstudio.events.supplier.WholesaleInventoryEvent.LOW_STOCK,
+                            product.getUuid(),
+                            product.getTitle(),
+                            product.getProductCode(),
+                            store.getStoreName(),
+                            store.getOwnerUserId(),
+                            buyerUserId,
+                            storeRecipientResolver.resolveForStore(store),
+                            variant.getPrice(),
+                            afterAvail,
+                            variant.getColorLabel() + " / " + variant.getSizeLabel(),
+                            Instant.now()));
+                }
             }
 
             BigDecimal line = variant.getPrice().multiply(BigDecimal.valueOf(qty));
@@ -812,7 +830,9 @@ public class WholesaleOrderService {
                 order.getStatus() == null ? null : order.getStatus().name(),
                 order.getGrandTotal(),
                 buyerBillLink(order),
-                Instant.now()));
+                Instant.now(),
+                null,
+                storeRecipientResolver.resolveForStore(store)));
     }
 
     private String buyerBillLink(WholesaleOrder order) {

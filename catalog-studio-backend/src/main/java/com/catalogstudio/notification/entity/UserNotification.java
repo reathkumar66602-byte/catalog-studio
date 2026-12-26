@@ -54,6 +54,9 @@ public class UserNotification {
     @Column(name = "payload_json", columnDefinition = "text")
     private String payloadJson;
 
+    @Column(name = "dedup_key", length = 160)
+    private String dedupKey;
+
     @Column(name = "read_at")
     private Instant readAt;
 

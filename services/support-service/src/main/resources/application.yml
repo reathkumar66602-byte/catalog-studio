@@ -30,6 +30,7 @@ spring:
         auto-startup: ${MESSAGING_ENABLED:true}
   flyway:
     enabled: true
+    out-of-order: true
     locations: classpath:db/migration
   jpa:
     open-in-view: false

@@ -8,7 +8,10 @@ public final class CatalogStudioExchanges {
     public static final String ROUTING_WHOLESALE_ORDER_PLACED = "wholesale.order.placed";
     public static final String ROUTING_WHOLESALE_ORDER_ACCEPTED = "wholesale.order.accepted";
     public static final String ROUTING_WHOLESALE_ORDER_REJECTED = "wholesale.order.rejected";
+    public static final String ROUTING_WHOLESALE_ORDER_DISPATCHED = "wholesale.order.dispatched";
     public static final String ROUTING_WHOLESALE_ORDER_FULFILLED = "wholesale.order.fulfilled";
+    public static final String ROUTING_WHOLESALE_ORDER_UPDATED = "wholesale.order.updated";
+    public static final String ROUTING_WHOLESALE_INVENTORY_UPDATED = "wholesale.inventory.updated";
 
     public static final String QUEUE_PLATFORM_SUPPLIER_NOTIFICATIONS = "platform.supplier.notifications";
 

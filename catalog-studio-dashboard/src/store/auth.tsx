@@ -7,6 +7,7 @@ import {
   refreshAccessToken,
 } from "../api/session";
 import type { UserSummary } from "../types";
+import { unsubscribePushOnLogout } from "../features/notifications/pushClient";
 
 type AuthState = {
   user: UserSummary | null;
@@ -90,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(next);
       },
       logout: () => {
+        void unsubscribePushOnLogout();
         clearStoredSession();
         clearAccessExpiry();
         setUser(null);
