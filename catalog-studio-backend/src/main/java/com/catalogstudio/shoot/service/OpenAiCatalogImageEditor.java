@@ -32,13 +32,35 @@ public class OpenAiCatalogImageEditor implements CatalogImageEditor {
 
     private static final int MAX_REFERENCE_EDGE_PX = 1280;
     private static final int MAX_TRANSIENT_ATTEMPTS = 3;
+    private static final String DEFAULT_IMAGE_MODEL = "gpt-image-2";
+    private static final List<String> FALLBACK_IMAGE_MODELS = List.of(
+            "gpt-image-2",
+            "gpt-image-2.6-flare",
+            "gpt-image-2.5-flare",
+            "gpt-image-1.5",
+            "gpt-image-1-mini"
+    );
+    private static final long MODEL_CACHE_TTL_MS = Duration.ofHours(1).toMillis();
     private static final URI EDITS_URI = URI.create("https://api.openai.com/v1/images/edits");
+    private static final URI MODELS_URI = URI.create("https://api.openai.com/v1/models");
+
+    private record CachedModel(String configuredModel, String resolvedModel, long expiresAtMillis) {}
+
+    private static final class ModelUnavailableException extends RuntimeException {
+        private final ApiException apiException;
+
+        private ModelUnavailableException(ApiException apiException) {
+            super(apiException.getMessage(), apiException);
+            this.apiException = apiException;
+        }
+    }
 
     private final CatalogStudioProperties properties;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .build();
+    private volatile CachedModel cachedFallbackModel;
 
     @Override
     public byte[] edit(List<ShootPlan.Ref> images, String prompt, String size) {
@@ -51,21 +73,115 @@ public class OpenAiCatalogImageEditor implements CatalogImageEditor {
 
         List<ShootPlan.Ref> normalized = normalizeReferences(images);
         String configured = properties.ai().imageModel();
-        String model = StringUtils.hasText(configured) ? configured.trim() : "gpt-image-1";
-        boolean gptImage = model.toLowerCase(Locale.ROOT).startsWith("gpt-image");
-        boolean sendInputFidelity = "gpt-image-1".equalsIgnoreCase(model);
-        boolean sendOutputFormat = gptImage;
+        String configuredModel = StringUtils.hasText(configured) ? configured.trim() : DEFAULT_IMAGE_MODEL;
+        List<String> candidates = candidateModels(configuredModel);
 
+        ApiException lastModelError = null;
         try {
-            return executeWithRetries(normalized, prompt, size, model, sendInputFidelity, sendOutputFormat);
+            for (String candidate : candidates) {
+                try {
+                    byte[] result = editWithModel(normalized, prompt, size, candidate);
+                    if (!candidate.equalsIgnoreCase(configuredModel)) {
+                        log.info("OpenAI image model '{}' unavailable; resolved fallback model '{}'", configuredModel, candidate);
+                        cachedFallbackModel = new CachedModel(
+                                configuredModel, candidate, System.currentTimeMillis() + MODEL_CACHE_TTL_MS);
+                    }
+                    return result;
+                } catch (ModelUnavailableException ex) {
+                    lastModelError = ex.apiException;
+                    log.warn("OpenAI image model '{}' is not available on this API key; trying next fallback", candidate);
+                }
+            }
+
+            // Final dynamic discovery via GET /v1/models in case OpenAI renamed image models again.
+            String discovered = discoverAvailableImageModel(candidates);
+            if (StringUtils.hasText(discovered)) {
+                byte[] result = editWithModel(normalized, prompt, size, discovered);
+                log.info("OpenAI image model '{}' unavailable; dynamically discovered '{}'", configuredModel, discovered);
+                cachedFallbackModel = new CachedModel(
+                        configuredModel, discovered, System.currentTimeMillis() + MODEL_CACHE_TTL_MS);
+                return result;
+            }
+
+            if (lastModelError != null) {
+                throw lastModelError;
+            }
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "No compatible OpenAI image model is available for this API key");
         } catch (ApiException ex) {
             throw ex;
+        } catch (ModelUnavailableException ex) {
+            throw ex.apiException;
         } catch (HttpTimeoutException ex) {
             throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "OpenAI image generation timed out. Please try again.");
         } catch (Exception ex) {
             log.warn("OpenAI image edit failed: {}", ex.toString());
             throw new ApiException(HttpStatus.BAD_GATEWAY, "OpenAI image generation failed. Please retry.");
         }
+    }
+
+    private List<String> candidateModels(String configuredModel) {
+        java.util.LinkedHashSet<String> ordered = new java.util.LinkedHashSet<>();
+        CachedModel cached = cachedFallbackModel;
+        if (cached != null
+                && cached.configuredModel().equalsIgnoreCase(configuredModel)
+                && System.currentTimeMillis() < cached.expiresAtMillis()) {
+            ordered.add(cached.resolvedModel());
+        }
+        ordered.add(configuredModel);
+        ordered.addAll(FALLBACK_IMAGE_MODELS);
+        return new ArrayList<>(ordered);
+    }
+
+    private byte[] editWithModel(List<ShootPlan.Ref> normalized, String prompt, String size, String model) throws Exception {
+        boolean gptImage = model.toLowerCase(Locale.ROOT).startsWith("gpt-image");
+        // Only gpt-image-1 supports input_fidelity; gpt-image-2+ rejects it with invalid_input_fidelity_model.
+        boolean sendInputFidelity = "gpt-image-1".equalsIgnoreCase(model);
+        boolean sendOutputFormat = gptImage;
+        return executeWithRetries(normalized, prompt, size, model, sendInputFidelity, sendOutputFormat);
+    }
+
+    private String discoverAvailableImageModel(List<String> alreadyTried) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(MODELS_URI)
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + properties.ai().apiKey().trim())
+                    .GET()
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 400 || res.body() == null) {
+                return null;
+            }
+            JsonNode data = objectMapper.readTree(res.body()).path("data");
+            if (!data.isArray()) {
+                return null;
+            }
+            List<String> found = new ArrayList<>();
+            for (JsonNode item : data) {
+                String id = item.path("id").asText("").trim();
+                if (id.toLowerCase(Locale.ROOT).startsWith("gpt-image")) {
+                    found.add(id);
+                }
+            }
+            found.sort((a, b) -> {
+                // Prefer unversioned aliases (shorter names without date suffix) and newer version numbers.
+                boolean aDated = a.matches(".*-20\\d{2}-\\d{2}-\\d{2}$");
+                boolean bDated = b.matches(".*-20\\d{2}-\\d{2}-\\d{2}$");
+                if (aDated != bDated) {
+                    return aDated ? 1 : -1;
+                }
+                return b.compareToIgnoreCase(a);
+            });
+            for (String id : found) {
+                boolean tried = alreadyTried.stream().anyMatch(m -> m.equalsIgnoreCase(id));
+                if (!tried) {
+                    return id;
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Could not query OpenAI /v1/models for image model discovery: {}", ex.getMessage());
+        }
+        return null;
     }
 
     private byte[] executeWithRetries(
@@ -110,10 +226,15 @@ public class OpenAiCatalogImageEditor implements CatalogImageEditor {
                 String errorBody = response.body() == null ? "" : response.body();
                 String lower = errorBody.toLowerCase(Locale.ROOT);
 
-                // If OpenAI rejects optional gpt-image-1 parameters (e.g. input_fidelity/output_format on another model tier),
+                if (isModelUnavailable(status, errorBody, lower)) {
+                    throw new ModelUnavailableException(failure(response));
+                }
+
+                // If OpenAI rejects optional parameters (e.g. input_fidelity/output_format on another model tier),
                 // drop them and retry immediately once instead of failing the user's shoot.
                 if (status == 400 && !retriedParamFallback
                         && (lower.contains("unknown_parameter") || lower.contains("unknown parameter")
+                        || lower.contains("invalid_input_fidelity")
                         || lower.contains("input_fidelity") || lower.contains("output_format") || lower.contains("output_compression"))) {
                     log.warn("OpenAI rejected optional parameter on model={}, retrying with core parameters only", model);
                     useInputFidelity = false;
@@ -269,6 +390,28 @@ public class OpenAiCatalogImageEditor implements CatalogImageEditor {
         };
     }
 
+    private boolean isModelUnavailable(int status, String errorBody, String lower) {
+        if (status != 400 && status != 403 && status != 404) {
+            return false;
+        }
+        try {
+            JsonNode err = objectMapper.readTree(errorBody).path("error");
+            String code = err.path("code").asText("").toLowerCase(Locale.ROOT);
+            String param = err.path("param").asText("").toLowerCase(Locale.ROOT);
+            String msg = err.path("message").asText("").toLowerCase(Locale.ROOT);
+            if ("model_not_found".equals(code) || "model".equals(param)) {
+                return true;
+            }
+            if (msg.contains("model") && (msg.contains("does not exist") || msg.contains("not found") || msg.contains("not have access"))) {
+                return true;
+            }
+        } catch (Exception ignored) {
+            // fall through to substring check
+        }
+        return lower.contains("model_not_found")
+                || (lower.contains("model") && (lower.contains("does not exist") || lower.contains("not have access")));
+    }
+
     private ApiException failure(HttpResponse<String> response) {
         String errorBody = response.body() == null ? "" : response.body();
         String snippet = errorBody.length() > 600 ? errorBody.substring(0, 600) : errorBody;
@@ -288,7 +431,7 @@ public class OpenAiCatalogImageEditor implements CatalogImageEditor {
         }
         if (lower.contains("organization must be verified")) {
             return new ApiException(HttpStatus.BAD_GATEWAY,
-                    "OpenAI organization verification is required for gpt-image-1. Verify your OpenAI org in OpenAI settings.");
+                    "OpenAI organization verification is required for this image model. Verify your OpenAI org in OpenAI settings.");
         }
         if (response.statusCode() == 401) {
             return new ApiException(HttpStatus.BAD_GATEWAY, "OpenAI API key was rejected");

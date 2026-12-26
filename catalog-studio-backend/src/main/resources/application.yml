@@ -98,7 +98,7 @@ catalogstudio:
     provider: ${AI_PROVIDER:openai}
     api-key: ${AI_API_KEY:}
     model: ${AI_MODEL:gpt-4o-mini}
-    image-model: ${AI_IMAGE_MODEL:gpt-image-1}
+    image-model: ${AI_IMAGE_MODEL:gpt-image-2}
     image-quality: ${AI_IMAGE_QUALITY:medium}
     image-input-fidelity: ${AI_IMAGE_INPUT_FIDELITY:high}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:60}
