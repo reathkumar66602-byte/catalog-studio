@@ -16,6 +16,13 @@ public class SupportAiClientResolver {
     private final OpenAiSupportClient openAiSupportClient;
     private final GeminiSupportClient geminiSupportClient;
 
+    public boolean isExternalLlmConfigured() {
+        String provider = properties.support().ai().providerKey();
+        String apiKey = properties.support().ai().apiKey();
+        return ("openai".equals(provider) || "gemini".equals(provider) || "google".equals(provider))
+                && apiKey != null && !apiKey.isBlank();
+    }
+
     public SupportAiClient.AiReply reply(
             String locale,
             List<SupportAiClient.ChatTurn> history,

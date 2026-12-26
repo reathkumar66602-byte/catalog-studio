@@ -268,17 +268,20 @@ export function SupportHubPage() {
                   {messages.length === 0 && !loadMessages.isPending && (
                     <div className="space-y-3">
                       <p className="text-sm text-slate-500">
-                        Ask about Catalog Studio — Trending, label crop, product analysis, profit calculator, Shoot, Live Stock, GST bills, analytics, billing, and data security.
+                        Ask about any Catalog Studio feature — OMS, Manual Bill, Create Store, Store Inventory, Store Users, Store Secret Key, Label Crop, Trending Products, Photo Shoot, Chrome Extension, Profit Calculator, Party Khata, GSTR-1, Analytics, and more (spelling mistakes welcome!).
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {[
-                          "What is trending products?",
+                          "What is OMS and how do we use it?",
+                          "How does Manual Bill work and what are its benefits?",
+                          "How do I create a Supplier Store?",
+                          "How do I manage Store Inventory?",
+                          "How do I add Store Users / Staff?",
+                          "What is Store Secret Key (Optional Bill Lock)?",
                           "How do I crop a Meesho shipping label?",
-                          "How does product analysis work?",
-                          "How do I use the profit calculator?",
-                          "How is my store data protected?",
-                          "How do I download GST bills and GSTR-1?",
-                          "What is sales analytics?",
+                          "What is trending products?",
+                          "How does Product Photo Shoot work?",
+                          "How do I use the Chrome extension?",
                         ].map((question) => (
                           <button
                             key={question}

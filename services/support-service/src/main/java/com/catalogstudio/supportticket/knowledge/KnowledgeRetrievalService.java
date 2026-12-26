@@ -3,6 +3,7 @@ package com.catalogstudio.supportticket.knowledge;
 import com.catalogstudio.support.config.SupportProperties;
 import com.catalogstudio.supportticket.SupportedLocales;
 import com.catalogstudio.supportticket.ai.OpenAiEmbeddingClient;
+import com.catalogstudio.supportticket.ai.SupportTextNormalizer;
 import com.catalogstudio.supportticket.entity.SupportKnowledgeArticle;
 import com.catalogstudio.supportticket.repository.SupportKnowledgeArticleRepository;
 import java.util.ArrayList;
@@ -29,29 +30,29 @@ public class KnowledgeRetrievalService {
 
     private static final Map<String, List<String>> SYNONYMS = Map.ofEntries(
             Map.entry("trending", List.of("trending", "bestseller", "demand")),
-            Map.entry("treding", List.of("trending")),
-            Map.entry("tranding", List.of("trending")),
-            Map.entry("trend", List.of("trending")),
+            Map.entry("bestseller", List.of("trending", "bestseller", "demand")),
             Map.entry("analysis", List.of("analysis", "analyze", "listing")),
-            Map.entry("anaysis", List.of("analysis")),
-            Map.entry("analyze", List.of("analysis")),
-            Map.entry("ট্রেন্ড", List.of("trending")),
-            Map.entry("ট্রেন্ডিং", List.of("trending")),
-            Map.entry("ट्रेंड", List.of("trending")),
-            Map.entry("ट्रेंडिंग", List.of("trending")),
-            Map.entry("shoot", List.of("shoot", "photos")),
+            Map.entry("analyze", List.of("analysis", "analyze", "listing")),
+            Map.entry("shoot", List.of("shoot", "photos", "catalog")),
             Map.entry("photo", List.of("shoot", "photos")),
             Map.entry("wholesale", List.of("wholesale", "supplier", "gst", "live", "stock")),
-            Map.entry("livestock", List.of("wholesale", "supplier", "live", "stock")),
+            Map.entry("supplier", List.of("supplier", "wholesale", "store")),
+            Map.entry("store", List.of("store", "supplier")),
             Map.entry("live", List.of("wholesale", "live", "stock")),
-            Map.entry("extension", List.of("extension", "autofill")),
+            Map.entry("manual", List.of("manual", "offline", "bill")),
+            Map.entry("offline", List.of("manual", "offline", "bill")),
+            Map.entry("chrome", List.of("chrome", "extension", "autofill")),
+            Map.entry("extension", List.of("extension", "chrome", "autofill")),
+            Map.entry("autofill", List.of("extension", "autofill", "meesho")),
             Map.entry("calculator", List.of("calculator", "meesho", "profit", "margin", "commission")),
             Map.entry("profit", List.of("calculator", "profit", "margin", "meesho")),
             Map.entry("margin", List.of("calculator", "profit", "margin")),
             Map.entry("commission", List.of("calculator", "commission", "meesho")),
             Map.entry("rto", List.of("calculator", "rto", "return", "profit")),
-            Map.entry("inventory", List.of("inventory", "stock")),
+            Map.entry("inventory", List.of("inventory", "stock", "variant")),
+            Map.entry("central", List.of("central", "inventory", "oms")),
             Map.entry("billing", List.of("billing", "subscription", "plan")),
+            Map.entry("subscription", List.of("subscription", "plan", "cashfree")),
             Map.entry("label", List.of("labels", "crop", "shipping", "pdf", "merge")),
             Map.entry("labels", List.of("labels", "crop", "shipping", "pdf")),
             Map.entry("crop", List.of("crop", "labels", "shipping", "pdf")),
@@ -59,18 +60,35 @@ public class KnowledgeRetrievalService {
             Map.entry("shipping", List.of("shipping", "label", "crop", "pdf")),
             Map.entry("thermal", List.of("thermal", "label", "crop", "a4")),
             Map.entry("oms", List.of("orders", "oms", "courier")),
+            Map.entry("courier", List.of("oms", "courier", "shiprocket", "delhivery")),
             Map.entry("khata", List.of("khata", "party", "udhaar", "ledger", "credit")),
             Map.entry("udhaar", List.of("udhaar", "khata", "party", "credit", "ledger")),
             Map.entry("party", List.of("party", "khata", "udhaar", "ledger", "buyer")),
             Map.entry("ledger", List.of("ledger", "khata", "stock", "udhaar")),
             Map.entry("credit", List.of("credit", "udhaar", "khata", "party")),
+            Map.entry("secret", List.of("secret", "bill", "key", "lock", "security")),
+            Map.entry("key", List.of("key", "bill", "lock", "security", "rotate")),
+            Map.entry("lock", List.of("lock", "bill", "key", "security")),
             Map.entry("encrypt", List.of("encrypt", "security", "bank", "password", "pan")),
             Map.entry("security", List.of("security", "encrypt", "password", "bank", "bill", "lock")),
             Map.entry("rotate", List.of("rotate", "bill", "key", "security")),
+            Map.entry("recovery", List.of("recovery", "bill", "key", "security")),
             Map.entry("vault", List.of("vault", "bill", "key", "security")),
             Map.entry("password", List.of("password", "security", "login")),
-            Map.entry("सुरक्षा", List.of("security", "encrypt", "bank")),
-            Map.entry("एन्क्रिप्ट", List.of("encrypt", "security", "bank"))
+            Map.entry("staff", List.of("staff", "team", "store", "seat", "role")),
+            Map.entry("team", List.of("team", "staff", "store", "manager", "clerk")),
+            Map.entry("seat", List.of("seat", "staff", "team", "store")),
+            Map.entry("seats", List.of("seat", "staff", "team", "store")),
+            Map.entry("user", List.of("user", "staff", "team", "store")),
+            Map.entry("users", List.of("users", "staff", "team", "store")),
+            Map.entry("manager", List.of("manager", "team", "staff")),
+            Map.entry("clerk", List.of("clerk", "team", "staff")),
+            Map.entry("gstr", List.of("gstr", "gst", "bills", "excel")),
+            Map.entry("analytics", List.of("analytics", "revenue", "aov", "graph")),
+            Map.entry("campaign", List.of("campaign", "promo", "whatsapp", "sms")),
+            Map.entry("referral", List.of("referral", "refer", "coupon")),
+            Map.entry("refer", List.of("refer", "referral", "coupon")),
+            Map.entry("tutorial", List.of("tutorial", "guide", "video"))
     );
 
     private static final Set<String> STOP = Set.of(
@@ -95,16 +113,18 @@ public class KnowledgeRetrievalService {
     public RetrievalResult retrieve(String locale, String userMessage) {
         String loc = SupportedLocales.normalize(locale);
         Set<String> tokens = tokenize(userMessage);
+        // Enrich semantic query with typo-corrected canonical keywords when user has misspellings.
+        String semanticQuery = buildSemanticQuery(userMessage, tokens);
 
         LinkedHashMap<String, RankedHit> hits = new LinkedHashMap<>();
 
         // 1) Semantic vector search over curated chunks (never codebase).
-        double topSimilarity = mergeVectorHits(hits, loc, userMessage);
+        double topSimilarity = mergeVectorHits(hits, loc, semanticQuery);
         if (hits.isEmpty() && !"en".equals(loc)) {
-            topSimilarity = Math.max(topSimilarity, mergeVectorHits(hits, "en", userMessage));
+            topSimilarity = Math.max(topSimilarity, mergeVectorHits(hits, "en", semanticQuery));
         }
 
-        // 2) Keyword/synonym boost (hybrid) — important for product slang like party khata.
+        // 2) Typo-corrected keyword/synonym boost (hybrid) — essential for product slang & typos.
         mergeKeywordHits(hits, loc, tokens);
         if (hits.isEmpty() && !"en".equals(loc)) {
             mergeKeywordHits(hits, "en", tokens);
@@ -136,6 +156,17 @@ public class KnowledgeRetrievalService {
         return new RetrievalResult(context, grounded, Math.max(topSimilarity, best), titles);
     }
 
+    private String buildSemanticQuery(String userMessage, Set<String> normalizedTokens) {
+        if (!StringUtils.hasText(userMessage)) {
+            return "";
+        }
+        if (normalizedTokens.isEmpty()) {
+            return userMessage;
+        }
+        String hint = normalizedTokens.stream().limit(10).collect(Collectors.joining(" "));
+        return userMessage + " (" + hint + ")";
+    }
+
     private double mergeVectorHits(LinkedHashMap<String, RankedHit> hits, String locale, String userMessage) {
         if (!properties.support().ai().ragEnabled() || !embeddingClient.available()) {
             return 0d;
@@ -165,7 +196,7 @@ public class KnowledgeRetrievalService {
         LinkedHashSet<SupportKnowledgeArticle> matches = new LinkedHashSet<>();
         for (String token : tokens) {
             // Skip ultra-short noise that survived tokenization.
-            if (token.length() < 3 && !token.equals("oms")) {
+            if (token.length() < 3 && !token.equals("oms") && !token.equals("a4")) {
                 continue;
             }
             matches.addAll(articleRepository.searchVerified(locale, token, PageRequest.of(0, 4)));
@@ -183,7 +214,8 @@ public class KnowledgeRetrievalService {
                     key,
                     new RankedHit(article.getTitle(), article.getSlug(), content.trim(), score, boost),
                     (a, b) -> {
-                        double mergedScore = Math.max(a.similarity, b.similarity) + Math.min(a.keywordBoost, b.keywordBoost) * 0.05;
+                        double mergedScore = Math.max(a.similarity, b.similarity)
+                                + Math.min(a.keywordBoost, b.keywordBoost) * 0.05;
                         int mergedBoost = Math.max(a.keywordBoost, b.keywordBoost);
                         String richer = a.content.length() >= b.content.length() ? a.content : b.content;
                         return new RankedHit(a.title, a.slug, richer, mergedScore, mergedBoost);
@@ -203,8 +235,14 @@ public class KnowledgeRetrievalService {
             if (hay.contains(token)) {
                 score += switch (token) {
                     case "trending", "shoot", "khata", "udhaar", "party",
-                         "crop", "calculator", "profit", "rto", "thermal" -> 3;
-                    case "label", "labels", "merge", "shipping", "margin" -> 2;
+                         "crop", "calculator", "profit", "rto", "thermal",
+                         "manual", "offline", "extension", "autofill", "chrome",
+                         "oms", "secret", "vault", "gstr", "analytics", "campaign",
+                         "referral", "gstin", "central" -> 3;
+                    case "label", "labels", "merge", "shipping", "margin",
+                         "inventory", "supplier", "store", "staff", "team",
+                         "seat", "clerk", "manager", "security", "key", "lock",
+                         "rotate", "recovery", "courier", "bill", "bills" -> 2;
                     default -> 1;
                 };
             }
@@ -216,68 +254,32 @@ public class KnowledgeRetrievalService {
         if (!StringUtils.hasText(message)) {
             return Set.of();
         }
-        LinkedHashSet<String> raw = Arrays.stream(message.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
-                .filter(t -> t.length() >= 2)
-                .filter(t -> !STOP.contains(t))
-                .limit(12)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-
+        SupportTextNormalizer.NormalizedQuery normalized = SupportTextNormalizer.normalize(message);
         LinkedHashSet<String> expanded = new LinkedHashSet<>();
-        for (String token : raw) {
-            expanded.add(token);
-            List<String> syn = SYNONYMS.get(token);
+
+        // 1) Add typo-corrected canonical domain tokens FIRST (highest retrieval signal).
+        for (String canonical : normalized.canonicalTokens()) {
+            expanded.add(canonical);
+            List<String> syn = SYNONYMS.get(canonical);
             if (syn != null) {
                 expanded.addAll(syn);
             }
         }
-        String lower = message.toLowerCase(Locale.ROOT);
-        if (lower.contains("trending") || lower.contains("treding") || lower.contains("tranding")
-                || lower.contains("ট্রেন্ড") || lower.contains("ट्रेंड")
-                || lower.contains("bestseller") || lower.contains("best seller")) {
-            expanded.add("trending");
-            expanded.add("bestseller");
-            expanded.add("demand");
-        }
-        if (lower.contains("product analysis") || lower.contains("anaysis") || lower.contains("analyse")
-                || lower.contains("analyze")) {
-            expanded.add("analysis");
-        }
-        if (lower.contains("label crop") || lower.contains("shipping label") || lower.contains("merge pdf")
-                || lower.contains("label tools") || lower.contains("thermal")
-                || (lower.contains("crop") && (lower.contains("label") || lower.contains("pdf") || lower.contains("meesho")
-                || lower.contains("flipkart") || lower.contains("amazon")))) {
-            expanded.add("labels");
-            expanded.add("crop");
-            expanded.add("shipping");
-            expanded.add("pdf");
-            expanded.add("merge");
-        }
-        if (lower.contains("profit calculator") || lower.contains("meesho calculator")
-                || lower.contains("commission calculator") || lower.contains("margin calculator")
-                || (lower.contains("calculator") && (lower.contains("profit") || lower.contains("meesho")
-                || lower.contains("rto") || lower.contains("return")))) {
-            expanded.add("calculator");
-            expanded.add("profit");
-            expanded.add("meesho");
-            expanded.add("margin");
-            expanded.add("rto");
-        }
-        if (lower.contains("live stock") || lower.contains("livestock") || lower.contains("live-stock")
-                || lower.contains("লাইভ") || lower.contains("लाइव स्टॉक")) {
-            expanded.add("wholesale");
-            expanded.add("supplier");
-            expanded.add("live");
-            expanded.add("stock");
-        }
-        if (lower.contains("party khata") || lower.contains("khata") || lower.contains("udhaar")
-                || lower.contains("उधार") || lower.contains("खाता")) {
-            expanded.add("khata");
-            expanded.add("party");
-            expanded.add("udhaar");
-            expanded.add("ledger");
-            expanded.add("credit");
-        }
-        return expanded.stream().limit(20).collect(Collectors.toCollection(LinkedHashSet::new));
+
+        // 2) Add remaining raw non-stop tokens (e.g., exact article slugs, Indic words, SKUs).
+        Arrays.stream(message.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{M}\\p{N}]+"))
+                .filter(t -> t.length() >= 2)
+                .filter(t -> !STOP.contains(t))
+                .limit(12)
+                .forEach(token -> {
+                    expanded.add(token);
+                    List<String> syn = SYNONYMS.get(token);
+                    if (syn != null) {
+                        expanded.addAll(syn);
+                    }
+                });
+
+        return expanded.stream().limit(24).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     private String nullToEmpty(String value) {

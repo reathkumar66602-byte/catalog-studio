@@ -83,14 +83,18 @@ public class KnowledgeIndexer {
             if (!article.isActive() || !article.isVerified() || article.getId() == null) {
                 continue;
             }
-            if (chunkStore.hasChunksForArticle(article.getId())) {
+            List<String> expectedHashes = chunker.chunk(article).stream()
+                    .map(KnowledgeIndexer::sha256)
+                    .toList();
+            List<String> existingHashes = chunkStore.getArticleChunkHashes(article.getId());
+            if (!expectedHashes.isEmpty() && expectedHashes.equals(existingHashes)) {
                 continue;
             }
             try {
                 indexArticle(article.getId());
                 indexed++;
             } catch (Exception ex) {
-                log.warn("KB missing-article backfill failed for {}: {}", article.getSlug(), ex.toString());
+                log.warn("KB missing/stale-article backfill failed for {}: {}", article.getSlug(), ex.toString());
             }
         }
         return indexed;

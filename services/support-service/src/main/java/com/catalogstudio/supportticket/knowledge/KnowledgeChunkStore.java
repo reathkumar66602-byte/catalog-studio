@@ -92,6 +92,13 @@ public class KnowledgeChunkStore {
         return count != null && count > 0;
     }
 
+    public List<String> getArticleChunkHashes(long articleId) {
+        return jdbcTemplate.query(
+                "SELECT content_hash FROM support_knowledge_chunks WHERE article_id = ? ORDER BY chunk_index ASC",
+                (rs, rowNum) -> rs.getString("content_hash"),
+                articleId);
+    }
+
     private static ScoredChunk mapChunk(ResultSet rs) throws SQLException {
         return new ScoredChunk(
                 rs.getString("content"),

@@ -71,7 +71,9 @@ public class ChatService {
                 .content(content)
                 .build());
 
-        SupportAiClient.AiReply reply = SupportProductGuide.reply(session.getLocale(), content);
+        SupportAiClient.AiReply reply = aiClientResolver.isExternalLlmConfigured()
+                ? SupportProductGuide.replyIfNative(session.getLocale(), content)
+                : SupportProductGuide.reply(session.getLocale(), content);
         if (reply == null) {
             int maxTurns = chatGuard.historyTurnLimit();
             List<SupportChatMessage> history = new ArrayList<>(messageRepository.findRecentTurns(

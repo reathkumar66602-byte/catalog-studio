@@ -98,6 +98,29 @@ class KnowledgeRetrievalServiceTest {
     }
 
     @Test
+    void tokenizeNormalizesHeavySpellingMistakesForRagRetrieval() {
+        Set<String> manualTokens = service.tokenize("how we use manula bill benificary");
+        assertTrue(manualTokens.contains("manual"));
+        assertTrue(manualTokens.contains("bill"));
+
+        Set<String> secretTokens = service.tokenize("what is stre secrete key");
+        assertTrue(secretTokens.contains("store"));
+        assertTrue(secretTokens.contains("secret"));
+        assertTrue(secretTokens.contains("key"));
+        assertTrue(secretTokens.contains("security"));
+
+        Set<String> extTokens = service.tokenize("how to use crome extention");
+        assertTrue(extTokens.contains("chrome"));
+        assertTrue(extTokens.contains("extension"));
+        assertTrue(extTokens.contains("autofill"));
+
+        Set<String> shootTokens = service.tokenize("ai foto shut for mesho");
+        assertTrue(shootTokens.contains("photo"));
+        assertTrue(shootTokens.contains("shoot"));
+        assertTrue(shootTokens.contains("meesho"));
+    }
+
+    @Test
     void retrieveGroundsPartyKhataFromKeywordBoostWithoutEmbeddings() {
         when(embeddingClient.available()).thenReturn(false);
         SupportKnowledgeArticle article = SupportKnowledgeArticle.builder()
