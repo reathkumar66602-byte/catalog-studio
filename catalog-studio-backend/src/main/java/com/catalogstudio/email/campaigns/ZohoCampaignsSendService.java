@@ -1,14 +1,17 @@
 package com.catalogstudio.email.campaigns;
 
+import com.catalogstudio.campaign.service.CampaignBillingErrors;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.email.campaigns.entity.CampaignContentPage;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +28,9 @@ public class ZohoCampaignsSendService {
 
     /** Stay under Zoho listsubscribe limit of 500 calls per minute. */
     private static final long SUBSCRIBE_GAP_MS = 150L;
+
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
     private final ZohoCampaignsProperties properties;
     private final ZohoCampaignsClient client;
@@ -85,10 +91,29 @@ public class ZohoCampaignsSendService {
         }
         try {
             ensureFields();
-            String listKey = createList(campaignName, clean);
+            Set<String> rejectedEmails = new HashSet<>();
+            String listKey = createList(campaignName, clean, rejectedEmails);
+            int subscribed = 0;
             for (ZohoCampaignsRecipient recipient : clean) {
+                if (rejectedEmails.contains(recipient.email())) {
+                    continue;
+                }
                 paceSubscribe();
-                client.subscribe(listKey, recipient.fields(), properties.topicId());
+                try {
+                    client.subscribe(listKey, recipient.fields(), properties.topicId());
+                    subscribed++;
+                } catch (RuntimeException ex) {
+                    if (isContactLevelError(ex.getMessage())) {
+                        rejectedEmails.add(recipient.email());
+                        log.warn("Skipping Zoho Campaigns contact {}: {}", recipient.email(), ex.getMessage());
+                    } else {
+                        throw ex;
+                    }
+                }
+            }
+            if (subscribed == 0) {
+                return ZohoCampaignsSendResult.failed(
+                        "No valid contacts were accepted by Zoho Campaigns (skipped " + rejectedEmails.size() + ")");
             }
             String contentUrl = publishHtml(html);
             String campaignKey = client.createCampaign(
@@ -100,8 +125,8 @@ public class ZohoCampaignsSendService {
                     properties.resolvedFromName(),
                     properties.topicId());
             client.sendCampaign(campaignKey);
-            log.info("Zoho Campaigns accepted {} recipients list={} campaign={}",
-                    clean.size(), listKey, campaignKey);
+            log.info("Zoho Campaigns accepted {} recipients (skipped {} invalid) list={} campaign={}",
+                    subscribed, rejectedEmails.size(), listKey, campaignKey);
             return ZohoCampaignsSendResult.success(listKey, campaignKey);
         } catch (RuntimeException ex) {
             log.warn("Zoho Campaigns send failed: {}", ex.getMessage());
@@ -165,16 +190,99 @@ public class ZohoCampaignsSendService {
         customFieldsReady = true;
     }
 
-    private String createList(String campaignName, List<ZohoCampaignsRecipient> recipients) {
+    private String createList(
+            String campaignName,
+            List<ZohoCampaignsRecipient> recipients,
+            Set<String> rejectedEmails
+    ) {
         List<String> emails = recipients.stream().map(ZohoCampaignsRecipient::email).toList();
         String listName = uniqueName(campaignName);
         int first = Math.min(10, emails.size());
-        String listKey = client.createPrivateList(listName, String.join(",", emails.subList(0, first)));
-        for (int i = first; i < emails.size(); i += 10) {
+        String listKey = null;
+        int nextIndex = first;
+        try {
+            listKey = client.createPrivateList(listName, String.join(",", emails.subList(0, first)));
+        } catch (RuntimeException ex) {
+            if (!isContactLevelError(ex.getMessage())) {
+                throw ex;
+            }
+            // One bad email in the first chunk rejected the whole batch — find the first valid email.
+            for (int i = 0; i < emails.size(); i++) {
+                String candidate = emails.get(i);
+                try {
+                    listKey = client.createPrivateList(uniqueName(campaignName), candidate);
+                    nextIndex = i + 1;
+                    break;
+                } catch (RuntimeException singleEx) {
+                    if (isContactLevelError(singleEx.getMessage())) {
+                        rejectedEmails.add(candidate);
+                        log.warn("Skipping invalid Zoho Campaigns contact {} during list creation: {}",
+                                candidate, singleEx.getMessage());
+                    } else {
+                        throw singleEx;
+                    }
+                }
+            }
+            if (!StringUtils.hasText(listKey)) {
+                throw new IllegalStateException("No valid email addresses accepted by Zoho Campaigns");
+            }
+        }
+        for (int i = nextIndex; i < emails.size(); i += 10) {
             int end = Math.min(i + 10, emails.size());
-            client.addEmails(listKey, String.join(",", emails.subList(i, end)));
+            List<String> chunk = emails.subList(i, end);
+            try {
+                client.addEmails(listKey, String.join(",", chunk));
+            } catch (RuntimeException ex) {
+                if (!isContactLevelError(ex.getMessage())) {
+                    throw ex;
+                }
+                for (String single : chunk) {
+                    try {
+                        client.addEmails(listKey, single);
+                    } catch (RuntimeException singleEx) {
+                        if (isContactLevelError(singleEx.getMessage())) {
+                            rejectedEmails.add(single);
+                            log.warn("Skipping invalid Zoho Campaigns contact {} during bulk add: {}",
+                                    single, singleEx.getMessage());
+                        } else {
+                            throw singleEx;
+                        }
+                    }
+                }
+            }
         }
         return listKey;
+    }
+
+    private static boolean isContactLevelError(String message) {
+        if (!StringUtils.hasText(message) || CampaignBillingErrors.isBillingOrQuotaError(message)) {
+            return false;
+        }
+        String m = message.toLowerCase(Locale.ROOT);
+        if (m.contains("oauth") || m.contains("token") || m.contains("unauthorized") || m.contains("forbidden")) {
+            return false;
+        }
+        return m.contains("2007")
+                || m.contains("invalid contact")
+                || m.contains("invalid email")
+                || m.contains("invalid contact email")
+                || m.contains("role-based")
+                || m.contains("group email")
+                || m.contains("unsubscribed")
+                || m.contains("bounced")
+                || m.contains("do-not-mail")
+                || m.contains("donotmail")
+                || m.contains("blocklist")
+                || m.contains("blacklist")
+                || m.contains("suppressed")
+                || m.contains("already exists");
+    }
+
+    private static boolean isValidEmail(String email) {
+        if (!StringUtils.hasText(email) || email.length() > 254 || email.contains("..")) {
+            return false;
+        }
+        return EMAIL_PATTERN.matcher(email).matches();
     }
 
     private static List<ZohoCampaignsRecipient> uniqueRecipients(List<ZohoCampaignsRecipient> recipients) {
@@ -188,7 +296,7 @@ public class ZohoCampaignsSendService {
                 continue;
             }
             String email = recipient.email().trim().toLowerCase(Locale.ROOT);
-            if (!email.contains("@") || !seen.add(email)) {
+            if (!isValidEmail(email) || !seen.add(email)) {
                 continue;
             }
             clean.add(new ZohoCampaignsRecipient(
