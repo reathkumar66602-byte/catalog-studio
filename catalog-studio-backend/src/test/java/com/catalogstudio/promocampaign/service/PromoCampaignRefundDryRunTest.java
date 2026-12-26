@@ -26,6 +26,7 @@ import com.catalogstudio.subscription.payment.CashfreeClient;
 import com.catalogstudio.subscription.payment.CashfreeProperties;
 import com.catalogstudio.subscription.payment.PaymentGatewayService;
 import com.catalogstudio.user.entity.User;
+import com.catalogstudio.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -51,6 +52,7 @@ class PromoCampaignRefundDryRunTest {
     @Mock CatalogStudioProperties properties;
     @Mock MailDispatchService mailDispatchService;
     @Mock RewardCouponService rewardCouponService;
+    @Mock UserRepository userRepository;
 
     PromoCampaignPaymentService paymentService;
 
@@ -65,7 +67,8 @@ class PromoCampaignRefundDryRunTest {
                 cashfreeProperties,
                 properties,
                 mailDispatchService,
-                rewardCouponService);
+                rewardCouponService,
+                userRepository);
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.catalogstudio.shoot.entity.ProductShootImage;
 import com.catalogstudio.shoot.repository.ProductShootImageRepository;
 import com.catalogstudio.shoot.repository.ProductShootRepository;
 import com.catalogstudio.storage.StorageService;
+import com.catalogstudio.subscription.service.PlanQuotaService;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
@@ -38,6 +39,7 @@ public class ShootService {
     private final StorageService storageService;
     private final CatalogImageEditor imageEditor;
     private final SubscriptionAccessService accessService;
+    private final PlanQuotaService planQuotaService;
     private final ProductAnalyzeService productAnalyzeService;
 
     public ShootResponse create(
@@ -93,6 +95,9 @@ public class ShootService {
                 ? ShootOptions.DEFAULT_MEESHO_BACKGROUND
                 : ShootOptions.meeshoBackground(meeshoBackgroundRaw);
         boolean trial = accessService.statusOf(user).trialActive();
+        int estimatedPhotos = trial && angles.size() > 1 ? 1 : Math.max(1, angles.size());
+        // Fail fast before writing uploaded files to disk if monthly shoot photo quota is already exceeded.
+        planQuotaService.precheckShootQuota(user, estimatedPhotos);
 
         List<StorageService.StoredFile> productFiles = new ArrayList<>();
         StorageService.StoredFile backFile = null;
@@ -138,14 +143,14 @@ public class ShootService {
             throw ApiException.badRequest("Choose at least one photo to generate");
         }
 
-        ProductShoot shoot = shootRepository.save(ProductShoot.builder()
-                .user(user)
-                .mode(mode)
-                .modelAge(modelAge)
-                .marketplace(flipkart || meesho)
-                .trialLimited(trial && full.size() > 1)
-                .status("PENDING")
-                .build());
+        // Atomically verify quota under a per-user lock and reserve the PENDING shoot row before calling OpenAI.
+        ProductShoot shoot = planQuotaService.reserveShoot(
+                user,
+                mode,
+                modelAge,
+                flipkart || meesho,
+                trial && full.size() > 1,
+                jobs.size());
         int sort = 0;
         for (StorageService.StoredFile stored : productFiles) {
             saveImage(shoot, "SOURCE", false, stored, sort++);
@@ -173,6 +178,11 @@ public class ShootService {
         shoot.setErrorMessage(failures.isEmpty() ? null : String.join(" ", failures));
         shootRepository.save(shoot);
         return toResponse(shootRepository.findByUuidAndUser_Id(shoot.getUuid(), userId).orElse(shoot));
+    }
+
+    @Transactional(readOnly = true)
+    public PlanQuotaService.QuotaSnapshot quota(Long userId) {
+        return planQuotaService.snapshot(userId);
     }
 
     @Transactional(readOnly = true)

@@ -190,7 +190,7 @@ export function SubscriptionPage() {
           />
           <PlanSection
             title="PRO+ and BUSINESS"
-            subtitle="Unlimited autofill, shoot photos, trending products, labels, and ecommerce tutorials. PRO+ is one month without a store. BUSINESS half-year and yearly include a GST wholesale store."
+            subtitle="High-volume monthly autofill, AI shoot photos, trending products, unlimited label crop, and ecommerce tutorials. PRO+ is one month without a store. BUSINESS half-year and yearly include a GST wholesale store."
             plans={grouped.proPlus}
             current={current}
             onChoose={choose}

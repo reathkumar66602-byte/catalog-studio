@@ -11,6 +11,7 @@ import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
 import com.catalogstudio.subscription.entity.SubscriptionPlan;
 import com.catalogstudio.subscription.repository.SubscriptionPlanRepository;
 import com.catalogstudio.subscription.service.BillingPromoService;
+import com.catalogstudio.subscription.service.PlanQuotaService;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.LinkedHashMap;
@@ -33,6 +34,7 @@ public class SubscriptionController {
     private final SubscriptionPlanRepository planRepository;
     private final SubscriptionAccessService accessService;
     private final BillingPromoService billingPromoService;
+    private final PlanQuotaService planQuotaService;
 
     @GetMapping("/plans")
     public ApiResponse<List<Map<String, Object>>> plans() {
@@ -49,6 +51,11 @@ public class SubscriptionController {
     @GetMapping("/current")
     public ApiResponse<SubscriptionStatusResponse> current() {
         return ApiResponse.ok(accessService.statusOf(SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping("/quota")
+    public ApiResponse<PlanQuotaService.QuotaSnapshot> quota() {
+        return ApiResponse.ok(planQuotaService.snapshot(SecurityUtils.currentUserId()));
     }
 
     @PostMapping("/plans/{name}/quote")

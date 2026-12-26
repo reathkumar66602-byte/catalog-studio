@@ -4,6 +4,8 @@ import com.catalogstudio.audit.service.AuditService;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.config.CatalogStudioProperties;
 import com.catalogstudio.email.service.TemplatedEmailService;
+import com.catalogstudio.referral.service.RewardCouponService;
+import com.catalogstudio.referral.service.RewardCouponService.RewardDiscountQuote;
 import com.catalogstudio.storeseats.client.SupplierSeatClient;
 import com.catalogstudio.storeseats.client.SupplierSeatClient.SeatRequestSnapshot;
 import com.catalogstudio.storeseats.client.SupplierSeatClient.StoreQuotaSnapshot;
@@ -33,6 +35,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -67,6 +70,7 @@ public class StoreSeatPaymentService {
     private final TemplatedEmailService templatedEmailService;
     private final BillingSettingsService billingSettingsService;
     private final PricingService pricingService;
+    private final RewardCouponService rewardCouponService;
     private final AuditService auditService;
 
     @Transactional(readOnly = true)
@@ -183,6 +187,7 @@ public class StoreSeatPaymentService {
                     || existing.getStatus() == StoreSeatPayment.Status.SENT) {
                 existing.setStatus(StoreSeatPayment.Status.CANCELLED);
                 paymentRepository.save(existing);
+                releaseCouponIfAny(existing);
             }
         }
 
@@ -197,7 +202,9 @@ public class StoreSeatPaymentService {
                 .storeNumber(request.storeNumber())
                 .ownerUserId(owner.getId())
                 .extraSeats(request.extraSeats())
+                .baseAmountInr(amountInr)
                 .amountInr(amountInr)
+                .discountAmount(BigDecimal.ZERO)
                 .orderId(orderId)
                 .status(StoreSeatPayment.Status.CREATED)
                 .expiresAt(expiresAt)
@@ -286,7 +293,12 @@ public class StoreSeatPaymentService {
 
     @Transactional
     public Map<String, Object> startCheckout(String orderId, Long actorUserId, String customerPhone) {
-        StoreSeatPayment payment = paymentRepository.findByOrderId(orderId)
+        return startCheckout(orderId, actorUserId, customerPhone, null);
+    }
+
+    @Transactional
+    public Map<String, Object> startCheckout(String orderId, Long actorUserId, String customerPhone, String rawCouponCode) {
+        StoreSeatPayment payment = paymentRepository.lockByOrderId(orderId)
                 .orElseThrow(() -> ApiException.notFound("Payment link not found"));
         if (!payment.getOwnerUserId().equals(actorUserId)) {
             throw ApiException.forbidden("This payment link belongs to another store");
@@ -301,12 +313,118 @@ public class StoreSeatPaymentService {
         if (Instant.now().isAfter(payment.getExpiresAt())) {
             payment.setStatus(StoreSeatPayment.Status.EXPIRED);
             paymentRepository.save(payment);
+            releaseCouponIfAny(payment);
             throw ApiException.badRequest("This payment link has expired. Ask admin to send a new link.");
         }
-        if (!StringUtils.hasText(payment.getPaymentSessionId())) {
-            throw ApiException.badRequest("Payment session is missing. Ask admin to send a new link.");
+
+        String requestedCoupon = StringUtils.hasText(rawCouponCode)
+                ? rawCouponCode.trim().toUpperCase(Locale.ROOT)
+                : null;
+        String currentCoupon = StringUtils.hasText(payment.getCouponCode())
+                ? payment.getCouponCode().trim().toUpperCase(Locale.ROOT)
+                : null;
+
+        if (Objects.equals(requestedCoupon, currentCoupon)) {
+            if (!StringUtils.hasText(payment.getPaymentSessionId())) {
+                throw ApiException.badRequest("Payment session is missing. Ask admin to send a new link.");
+            }
+            return view(payment);
         }
-        return view(payment);
+
+        if (!cashfreeProperties.configured()) {
+            throw ApiException.badRequest("Cashfree payment gateway is not configured");
+        }
+        User owner = requireOwner(payment.getOwnerUserId());
+        String phone = digits(StringUtils.hasText(customerPhone) ? customerPhone : owner.getMobile());
+        if (phone.length() != 10) {
+            throw ApiException.badRequest("Add a valid 10-digit Indian mobile number on your account before paying");
+        }
+
+        BigDecimal baseAmount = payment.getBaseAmountInr() != null ? payment.getBaseAmountInr() : payment.getAmountInr();
+        UUID idSource = payment.getRequestUuid() != null ? payment.getRequestUuid() : payment.getUuid();
+        String newOrderId = ORDER_PREFIX
+                + idSource.toString().replace("-", "").substring(0, 12)
+                + "-"
+                + Long.toString(System.currentTimeMillis(), 36);
+
+        // Release any previously reserved coupon on this link before evaluating the requested coupon.
+        releaseCouponIfAny(payment);
+
+        BigDecimal discount = BigDecimal.ZERO;
+        String appliedCode = null;
+        BigDecimal finalPayable = baseAmount;
+        if (requestedCoupon != null) {
+            RewardDiscountQuote quote = rewardCouponService.quoteForUser(actorUserId, requestedCoupon, baseAmount, newOrderId);
+            discount = quote.discountAmount();
+            appliedCode = quote.code();
+            finalPayable = baseAmount.subtract(discount).max(BigDecimal.ONE);
+        }
+
+        payment.setStatus(StoreSeatPayment.Status.CANCELLED);
+        paymentRepository.save(payment);
+
+        StoreSeatPayment discounted = paymentRepository.save(StoreSeatPayment.builder()
+                .kind(payment.getKind() == null ? StoreSeatPayment.Kind.REQUEST : payment.getKind())
+                .requestUuid(payment.getRequestUuid())
+                .storeNumber(payment.getStoreNumber())
+                .ownerUserId(payment.getOwnerUserId())
+                .extraSeats(payment.getExtraSeats())
+                .baseAmountInr(baseAmount)
+                .amountInr(finalPayable)
+                .couponCode(appliedCode)
+                .discountAmount(discount)
+                .orderId(newOrderId)
+                .status(StoreSeatPayment.Status.CREATED)
+                .expiresAt(payment.getExpiresAt())
+                .mailDescription(payment.getMailDescription())
+                .recipientEmails(payment.getRecipientEmails())
+                .expiryHours(payment.getExpiryHours())
+                .createdBy(payment.getCreatedBy())
+                .build());
+
+        if (appliedCode != null) {
+            rewardCouponService.reserve(actorUserId, appliedCode, newOrderId);
+        }
+
+        String origin = properties.cors().publicAppOrigin();
+        String returnUrl = origin + "/supplier/seat-pay?order_id={order_id}";
+        String notifyUrl = origin + "/api/v1/payments/cashfree/webhook";
+        Map<String, String> notes = new LinkedHashMap<>();
+        notes.put("kind", "store-seat");
+        notes.put("rid", idSource.toString().replace("-", "").substring(0, 16));
+        notes.put("uid", String.valueOf(owner.getId()));
+        if (appliedCode != null) {
+            notes.put("coupon", appliedCode);
+        }
+
+        PaymentProvider.CheckoutSession session = paymentGatewayService.checkout(new PaymentCheckoutCommand(
+                owner.getId(),
+                "STORE_SEAT",
+                finalPayable,
+                "INR",
+                StringUtils.hasText(owner.getName()) ? owner.getName().trim() : "Catalog Studio store",
+                owner.getEmail(),
+                phone,
+                newOrderId,
+                returnUrl,
+                notifyUrl,
+                notes
+        ));
+        String sessionId = null;
+        if (StringUtils.hasText(session.checkoutUrl()) && session.checkoutUrl().startsWith("cashfree-session:")) {
+            sessionId = session.checkoutUrl().substring("cashfree-session:".length());
+        }
+        discounted.setPaymentSessionId(sessionId);
+        discounted.setCheckoutUrl(session.checkoutUrl());
+        discounted.setStatus(StoreSeatPayment.Status.SENT);
+        paymentRepository.save(discounted);
+
+        if (discounted.getKind() == StoreSeatPayment.Kind.REQUEST && discounted.getRequestUuid() != null) {
+            Long reviewerId = discounted.getCreatedBy() != null ? discounted.getCreatedBy() : actorUserId;
+            supplierSeatClient.markPaymentSent(
+                    discounted.getRequestUuid(), reviewerId, finalPayable, newOrderId, discounted.getExpiresAt());
+        }
+        return view(discounted);
     }
 
     @Transactional
@@ -343,6 +461,15 @@ public class StoreSeatPaymentService {
             payment.setPaidAt(Instant.now());
             payment.setGatewayPaymentId(gatewayPaymentId);
             paymentRepository.save(payment);
+        }
+        if (StringUtils.hasText(payment.getCouponCode())) {
+            BigDecimal base = payment.getBaseAmountInr() != null ? payment.getBaseAmountInr() : payment.getAmountInr();
+            rewardCouponService.redeemAtomically(
+                    payment.getOwnerUserId(),
+                    payment.getCouponCode(),
+                    base,
+                    "STORE_SEAT",
+                    orderId);
         }
         if (payment.getKind() == StoreSeatPayment.Kind.ADDON || payment.getRequestUuid() == null) {
             // Historical self-serve packs already collected money. Keep granting those paid add-ons.
@@ -410,6 +537,7 @@ public class StoreSeatPaymentService {
                     || existing.getStatus() == StoreSeatPayment.Status.SENT) {
                 existing.setStatus(StoreSeatPayment.Status.CANCELLED);
                 paymentRepository.save(existing);
+                releaseCouponIfAny(existing);
             }
         }
         SeatRequestSnapshot rejected = supplierSeatClient.reject(requestId, adminUserId, adminNote);
@@ -427,6 +555,7 @@ public class StoreSeatPaymentService {
                 List.of(StoreSeatPayment.Status.CREATED, StoreSeatPayment.Status.SENT), now)) {
             payment.setStatus(StoreSeatPayment.Status.EXPIRED);
             paymentRepository.save(payment);
+            releaseCouponIfAny(payment);
             expired++;
         }
         return expired;
@@ -509,6 +638,13 @@ public class StoreSeatPaymentService {
                 && Instant.now().isAfter(payment.getExpiresAt())) {
             payment.setStatus(StoreSeatPayment.Status.EXPIRED);
             paymentRepository.save(payment);
+            releaseCouponIfAny(payment);
+        }
+    }
+
+    private void releaseCouponIfAny(StoreSeatPayment payment) {
+        if (payment != null && StringUtils.hasText(payment.getCouponCode())) {
+            rewardCouponService.release(payment.getCouponCode(), payment.getOrderId());
         }
     }
 
@@ -524,7 +660,10 @@ public class StoreSeatPaymentService {
         out.put("kind", payment.getKind() == null ? StoreSeatPayment.Kind.REQUEST.name() : payment.getKind().name());
         out.put("storeNumber", payment.getStoreNumber());
         out.put("extraSeats", payment.getExtraSeats());
+        out.put("baseAmountInr", payment.getBaseAmountInr() != null ? payment.getBaseAmountInr() : payment.getAmountInr());
         out.put("amountInr", payment.getAmountInr());
+        out.put("couponCode", payment.getCouponCode());
+        out.put("discountAmount", payment.getDiscountAmount() == null ? BigDecimal.ZERO : payment.getDiscountAmount());
         out.put("status", payment.getStatus().name());
         out.put("expiresAt", payment.getExpiresAt());
         out.put("paymentSessionId", payment.getPaymentSessionId());

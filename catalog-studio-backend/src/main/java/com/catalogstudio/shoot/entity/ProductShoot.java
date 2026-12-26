@@ -58,6 +58,10 @@ public class ProductShoot {
     @Column(nullable = false, length = 16)
     private String status;
 
+    @Builder.Default
+    @Column(name = "planned_photos", nullable = false)
+    private int plannedPhotos = 1;
+
     @Column(name = "error_message", columnDefinition = "text")
     private String errorMessage;
 

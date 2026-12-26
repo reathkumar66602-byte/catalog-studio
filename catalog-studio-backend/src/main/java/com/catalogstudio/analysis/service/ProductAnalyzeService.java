@@ -21,6 +21,7 @@ import com.catalogstudio.product.repository.ProductAttributeRepository;
 import com.catalogstudio.product.repository.ProductRepository;
 import com.catalogstudio.product.repository.ProductTitleRepository;
 import com.catalogstudio.storage.StorageService;
+import com.catalogstudio.subscription.service.PlanQuotaService;
 import com.catalogstudio.user.entity.User;
 import com.catalogstudio.user.repository.UserRepository;
 import java.math.BigDecimal;
@@ -49,6 +50,7 @@ public class ProductAnalyzeService {
     private final BusinessRepository businessRepository;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final PlanQuotaService planQuotaService;
 
     @Transactional
     public AnalysisResultResponse analyze(
@@ -61,6 +63,7 @@ public class ProductAnalyzeService {
     ) {
         validateImages(images);
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.unauthorized("Unauthorized"));
+        planQuotaService.assertAndLockAiAnalysisQuota(user);
         Product product = Product.builder()
                 .user(user)
                 .business(businessRepository.findByUserId(userId).orElse(null))
@@ -111,6 +114,7 @@ public class ProductAnalyzeService {
         int limit = Math.max(1, properties.upload().maxImages());
         List<StoredImageSource> selected = images.size() > limit ? images.subList(0, limit) : images;
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.unauthorized("Unauthorized"));
+        planQuotaService.assertAndLockAiAnalysisQuota(user);
         Product product = Product.builder()
                 .user(user)
                 .business(businessRepository.findByUserId(userId).orElse(null))

@@ -8,7 +8,10 @@ type SeatPayment = {
   orderId: string;
   storeNumber: number;
   extraSeats: number;
+  baseAmountInr?: number | null;
   amountInr: number;
+  couponCode?: string | null;
+  discountAmount?: number | null;
   status: string;
   kind?: string;
   expiresAt: string;
@@ -16,11 +19,16 @@ type SeatPayment = {
   cashfreeMode?: "sandbox" | "production";
 };
 
+function inr(value?: number | null) {
+  return `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export function StoreSeatPayPage() {
-  const [params] = useSearchParams();
+  const [params, setSearchParams] = useSearchParams();
   const orderId = (params.get("order_id") || "").trim();
   const qc = useQueryClient();
   const [error, setError] = useState("");
+  const [couponCode, setCouponCode] = useState("");
 
   const payment = useQuery({
     queryKey: ["store-seat-payment", orderId],
@@ -28,9 +36,67 @@ export function StoreSeatPayPage() {
     queryFn: async () => (await api.get(`/store-seats/payments/${encodeURIComponent(orderId)}`)).data.data as SeatPayment,
   });
 
+  useEffect(() => {
+    if (payment.data?.couponCode) {
+      setCouponCode(payment.data.couponCode);
+    }
+  }, [payment.data?.couponCode]);
+
+  const payableOpen = Boolean(
+    payment.data && payment.data.status !== "PAID" && payment.data.status !== "EXPIRED" && payment.data.status !== "CANCELLED",
+  );
+
+  const couponConfig = useQuery({
+    queryKey: ["referral-config"],
+    enabled: payableOpen,
+    queryFn: async () => (await api.get("/referrals/config")).data.data as { checkoutCouponsEnabled: boolean },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const showCoupons = couponConfig.data?.checkoutCouponsEnabled !== false;
+
+  const myRewardCoupons = useQuery({
+    queryKey: ["my-active-reward-coupons"],
+    enabled: payableOpen && showCoupons,
+    queryFn: async () =>
+      (await api.get("/referrals/me/coupons")).data.data as {
+        code: string;
+        discountType: string;
+        discountValue: number;
+      }[],
+    retry: false,
+  });
+
+  const baseAmount = Number(payment.data?.baseAmountInr ?? payment.data?.amountInr ?? 0);
+  const couponPreview = useQuery({
+    queryKey: ["seat-coupon-preview", orderId, couponCode.trim(), baseAmount],
+    enabled: payableOpen && showCoupons && Boolean(couponCode.trim()) && baseAmount >= 1,
+    queryFn: async () =>
+      (
+        await api.post("/referrals/me/coupons/quote", {
+          code: couponCode.trim(),
+          amount: baseAmount,
+          orderRef: orderId,
+        })
+      ).data.data as {
+        code: string;
+        baseAmount: number;
+        discountAmount: number;
+        finalAmount: number;
+        label: string;
+      },
+    retry: false,
+  });
+
   const pay = useMutation({
     mutationFn: async () => {
-      const started = (await api.post(`/store-seats/payments/${encodeURIComponent(orderId)}/checkout`)).data.data as SeatPayment;
+      const payload = showCoupons && couponCode.trim() ? { couponCode: couponCode.trim() } : {};
+      const started = (
+        await api.post(`/store-seats/payments/${encodeURIComponent(orderId)}/checkout`, payload)
+      ).data.data as SeatPayment;
+      if (started.orderId && started.orderId !== orderId) {
+        setSearchParams({ order_id: started.orderId }, { replace: true });
+      }
       if (!started.paymentSessionId) {
         throw new Error("Payment session is missing");
       }
@@ -84,17 +150,79 @@ export function StoreSeatPayPage() {
                 : "Payment received. Admin will add the extra users to your store."}
             </p>
           ) : (
-            <button
-              type="button"
-              disabled={pay.isPending || payment.data.status === "EXPIRED"}
-              onClick={() => {
-                setError("");
-                pay.mutate();
-              }}
-              className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-            >
-              {pay.isPending ? "Opening payment…" : "Pay now"}
-            </button>
+            <div className="space-y-3">
+              {payableOpen && showCoupons && (
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                  <label className="block text-sm font-medium">
+                    Referral reward coupon (optional)
+                    <select
+                      value={couponCode}
+                      onChange={(e) => {
+                        setCouponCode(e.target.value);
+                        setError("");
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      <option value="">No coupon</option>
+                      {(myRewardCoupons.data || []).map((rc) => (
+                        <option key={rc.code} value={rc.code}>
+                          ★ {rc.code} —{" "}
+                          {rc.discountType === "PERCENT"
+                            ? `${Number(rc.discountValue)}% off`
+                            : `₹${Number(rc.discountValue)} off`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <input
+                    value={couponCode}
+                    onChange={(e) => {
+                      setCouponCode(e.target.value.toUpperCase());
+                      setError("");
+                    }}
+                    placeholder="Or enter a reward coupon code (e.g. RW-XXXXXXXX)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs uppercase dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  {couponPreview.isError && (
+                    <p className="text-xs text-red-600">{apiErrorMessage(couponPreview.error, "Invalid coupon code")}</p>
+                  )}
+                  {couponPreview.data && (
+                    <div className="rounded-lg bg-white px-3 py-2 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                      <div className="flex justify-between">
+                        <span>Quoted amount</span>
+                        <span>{inr(couponPreview.data.baseAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-amber-700">
+                        <span>Discount ({couponPreview.data.code})</span>
+                        <span>−{inr(couponPreview.data.discountAmount)}</span>
+                      </div>
+                      <div className="mt-1 flex justify-between border-t border-slate-100 pt-1 font-semibold text-teal-800">
+                        <span>Payable now</span>
+                        <span>{inr(couponPreview.data.finalAmount)}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={
+                  pay.isPending ||
+                  payment.data.status === "EXPIRED" ||
+                  payment.data.status === "CANCELLED" ||
+                  (Boolean(couponCode.trim()) && couponPreview.isError)
+                }
+                onClick={() => {
+                  setError("");
+                  pay.mutate();
+                }}
+                className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                {pay.isPending
+                  ? "Opening payment…"
+                  : `Pay ${inr(couponPreview.data?.finalAmount ?? payment.data.amountInr)}`}
+              </button>
+            </div>
           )}
           <button
             type="button"

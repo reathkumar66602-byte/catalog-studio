@@ -41,6 +41,7 @@ export function PromoCampaignDetailPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editTitle, setEditTitle] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [rewardCouponCode, setRewardCouponCode] = useState("");
 
   const detail = useQuery({
     queryKey: ["promo-campaign", id],
@@ -53,6 +54,50 @@ export function PromoCampaignDetailPage() {
     queryKey: ["me-profile-mobile"],
     enabled: awaitingPay,
     queryFn: async () => (await api.get("/me")).data.data as AccountProfile,
+  });
+
+  const couponConfig = useQuery({
+    queryKey: ["referral-config"],
+    enabled: awaitingPay,
+    queryFn: async () => (await api.get("/referrals/config")).data.data as { checkoutCouponsEnabled: boolean },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const showCoupons = couponConfig.data?.checkoutCouponsEnabled !== false;
+
+  const myRewardCoupons = useQuery({
+    queryKey: ["my-active-reward-coupons"],
+    enabled: awaitingPay && showCoupons,
+    queryFn: async () =>
+      (await api.get("/referrals/me/coupons")).data.data as {
+        code: string;
+        discountType: string;
+        discountValue: number;
+      }[],
+    retry: false,
+  });
+
+  const couponPreview = useQuery({
+    queryKey: ["promo-coupon-preview", id, rewardCouponCode.trim(), detail.data?.payableInr],
+    enabled:
+      awaitingPay &&
+      showCoupons &&
+      Boolean(rewardCouponCode.trim()) &&
+      Number(detail.data?.payableInr || 0) >= 1,
+    queryFn: async () =>
+      (
+        await api.post("/referrals/me/coupons/quote", {
+          code: rewardCouponCode.trim(),
+          amount: Number(detail.data?.payableInr || 0),
+        })
+      ).data.data as {
+        code: string;
+        baseAmount: number;
+        discountAmount: number;
+        finalAmount: number;
+        label: string;
+      },
+    retry: false,
   });
 
   const profileMobile = (profile.data?.mobile || user?.mobile || "").trim();
@@ -98,6 +143,7 @@ export function PromoCampaignDetailPage() {
       }
       const paid = await promoCampaignApi.checkout(id, {
         customerPhone: needsCheckoutPhone ? customerPhone : undefined,
+        couponCode: showCoupons && rewardCouponCode.trim() ? rewardCouponCode.trim() : undefined,
       });
       if (needsCheckoutPhone && user) {
         const digits = customerPhone.replace(/\D/g, "").replace(/^91/, "").slice(-10);
@@ -355,16 +401,73 @@ export function PromoCampaignDetailPage() {
               ) : (
                 <p className="text-xs text-slate-600">Paying with profile mobile ending ···{profileMobile.slice(-4)}</p>
               )}
+              {showCoupons && (
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-slate-800">
+                    Referral reward coupon (optional)
+                    <select
+                      value={rewardCouponCode}
+                      onChange={(e) => {
+                        setRewardCouponCode(e.target.value);
+                        setError("");
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="">No coupon</option>
+                      {(myRewardCoupons.data || []).map((rc) => (
+                        <option key={rc.code} value={rc.code}>
+                          ★ {rc.code} —{" "}
+                          {rc.discountType === "PERCENT"
+                            ? `${Number(rc.discountValue)}% off`
+                            : `₹${Number(rc.discountValue)} off`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <input
+                    value={rewardCouponCode}
+                    onChange={(e) => {
+                      setRewardCouponCode(e.target.value.toUpperCase());
+                      setError("");
+                    }}
+                    placeholder="Or enter a reward coupon code (e.g. RW-XXXXXXXX)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs uppercase"
+                  />
+                  {couponPreview.isError && (
+                    <p className="text-xs text-rose-700">
+                      {apiErrorMessage(couponPreview.error, "Invalid coupon code")}
+                    </p>
+                  )}
+                  {couponPreview.data && (
+                    <div className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs text-slate-700">
+                      <div className="flex justify-between">
+                        <span>Quoted amount</span>
+                        <span>{inr(couponPreview.data.baseAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-amber-700">
+                        <span>Discount ({couponPreview.data.code})</span>
+                        <span>−{inr(couponPreview.data.discountAmount)}</span>
+                      </div>
+                      <div className="mt-1 flex justify-between border-t border-slate-100 pt-1 font-semibold text-teal-800">
+                        <span>Payable now</span>
+                        <span>{inr(couponPreview.data.finalAmount)}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
-                disabled={pay.isPending}
+                disabled={pay.isPending || (Boolean(rewardCouponCode.trim()) && couponPreview.isError)}
                 className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
                 onClick={() => {
                   setError("");
                   pay.mutate();
                 }}
               >
-                {pay.isPending ? "Opening Cashfree…" : `Pay ${inr(row.payableInr)} securely`}
+                {pay.isPending
+                  ? "Opening Cashfree…"
+                  : `Pay ${inr(couponPreview.data?.finalAmount ?? row.payableInr)} securely`}
               </button>
             </div>
           )}

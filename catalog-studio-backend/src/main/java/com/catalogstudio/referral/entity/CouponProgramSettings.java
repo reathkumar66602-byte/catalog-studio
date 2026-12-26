@@ -54,10 +54,11 @@ public class CouponProgramSettings {
 
     @Builder.Default
     @Column(name = "referral_reward_value", nullable = false, precision = 10, scale = 2)
-    private BigDecimal referralRewardValue = new BigDecimal("20.00");
+    private BigDecimal referralRewardValue = new BigDecimal("50.00");
 
+    @Builder.Default
     @Column(name = "referral_max_discount", precision = 10, scale = 2)
-    private BigDecimal referralMaxDiscount;
+    private BigDecimal referralMaxDiscount = new BigDecimal("2000.00");
 
     @Column(name = "referral_expiry_days")
     private Integer referralExpiryDays;
@@ -81,7 +82,7 @@ public class CouponProgramSettings {
             referralRewardType = "PERCENT";
         }
         if (referralRewardValue == null) {
-            referralRewardValue = new BigDecimal("20.00");
+            referralRewardValue = new BigDecimal("50.00");
         }
         createdAt = now;
         updatedAt = now;

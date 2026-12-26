@@ -59,7 +59,7 @@ class ReferralAndRewardCouponDryRunTest {
                 .checkoutCouponsEnabled(true)
                 .landingDiscountsEnabled(true)
                 .referralRewardType("PERCENT")
-                .referralRewardValue(new BigDecimal("20.00"))
+                .referralRewardValue(new BigDecimal("50.00"))
                 .referralMaxDiscount(new BigDecimal("500.00"))
                 .referralExpiryDays(30)
                 .build();
@@ -97,7 +97,7 @@ class ReferralAndRewardCouponDryRunTest {
         referralService.recordSignupReferral(userB, "CS-USERA123", false);
         assertThat(savedRef.getStatus()).isEqualTo("PENDING_VERIFICATION");
 
-        // 2. OTP verified -> unlocks 20% reward coupon for User A
+        // 2. OTP verified -> unlocks 50% reward coupon for User A
         userB.setEmailVerified(true);
         referralService.unlockRewardIfVerified(userB);
         assertThat(savedRef.getStatus()).isEqualTo("REWARDED");
@@ -108,7 +108,7 @@ class ReferralAndRewardCouponDryRunTest {
     void reserveBlocksParallelUseReleaseRestoresAndRedeemIsStrictlySingleUse() {
         UserRewardCoupon coupon = UserRewardCoupon.builder()
                 .id(77L).uuid(UUID.randomUUID()).owner(userA).code("RW-TEST1234")
-                .discountType("PERCENT").discountValue(new BigDecimal("20.00"))
+                .discountType("PERCENT").discountValue(new BigDecimal("50.00"))
                 .maxDiscount(new BigDecimal("500.00"))
                 .status("ACTIVE")
                 .expiresAt(Instant.now().plus(30, ChronoUnit.DAYS))
@@ -117,7 +117,7 @@ class ReferralAndRewardCouponDryRunTest {
         when(couponRepo.lockByCodeIgnoreCase("RW-TEST1234")).thenReturn(Optional.of(coupon));
         when(couponRepo.findByReservedForOrder("ORD-1")).thenReturn(Optional.of(coupon));
 
-        // Max discount cap check: 20% of 5000 = 1000 -> capped at 500.00
+        // Max discount cap check: 50% of 5000 = 2500 -> capped at 500.00
         var quote = rewardCouponService.quoteForUser(1L, "RW-TEST1234", new BigDecimal("5000"), null);
         assertThat(quote.discountAmount()).isEqualByComparingTo("500.00");
 
@@ -132,10 +132,10 @@ class ReferralAndRewardCouponDryRunTest {
         rewardCouponService.releaseByOrder("ORD-1");
         assertThat(coupon.getStatus()).isEqualTo("ACTIVE");
 
-        // Redeem on successful payment -> permanently USED, second use rejected
+        // Redeem on successful payment -> permanently USED (50% of 1000 = 500.00), second use rejected
         var redeemed = rewardCouponService.redeemAtomically(
                 1L, "RW-TEST1234", new BigDecimal("1000"), "SUBSCRIPTION", "ORD-3");
-        assertThat(redeemed.discountAmount()).isEqualByComparingTo("200.00");
+        assertThat(redeemed.discountAmount()).isEqualByComparingTo("500.00");
         assertThat(coupon.getStatus()).isEqualTo("USED");
 
         assertThatThrownBy(() -> rewardCouponService.redeemAtomically(

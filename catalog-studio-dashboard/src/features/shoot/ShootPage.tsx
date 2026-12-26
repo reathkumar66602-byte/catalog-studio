@@ -20,6 +20,18 @@ type ShootImage = {
   sortOrder: number;
 };
 
+type ShootQuota = {
+  plan: string;
+  accessEntitled: boolean;
+  unlimited: boolean;
+  shootPhotosUsed: number;
+  shootPhotosLimit: number;
+  shootPhotosRemaining: number;
+  aiAnalysesUsed: number;
+  aiAnalysesLimit: number;
+  aiAnalysesRemaining: number;
+};
+
 type ShootResult = {
   id: string;
   mode: string;
@@ -135,6 +147,12 @@ export function ShootPage() {
     queryKey: ["shoots-recent"],
     queryFn: async () => (await api.get("/shoots")).data.data as ShootResult[],
     staleTime: 30_000,
+  });
+  const shootQuota = useQuery({
+    queryKey: ["shoot-quota"],
+    queryFn: async () => (await api.get("/shoots/quota")).data.data as ShootQuota,
+    staleTime: 15_000,
+    retry: false,
   });
 
   const [mode, setMode] = useState<"SINGLE" | "COMBO">("SINGLE");
@@ -267,6 +285,7 @@ export function ShootPage() {
       setProgress(100);
       setResult(data.data);
       void qc.invalidateQueries({ queryKey: ["shoots-recent"] });
+      void qc.invalidateQueries({ queryKey: ["shoot-quota"] });
     } catch (err) {
       setError(apiErrorMessage(err, "Could not generate catalog photos"));
     } finally {
@@ -301,9 +320,28 @@ export function ShootPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold">{t("shoot.title")}</h1>
-        <p className="text-slate-500">{t("shoot.subtitle")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">{t("shoot.title")}</h1>
+          <p className="text-slate-500">{t("shoot.subtitle")}</p>
+        </div>
+        {shootQuota.data && !shootQuota.data.unlimited && shootQuota.data.accessEntitled && (
+          <div
+            className={`rounded-2xl border px-3.5 py-2 text-xs font-medium ${
+              shootQuota.data.shootPhotosRemaining === 0
+                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                : "border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+            }`}
+          >
+            <span>
+              Shoot photos this month: <strong>{shootQuota.data.shootPhotosUsed}</strong> /{" "}
+              <strong>{shootQuota.data.shootPhotosLimit}</strong>
+            </span>
+            <span className="ml-2 text-teal-700 dark:text-teal-400">
+              · {shootQuota.data.shootPhotosRemaining} left
+            </span>
+          </div>
+        )}
       </div>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">

@@ -7,6 +7,7 @@ import com.catalogstudio.shoot.dto.ShootResponse;
 import com.catalogstudio.shoot.entity.ProductShootImage;
 import com.catalogstudio.shoot.service.ShootService;
 import com.catalogstudio.storage.StorageService;
+import com.catalogstudio.subscription.service.PlanQuotaService;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,11 @@ public class ShootController {
                 back,
                 products);
         return ApiResponse.ok("Catalog photos generated", data);
+    }
+
+    @GetMapping("/quota")
+    public ApiResponse<PlanQuotaService.QuotaSnapshot> quota() {
+        return ApiResponse.ok(shootService.quota(SecurityUtils.currentUserId()));
     }
 
     @GetMapping

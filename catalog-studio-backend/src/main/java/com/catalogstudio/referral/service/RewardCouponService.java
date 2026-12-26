@@ -232,9 +232,14 @@ public class RewardCouponService {
 
     public String labelFor(UserRewardCoupon coupon) {
         String val = coupon.getDiscountValue().stripTrailingZeros().toPlainString();
-        return "PERCENT".equalsIgnoreCase(coupon.getDiscountType())
-                ? val + "% off (referral reward)"
-                : "₹" + val + " off (referral reward)";
+        if ("PERCENT".equalsIgnoreCase(coupon.getDiscountType())) {
+            if (coupon.getMaxDiscount() != null && coupon.getMaxDiscount().signum() > 0) {
+                String cap = coupon.getMaxDiscount().stripTrailingZeros().toPlainString();
+                return val + "% off (up to ₹" + cap + ", referral reward)";
+            }
+            return val + "% off (referral reward)";
+        }
+        return "₹" + val + " off (referral reward)";
     }
 
     private void assertCheckoutCouponsEnabled() {

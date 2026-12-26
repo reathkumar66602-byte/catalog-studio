@@ -268,6 +268,9 @@ public class PromoCampaignPaymentService {
             if (existing.getStatus() == PaymentStatus.CREATED || existing.getStatus() == PaymentStatus.SENT) {
                 existing.setStatus(PaymentStatus.CANCELLED);
                 paymentRepository.save(existing);
+                if (StringUtils.hasText(existing.getCouponCode())) {
+                    rewardCouponService.release(existing.getCouponCode(), existing.getOrderId());
+                }
                 continue;
             }
             if (existing.getStatus() == PaymentStatus.REFUNDED || existing.getStatus() == PaymentStatus.REFUND_PENDING) {

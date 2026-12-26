@@ -29,7 +29,8 @@ public class CouponSettingsService {
                         .checkoutCouponsEnabled(true)
                         .landingDiscountsEnabled(true)
                         .referralRewardType("PERCENT")
-                        .referralRewardValue(new BigDecimal("20.00"))
+                        .referralRewardValue(new BigDecimal("50.00"))
+                        .referralMaxDiscount(new BigDecimal("2000.00"))
                         .build()));
     }
 

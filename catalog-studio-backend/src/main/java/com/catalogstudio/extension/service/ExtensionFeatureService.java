@@ -14,6 +14,7 @@ import com.catalogstudio.product.entity.ListingTemplate;
 import com.catalogstudio.product.repository.ListingTemplateRepository;
 import com.catalogstudio.storage.StorageService;
 import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
+import com.catalogstudio.subscription.service.PlanQuotaService;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import com.catalogstudio.user.repository.UserRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -340,8 +341,9 @@ public class ExtensionFeatureService {
         } else {
             limit = 0;
         }
-        Instant monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        long used = analysisRepository.countByUserIdAndCreatedAtAfter(userId, monthStart);
+        Instant now = Instant.now();
+        Instant monthStart = PlanQuotaService.monthStartUtc(now);
+        long used = analysisRepository.countUsedAnalysesSince(userId, monthStart, PlanQuotaService.pendingCutoff(now));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("plan", plan);
         out.put("used", used);

@@ -22,5 +22,27 @@ public interface ProductAnalysisRepository extends JpaRepository<ProductAnalysis
 
     long countByUserIdAndCreatedAtAfter(Long userId, Instant after);
 
+    /**
+     * Counts completed AI analyses this month plus recent in-flight PENDING analyses.
+     * Excludes FAILED runs so transient AI errors do not consume the seller's monthly quota.
+     */
+    @Query("""
+            select count(a) from ProductAnalysis a
+            where a.user.id = :userId
+              and a.createdAt >= :monthStart
+              and (
+                  a.status = com.catalogstudio.analysis.entity.ProductAnalysis$AnalysisStatus.COMPLETED
+                  or (
+                      a.status = com.catalogstudio.analysis.entity.ProductAnalysis$AnalysisStatus.PENDING
+                      and a.createdAt >= :pendingCutoff
+                  )
+              )
+            """)
+    long countUsedAnalysesSince(
+            @Param("userId") Long userId,
+            @Param("monthStart") Instant monthStart,
+            @Param("pendingCutoff") Instant pendingCutoff
+    );
+
     long countByCreatedAtAfter(Instant after);
 }

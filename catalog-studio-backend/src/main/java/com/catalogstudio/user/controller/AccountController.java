@@ -16,6 +16,7 @@ import com.catalogstudio.product.repository.ListingTemplateRepository;
 import com.catalogstudio.product.repository.ProductRepository;
 import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.subscription.dto.SubscriptionStatusResponse;
+import com.catalogstudio.subscription.service.PlanQuotaService;
 import com.catalogstudio.subscription.service.SubscriptionAccessService;
 import com.catalogstudio.tips.service.TutorialAccessService;
 import com.catalogstudio.user.SupportedLocales;
@@ -61,6 +62,7 @@ public class AccountController {
     private final UserRepository userRepository;
     private final BusinessRepository businessRepository;
     private final SubscriptionAccessService subscriptionAccessService;
+    private final PlanQuotaService planQuotaService;
     private final ProductRepository productRepository;
     private final ProductAnalysisRepository analysisRepository;
     private final ListingTemplateRepository templateRepository;
@@ -243,11 +245,14 @@ public class AccountController {
     @Transactional
     public ApiResponse<Map<String, Object>> dashboard() {
         Long userId = SecurityUtils.currentUserId();
-        Instant monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         SubscriptionStatusResponse access = subscriptionAccessService.statusOf(userId);
+        PlanQuotaService.QuotaSnapshot quota = planQuotaService.snapshot(userId);
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("totalProducts", productRepository.countByUserId(userId));
-        body.put("aiAnalysesThisMonth", analysisRepository.countByUserIdAndCreatedAtAfter(userId, monthStart));
+        body.put("aiAnalysesThisMonth", quota.aiAnalysesUsed());
+        body.put("aiAnalysesLimit", quota.aiAnalysesLimit());
+        body.put("shootPhotosThisMonth", quota.shootPhotosUsed());
+        body.put("shootPhotosLimit", quota.shootPhotosLimit());
         body.put("savedTemplates", templateRepository.countByUserId(userId));
         body.put("autofillProfiles", profileRepository.countByUserId(userId));
         body.put("connectedMarketplaces", connectionRepository.countByUserIdAndStatus(

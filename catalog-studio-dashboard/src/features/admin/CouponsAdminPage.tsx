@@ -69,7 +69,7 @@ export function CouponsAdminPage() {
       checkoutCouponsEnabled: f.get("checkoutCouponsEnabled") === "on",
       landingDiscountsEnabled: f.get("landingDiscountsEnabled") === "on",
       referralRewardType: String(f.get("referralRewardType") || "PERCENT"),
-      referralRewardValue: Number(f.get("referralRewardValue") || 20),
+      referralRewardValue: Number(f.get("referralRewardValue") || 50),
       referralMaxDiscount: maxDisc ? Number(maxDisc) : null,
       referralExpiryDays: expiry ? Number(expiry) : null,
     });
@@ -82,7 +82,7 @@ export function CouponsAdminPage() {
       <div>
         <h1 className="text-2xl font-semibold">Coupons &amp; Referrals Control</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Switch coupon features ON/OFF anytime, tune referral reward percentages (e.g., 20% → 10%), and approve or reject
+          Switch coupon features ON/OFF anytime, tune referral reward percentages (e.g., 50% → 25%), and approve or reject
           supplier store discount coupons.
         </p>
       </div>
@@ -119,7 +119,7 @@ export function CouponsAdminPage() {
               name="checkoutCouponsEnabled"
               defaultChecked={s.checkoutCouponsEnabled}
               title="Checkout Coupon Redemption"
-              hint="Allow applying coupons during Subscriptions, Promotions, and Wholesale orders."
+              hint="Allow applying coupons during Subscriptions, Promotions, Store Seats, and Wholesale orders."
             />
             <ToggleCheckbox
               name="landingDiscountsEnabled"
@@ -161,9 +161,12 @@ export function CouponsAdminPage() {
                 min={0}
                 step="0.01"
                 defaultValue={s.referralMaxDiscount ?? ""}
-                placeholder="No cap"
+                placeholder="e.g. 2000"
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-950"
               />
+              <span className="block text-[11px] text-slate-500">
+                Default ₹2,000 cap protects yearly plans, WhatsApp promos, and large wholesale orders.
+              </span>
             </label>
             <label className="space-y-1 text-sm">
               <span className="font-medium">Expiry days (opt)</span>

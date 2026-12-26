@@ -83,8 +83,15 @@ public class PromoCampaignInvoiceService {
         BigDecimal fee = nz(request.getPlatformFeeInr());
         BigDecimal gst = nz(request.getGstInr());
         BigDecimal payable = nz(payment.getAmountInr() != null ? payment.getAmountInr() : request.getPayableInr());
+        BigDecimal discount = nz(payment.getDiscountAmount());
         BigDecimal taxable = platform.add(profit).add(fee).setScale(2, RoundingMode.HALF_UP);
         String paidAt = payment.getPaidAt() == null ? "—" : payment.getPaidAt().toString();
+        String discountLine = discount.signum() > 0
+                ? "<tr><td>" + (StringUtils.hasText(payment.getCouponCode())
+                ? "Referral / Reward coupon (" + esc(payment.getCouponCode()) + ")"
+                : "Discount")
+                + "</td><td style=\"color:#b45309\">-₹" + money(discount) + "</td></tr>"
+                : "";
         String refundLine = payment.getRefundId() == null ? ""
                 : "<tr><td>Refund</td><td>" + esc(payment.getStatus().name()) + " · "
                 + esc(payment.getRefundId()) + " · ₹" + money(payment.getRefundAmountInr()) + "</td></tr>";
@@ -136,6 +143,7 @@ public class PromoCampaignInvoiceService {
                       <tr><td>Platform fee</td><td>₹%s</td></tr>
                       <tr><td>Taxable value</td><td>₹%s</td></tr>
                       <tr><td>GST (%s%%)</td><td>₹%s</td></tr>
+                      %s
                       <tr><td class="total">Total paid</td><td class="total">₹%s</td></tr>
                       <tr><td>Cashfree order</td><td>%s</td></tr>
                       %s
@@ -168,6 +176,7 @@ public class PromoCampaignInvoiceService {
                 money(taxable),
                 money(request.getGstRate()),
                 money(gst),
+                discountLine,
                 money(payable),
                 esc(payment.getOrderId()),
                 refundLine,
