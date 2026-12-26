@@ -91,6 +91,7 @@ import { MyTicketsPage } from "./features/support/MyTicketsPage";
 import { TicketDetailPage } from "./features/support/TicketDetailPage";
 import { TransactionHistoryPage } from "./features/subscription/TransactionHistoryPage";
 import { EntitlementGate } from "./routes/EntitlementGate";
+import { GlobalNetworkLoader } from "./components/GlobalNetworkLoader";
 import { PwaInstallBanner } from "./components/PwaInstallBanner";
 import { SeoManager } from "./seo/SeoManager";
 import { PublicToolGuide } from "./seo/PublicToolGuide";
@@ -112,6 +113,7 @@ export default function App() {
       <AuthProvider>
         <LanguageProvider>
         <SiteProvider>
+          <GlobalNetworkLoader />
           <ExtensionBridge />
           <PwaInstallBanner />
           <BrowserRouter>

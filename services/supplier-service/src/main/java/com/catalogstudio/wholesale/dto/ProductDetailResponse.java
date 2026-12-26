@@ -14,6 +14,8 @@ public record ProductDetailResponse(
         String description,
         String details,
         BigDecimal mrp,
+        int minOrderQty,
+        BigDecimal minOrderAmount,
         BigDecimal minPrice,
         BigDecimal maxPrice,
         int totalStock,

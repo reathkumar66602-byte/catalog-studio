@@ -15,6 +15,7 @@ import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
 import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
 import {
   formatInr,
+  formatMinPurchase,
   priceRange,
   type PageResult,
   type ProductAutofill,
@@ -27,6 +28,89 @@ import {
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 dark:border-slate-700 dark:bg-slate-900";
+
+const MOQ_PRESETS = [1, 4, 6, 12, 24];
+
+function MinimumPurchaseFields({
+  minOrderQty,
+  onMinOrderQtyChange,
+  minOrderAmount,
+  onMinOrderAmountChange,
+}: {
+  minOrderQty: string;
+  onMinOrderQtyChange: (val: string) => void;
+  minOrderAmount: string;
+  onMinOrderAmountChange: (val: string) => void;
+}) {
+  const parsedQty = Math.max(1, Number(minOrderQty || 1) || 1);
+  return (
+    <div className="space-y-3 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 dark:border-amber-900/60 dark:bg-amber-950/20">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Minimum purchase criteria <span className="font-normal text-xs text-slate-500">(online wholesale orders)</span>
+          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Buyers on Live Stock can mix any colours/sizes of this product to meet these minimums. Offline Manual Bills stay unrestricted.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Minimum order quantity (pcs)</span>
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              step={1}
+              value={minOrderQty}
+              onChange={(e) => onMinOrderQtyChange(e.target.value)}
+              placeholder="1 (no minimum)"
+              className={inputClass}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {MOQ_PRESETS.map((preset) => {
+              const active = parsedQty === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => onMinOrderQtyChange(String(preset))}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                    active
+                      ? "border-teal-700 bg-teal-700 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-teal-600 hover:text-teal-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {preset === 1 ? "1 (No min)" : `${preset} pcs`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">Minimum order amount (₹, optional)</span>
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={minOrderAmount}
+            onChange={(e) => onMinOrderAmountChange(e.target.value)}
+            placeholder="Optional — e.g. 2000"
+            className={inputClass}
+          />
+          <span className="block text-[11px] text-slate-500">
+            Leave blank for no minimum rupee amount on this product.
+          </span>
+        </label>
+      </div>
+    </div>
+  );
+}
 
 type VariantRow = { colorLabel: string; colorHex: string; sizeLabel: string; price: string; mrp: string; stock: string };
 
@@ -272,6 +356,11 @@ export function SupplierInventoryPage() {
                   {t("common.pcs", { count: product.totalStock })}
                   {product.bookedCount > 0 ? ` - ${t("common.booked", { count: product.bookedCount })}` : ""}
                 </p>
+                {formatMinPurchase(product.minOrderQty, product.minOrderAmount) && (
+                  <p className="mt-1 inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+                    {formatMinPurchase(product.minOrderQty, product.minOrderAmount)}
+                  </p>
+                )}
               </div>
               <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[product.status] || "bg-slate-100"}`}>
                 {product.status}
@@ -592,6 +681,8 @@ function EditProductPanel({
   const [title, setTitle] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [mrp, setMrp] = useState("");
+  const [minOrderQty, setMinOrderQty] = useState("1");
+  const [minOrderAmount, setMinOrderAmount] = useState("");
   const [description, setDescription] = useState("");
   const [details, setDetails] = useState("");
   const [variantRows, setVariantRows] = useState<EditVariantRow[]>([]);
@@ -613,6 +704,12 @@ function EditProductPanel({
     setTitle(detail.data.title || "");
     setCategoryId(detail.data.category?.id || "");
     setMrp(detail.data.mrp != null ? String(detail.data.mrp) : "");
+    setMinOrderQty(detail.data.minOrderQty != null ? String(Math.max(1, detail.data.minOrderQty)) : "1");
+    setMinOrderAmount(
+      detail.data.minOrderAmount != null && Number(detail.data.minOrderAmount) > 0
+        ? String(detail.data.minOrderAmount)
+        : "",
+    );
     setDescription(detail.data.description || "");
     setDetails(detail.data.details || "");
     setVariantRows(
@@ -674,12 +771,18 @@ function EditProductPanel({
 
   const save = useMutation({
     mutationFn: async () => {
+      const normalizedMinQty = Math.max(1, Math.min(100000, Math.floor(Number(minOrderQty || 1) || 1)));
+      const trimmedMinAmt = minOrderAmount.trim();
+      const parsedMinAmt = trimmedMinAmt === "" ? null : Number(trimmedMinAmt);
       await api.put(`/wholesale/supplier/products/${productId}`, {
         title: title.trim(),
         categoryId: categoryId || undefined,
         description: description.trim(),
         details: details.trim(),
         mrp: mrp === "" ? undefined : Number(mrp),
+        minOrderQty: normalizedMinQty,
+        minOrderAmount: parsedMinAmt != null && parsedMinAmt > 0 ? parsedMinAmt : undefined,
+        clearMinOrderAmount: parsedMinAmt == null || parsedMinAmt <= 0,
       });
 
       // Remove deleted existing variants first (backend guards against reserved stock or past orders).
@@ -785,6 +888,13 @@ function EditProductPanel({
           <input type="number" min={0} step="0.01" value={mrp} onChange={(e) => setMrp(e.target.value)} className={inputClass} />
         </label>
       </div>
+
+      <MinimumPurchaseFields
+        minOrderQty={minOrderQty}
+        onMinOrderQtyChange={setMinOrderQty}
+        minOrderAmount={minOrderAmount}
+        onMinOrderAmountChange={setMinOrderAmount}
+      />
 
       <label className="block space-y-1 text-sm">
         <span className="font-medium">{t("common.description")}</span>
@@ -1051,6 +1161,8 @@ function ProductForm({
   const [code, setCode] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [mrp, setMrp] = useState("");
+  const [minOrderQty, setMinOrderQty] = useState("1");
+  const [minOrderAmount, setMinOrderAmount] = useState("");
   const [description, setDescription] = useState("");
   const [details, setDetails] = useState("");
   const [variants, setVariants] = useState<VariantRow[]>([blankVariant()]);
@@ -1221,6 +1333,8 @@ function ProductForm({
           description: description.trim() || undefined,
           details: details.trim() || undefined,
           mrp: mrp ? Number(mrp) : undefined,
+          minOrderQty: Math.max(1, Math.min(100000, Math.floor(Number(minOrderQty || 1) || 1))),
+          minOrderAmount: minOrderAmount.trim() && Number(minOrderAmount) > 0 ? Number(minOrderAmount) : undefined,
           variants: variants.map((v) => ({
             colorLabel: v.colorLabel.trim() || undefined,
             colorHex: v.colorHex || undefined,
@@ -1380,6 +1494,12 @@ function ProductForm({
           <input type="number" min={0} step="0.01" value={mrp} onChange={(e) => setMrp(e.target.value)} className={inputClass} />
         </label>
       </div>
+      <MinimumPurchaseFields
+        minOrderQty={minOrderQty}
+        onMinOrderQtyChange={setMinOrderQty}
+        minOrderAmount={minOrderAmount}
+        onMinOrderAmountChange={setMinOrderAmount}
+      />
       <label className="block space-y-1 text-sm">
         <span className="font-medium">{t("common.description")}</span>
         <textarea rows={2} maxLength={8000} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />

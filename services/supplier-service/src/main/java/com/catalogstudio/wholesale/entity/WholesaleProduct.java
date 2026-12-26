@@ -63,6 +63,13 @@ public class WholesaleProduct {
     private BigDecimal mrp;
 
     @Builder.Default
+    @Column(name = "min_order_qty", nullable = false)
+    private int minOrderQty = 1;
+
+    @Column(name = "min_order_amount", precision = 12, scale = 2)
+    private BigDecimal minOrderAmount;
+
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private Status status = Status.DRAFT;

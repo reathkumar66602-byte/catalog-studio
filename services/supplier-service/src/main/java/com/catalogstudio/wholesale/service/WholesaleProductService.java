@@ -116,6 +116,8 @@ public class WholesaleProductService {
                 .description(trimToNull(request.description()))
                 .detailsText(trimToNull(request.details()))
                 .mrp(request.mrp())
+                .minOrderQty(normalizeMinOrderQty(request.minOrderQty()))
+                .minOrderAmount(normalizeMinOrderAmount(request.minOrderAmount()))
                 .status(WholesaleProduct.Status.DRAFT)
                 .build();
         try {
@@ -160,6 +162,14 @@ public class WholesaleProductService {
         }
         if (request.mrp() != null) {
             product.setMrp(request.mrp());
+        }
+        if (request.minOrderQty() != null) {
+            product.setMinOrderQty(normalizeMinOrderQty(request.minOrderQty()));
+        }
+        if (Boolean.TRUE.equals(request.clearMinOrderAmount())) {
+            product.setMinOrderAmount(null);
+        } else if (request.minOrderAmount() != null) {
+            product.setMinOrderAmount(normalizeMinOrderAmount(request.minOrderAmount()));
         }
         if (request.categoryId() != null || StringUtils.hasText(request.categorySlug())) {
             WholesaleCategory category = resolveCategory(request.categoryId(), request.categorySlug());
@@ -636,5 +646,28 @@ public class WholesaleProductService {
 
     private static String trimToNull(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    static int normalizeMinOrderQty(Integer value) {
+        if (value == null) {
+            return 1;
+        }
+        if (value < 1 || value > 100_000) {
+            throw ApiException.badRequest("Minimum purchase quantity must be between 1 and 100,000 pieces");
+        }
+        return value;
+    }
+
+    static BigDecimal normalizeMinOrderAmount(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        if (value.signum() < 0) {
+            throw ApiException.badRequest("Minimum purchase amount cannot be negative");
+        }
+        if (value.signum() == 0) {
+            return null;
+        }
+        return value.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

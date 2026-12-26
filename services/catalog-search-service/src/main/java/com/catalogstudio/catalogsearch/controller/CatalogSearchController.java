@@ -49,7 +49,7 @@ public class CatalogSearchController {
 
         StringBuilder sql = new StringBuilder("""
                 SELECT p.uuid AS id, p.title, p.slug, p.product_code, p.min_price, p.max_price,
-                       p.mrp, p.total_stock, p.booked_count, p.primary_image_url,
+                       p.mrp, p.min_order_qty, p.min_order_amount, p.total_stock, p.booked_count, p.primary_image_url,
                        s.store_name, s.city, c.slug AS category_slug
                 FROM wholesale_products p
                 JOIN wholesale_stores s ON s.id = p.store_id AND s.status = 'ACTIVE'

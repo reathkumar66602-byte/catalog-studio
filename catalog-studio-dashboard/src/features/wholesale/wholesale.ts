@@ -36,6 +36,8 @@ export type ProductCard = {
   minPrice?: number | null;
   maxPrice?: number | null;
   mrp?: number | null;
+  minOrderQty?: number | null;
+  minOrderAmount?: number | null;
   colors: ColorSwatch[];
   totalStock: number;
   bookedCount: number;
@@ -69,6 +71,8 @@ export type ProductDetail = {
   description?: string | null;
   details?: string | null;
   mrp?: number | null;
+  minOrderQty?: number | null;
+  minOrderAmount?: number | null;
   minPrice?: number | null;
   maxPrice?: number | null;
   totalStock: number;
@@ -307,6 +311,13 @@ export function priceRange(min?: number | null, max?: number | null) {
   if (min === null || min === undefined) return "-";
   if (max === null || max === undefined || max === min) return formatInr(min);
   return `${formatInr(min)} - ${formatInr(max)}`;
+}
+
+export function formatMinPurchase(minQty?: number | null, minAmount?: number | null): string | null {
+  const parts: string[] = [];
+  if (minQty && minQty > 1) parts.push(`Min ${minQty} pcs`);
+  if (minAmount && minAmount > 0) parts.push(`Min ${formatInr(minAmount)}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** Same rule as the backend: plan SUPPLIER or features.wholesaleSupplier = true. */

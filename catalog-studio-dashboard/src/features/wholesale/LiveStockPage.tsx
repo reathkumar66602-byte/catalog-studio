@@ -7,6 +7,7 @@ import type { SubscriptionStatus } from "../../types";
 import {
   canOpenSupplierStore,
   formatInr,
+  formatMinPurchase,
   priceRange,
   type PageResult,
   type ProductCard,
@@ -278,6 +279,11 @@ function ProductCardView({ product }: { product: ProductCard }) {
             {soldOut ? t("common.pcs", { count: 0 }) : t("common.pcs", { count: product.totalStock })}
           </span>
         </div>
+        {formatMinPurchase(product.minOrderQty, product.minOrderAmount) && (
+          <p className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+            {formatMinPurchase(product.minOrderQty, product.minOrderAmount)}
+          </p>
+        )}
         {product.storeName && <p className="truncate text-[11px] text-slate-400">{product.storeName}</p>}
       </div>
     </Link>

@@ -14,6 +14,8 @@ public record ProductCardResponse(
         BigDecimal minPrice,
         BigDecimal maxPrice,
         BigDecimal mrp,
+        int minOrderQty,
+        BigDecimal minOrderAmount,
         List<ColorSwatch> colors,
         int totalStock,
         int bookedCount,

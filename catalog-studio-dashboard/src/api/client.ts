@@ -1,7 +1,19 @@
 import axios from "axios";
+import { networkLoadingTracker } from "./loadingTracker";
 import { accessNeedsRefresh, refreshAccessToken } from "./session";
 
 const baseURL = import.meta.env.VITE_API_URL || "/api/v1";
+const requestTokens = new WeakMap<object, number | null>();
+
+function settleLoader(config: unknown) {
+  if (config && typeof config === "object") {
+    const token = requestTokens.get(config);
+    if (token !== undefined) {
+      requestTokens.delete(config);
+      networkLoadingTracker.finishRequest(token);
+    }
+  }
+}
 
 export const api = axios.create({
   baseURL,
@@ -10,38 +22,57 @@ export const api = axios.create({
 
 api.interceptors.request.use(async (config) => {
   const url = String(config.url || "");
-  const publicSite = url === "/site" || url.startsWith("/site/");
-  const publicLabelCrop =
-    url === "/labels/crop" &&
-    typeof window !== "undefined" &&
-    !window.location.pathname.startsWith("/tools/");
-  const publicAuth =
-    url.startsWith("/auth/forgot-password") ||
-    url.startsWith("/auth/reset-password") ||
-    url.startsWith("/auth/refresh-token") ||
-    url.startsWith("/auth/login") ||
-    url.startsWith("/auth/register") ||
-    url.startsWith("/auth/google") ||
-    url.startsWith("/auth/providers") ||
-    url.startsWith("/auth/otp/");
-  if (!publicSite && !publicAuth && !publicLabelCrop && accessNeedsRefresh() && localStorage.getItem("cs_refresh")) {
-    await refreshAccessToken();
+  const silentHeader =
+    config.headers &&
+    (config.headers["X-Silent-Loader"] === "1" || config.headers["x-silent-loader"] === "1");
+  if (silentHeader && config.headers) {
+    delete config.headers["X-Silent-Loader"];
+    delete config.headers["x-silent-loader"];
   }
-  const token = localStorage.getItem("cs_access");
-  if (token && !publicSite && !publicAuth && !publicLabelCrop) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const tokenId = networkLoadingTracker.startRequest(url, config.method, Boolean(silentHeader));
+  requestTokens.set(config, tokenId);
+
+  try {
+    const publicSite = url === "/site" || url.startsWith("/site/");
+    const publicLabelCrop =
+      url === "/labels/crop" &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/tools/");
+    const publicAuth =
+      url.startsWith("/auth/forgot-password") ||
+      url.startsWith("/auth/reset-password") ||
+      url.startsWith("/auth/refresh-token") ||
+      url.startsWith("/auth/login") ||
+      url.startsWith("/auth/register") ||
+      url.startsWith("/auth/google") ||
+      url.startsWith("/auth/providers") ||
+      url.startsWith("/auth/otp/");
+    if (!publicSite && !publicAuth && !publicLabelCrop && accessNeedsRefresh() && localStorage.getItem("cs_refresh")) {
+      await refreshAccessToken();
+    }
+    const token = localStorage.getItem("cs_access");
+    if (token && !publicSite && !publicAuth && !publicLabelCrop) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (publicLabelCrop) {
+      delete config.headers.Authorization;
+    }
+    return config;
+  } catch (err) {
+    settleLoader(config);
+    throw err;
   }
-  if (publicLabelCrop) {
-    delete config.headers.Authorization;
-  }
-  return config;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    settleLoader(response.config);
+    return response;
+  },
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && !original._retry && localStorage.getItem("cs_refresh")) {
+    settleLoader(original);
+    if (error.response?.status === 401 && original && !original._retry && localStorage.getItem("cs_refresh")) {
       const url = String(original.url || "");
       if (
         url === "/site" ||

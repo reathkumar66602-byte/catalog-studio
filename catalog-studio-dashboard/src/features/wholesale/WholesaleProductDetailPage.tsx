@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Minus, Phone, Plus } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Info, Minus, Phone, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
@@ -13,7 +13,7 @@ import {
   isDeliveryAddressReady,
   type DeliveryAddressForm,
 } from "./DeliveryAddressFields";
-import { formatInr, priceRange, type OrderBillPreview, type ProductDetail, type VariantCell } from "./wholesale";
+import { formatInr, formatMinPurchase, priceRange, type OrderBillPreview, type ProductDetail, type VariantCell } from "./wholesale";
 
 export function WholesaleProductDetailPage() {
   const { t } = useI18n();
@@ -94,6 +94,13 @@ export function WholesaleProductDetailPage() {
   }, [data, qty]);
   const totalPcs = lines.reduce((sum, line) => sum + line.quantity, 0);
   const totalAmount = lines.reduce((sum, line) => sum + line.quantity * line.variant.price, 0);
+
+  const minOrderQty = Math.max(1, data?.minOrderQty ?? 1);
+  const minOrderAmount = data?.minOrderAmount && data.minOrderAmount > 0 ? Number(data.minOrderAmount) : 0;
+  const minPurchaseBadge = formatMinPurchase(minOrderQty, minOrderAmount);
+  const missingQty = minOrderQty > 1 ? Math.max(0, minOrderQty - totalPcs) : 0;
+  const missingAmount = minOrderAmount > 0 ? Math.max(0, Number((minOrderAmount - totalAmount).toFixed(2))) : 0;
+  const meetsMinPurchase = missingQty === 0 && missingAmount === 0;
 
   useEffect(() => {
     const fromUser = (user as { mobile?: string } | null)?.mobile;
@@ -250,7 +257,20 @@ export function WholesaleProductDetailPage() {
                   {t("common.booked", { count: data.bookedCount })}
                 </span>
               )}
+              {minPurchaseBadge && (
+                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
+                  {minPurchaseBadge}
+                </span>
+              )}
             </p>
+            {minPurchaseBadge && (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                <Info size={14} className="shrink-0" />
+                <span>
+                  Wholesale minimum purchase: <strong>{minPurchaseBadge}</strong> (mix any colours &amp; sizes of this product).
+                </span>
+              </p>
+            )}
           </div>
 
           <div>
@@ -418,7 +438,7 @@ export function WholesaleProductDetailPage() {
                     </label>
                     <button
                       type="button"
-                      disabled={totalPcs === 0 || previewBill.isPending}
+                      disabled={totalPcs === 0 || !meetsMinPurchase || previewBill.isPending}
                       onClick={() => previewBill.mutate()}
                       className="self-end rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
                     >
@@ -480,6 +500,42 @@ export function WholesaleProductDetailPage() {
                   </div>
                 </div>
               )}
+              {minPurchaseBadge && (
+                <div
+                  className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    totalPcs > 0 && meetsMinPurchase
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200"
+                      : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+                  }`}
+                >
+                  {totalPcs > 0 && meetsMinPurchase ? (
+                    <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Info size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  )}
+                  <div className="space-y-0.5">
+                    {totalPcs > 0 && meetsMinPurchase ? (
+                      <p className="font-semibold">Minimum purchase criteria met ({minPurchaseBadge}). Ready to book!</p>
+                    ) : (
+                      <>
+                        <p className="font-semibold">Minimum purchase required: {minPurchaseBadge}</p>
+                        <p>
+                          {[
+                            missingQty > 0
+                              ? `Add ${missingQty} more pc${missingQty === 1 ? "" : "s"} (${totalPcs}/${minOrderQty} pcs selected)`
+                              : null,
+                            missingAmount > 0
+                              ? `Add ${formatInr(missingAmount)} more (${formatInr(totalAmount)}/${formatInr(minOrderAmount)})`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm">
                   <span className="font-semibold">{totalPcs}</span> pcs -{" "}
@@ -489,7 +545,13 @@ export function WholesaleProductDetailPage() {
                 </p>
                 <button
                   type="button"
-                  disabled={totalPcs === 0 || !mobile.trim() || !isDeliveryAddressReady(address) || place.isPending}
+                  disabled={
+                    totalPcs === 0 ||
+                    !meetsMinPurchase ||
+                    !mobile.trim() ||
+                    !isDeliveryAddressReady(address) ||
+                    place.isPending
+                  }
                   onClick={() => place.mutate()}
                   className="rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                 >

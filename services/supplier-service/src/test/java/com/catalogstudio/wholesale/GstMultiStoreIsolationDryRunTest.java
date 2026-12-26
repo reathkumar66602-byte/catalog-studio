@@ -160,7 +160,9 @@ class GstMultiStoreIsolationDryRunTest {
                 mock(WholesaleOrderItemRepository.class),
                 mock(WholesaleMapper.class),
                 mock(StorageService.class),
-                mock(WholesaleStockLedgerService.class));
+                mock(WholesaleStockLedgerService.class),
+                mock(DomainEventPublisher.class),
+                mock(com.catalogstudio.wholesale.service.StoreRecipientResolver.class));
 
         assertThatThrownBy(() -> productService.getMyProduct(OWNER_B, productA))
                 .isInstanceOf(ApiException.class)
@@ -221,6 +223,7 @@ class GstMultiStoreIsolationDryRunTest {
                 mock(WholesaleMapper.class),
                 mock(WholesaleBillPdfService.class),
                 mock(DomainEventPublisher.class),
+                mock(com.catalogstudio.wholesale.service.StoreRecipientResolver.class),
                 mock(StorageService.class),
                 mock(WholesaleOrderLifecycleService.class),
                 mock(WholesaleStockLedgerService.class),

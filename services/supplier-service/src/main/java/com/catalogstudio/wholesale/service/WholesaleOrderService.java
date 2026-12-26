@@ -682,6 +682,7 @@ public class WholesaleOrderService {
         BigDecimal subtotal = BigDecimal.ZERO;
         List<WholesaleOrderItem> items = new ArrayList<>(variants.size());
         Map<Long, Integer> bookedByProduct = new HashMap<>();
+        Map<Long, BigDecimal> amountByProduct = new HashMap<>();
         for (WholesaleVariant variant : variants) {
             WholesaleProduct product = products.get(variant.getProductId());
             if (product == null || product.getStatus() != WholesaleProduct.Status.ACTIVE
@@ -693,7 +694,56 @@ public class WholesaleOrderService {
                 throw ApiException.conflict("Only " + variant.available() + " pcs left for "
                         + product.getTitle() + " (" + variant.getColorLabel() + " / " + variant.getSizeLabel() + ")");
             }
-            if (reserveStock) {
+            BigDecimal line = variant.getPrice().multiply(BigDecimal.valueOf(qty));
+            subtotal = subtotal.add(line);
+            bookedByProduct.merge(product.getId(), qty, Integer::sum);
+            amountByProduct.merge(product.getId(), line, BigDecimal::add);
+            items.add(WholesaleOrderItem.builder()
+                    .variantId(variant.getId())
+                    .productId(product.getId())
+                    .productTitle(product.getTitle())
+                    .colorLabel(variant.getColorLabel())
+                    .sizeLabel(variant.getSizeLabel())
+                    .sku(variant.getSku())
+                    .unitPrice(variant.getPrice())
+                    .quantity(qty)
+                    .lineTotal(line)
+                    .build());
+        }
+
+        // Enforce per-product minimum purchase criteria (MOQ pieces & optional minimum amount)
+        // across all selected colours/sizes BEFORE reserving any stock.
+        for (Map.Entry<Long, Integer> entry : bookedByProduct.entrySet()) {
+            WholesaleProduct product = products.get(entry.getKey());
+            if (product == null) {
+                continue;
+            }
+            int selectedQty = entry.getValue();
+            int minQty = Math.max(1, product.getMinOrderQty());
+            if (minQty > 1 && selectedQty < minQty) {
+                int missing = minQty - selectedQty;
+                throw ApiException.badRequest("Minimum purchase for \"" + product.getTitle() + "\" is " + minQty
+                        + " pcs (you selected " + selectedQty + " pcs). Add " + missing
+                        + " more pc" + (missing == 1 ? "" : "s") + " across any colour/size.");
+            }
+            BigDecimal minAmount = product.getMinOrderAmount();
+            if (minAmount != null && minAmount.signum() > 0) {
+                BigDecimal selectedAmount = money(amountByProduct.getOrDefault(product.getId(), BigDecimal.ZERO));
+                BigDecimal requiredAmount = money(minAmount);
+                if (selectedAmount.compareTo(requiredAmount) < 0) {
+                    BigDecimal diff = requiredAmount.subtract(selectedAmount);
+                    throw ApiException.badRequest("Minimum purchase amount for \"" + product.getTitle() + "\" is ₹"
+                            + requiredAmount.stripTrailingZeros().toPlainString()
+                            + " (current selection is ₹" + selectedAmount.stripTrailingZeros().toPlainString()
+                            + "). Add ₹" + diff.stripTrailingZeros().toPlainString() + " more to book.");
+                }
+            }
+        }
+
+        if (reserveStock) {
+            for (WholesaleVariant variant : variants) {
+                WholesaleProduct product = products.get(variant.getProductId());
+                int qty = requested.get(variant.getUuid());
                 int beforeAvail = variant.available();
                 variant.setReserved(variant.getReserved() + qty);
                 saveVariant(variant);
@@ -714,21 +764,6 @@ public class WholesaleOrderService {
                             Instant.now()));
                 }
             }
-
-            BigDecimal line = variant.getPrice().multiply(BigDecimal.valueOf(qty));
-            subtotal = subtotal.add(line);
-            bookedByProduct.merge(product.getId(), qty, Integer::sum);
-            items.add(WholesaleOrderItem.builder()
-                    .variantId(variant.getId())
-                    .productId(product.getId())
-                    .productTitle(product.getTitle())
-                    .colorLabel(variant.getColorLabel())
-                    .sizeLabel(variant.getSizeLabel())
-                    .sku(variant.getSku())
-                    .unitPrice(variant.getPrice())
-                    .quantity(qty)
-                    .lineTotal(line)
-                    .build());
         }
         return new PreparedCart(store, money(subtotal), items, bookedByProduct);
     }
