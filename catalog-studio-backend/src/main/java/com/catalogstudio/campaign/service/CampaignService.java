@@ -320,7 +320,22 @@ public class CampaignService {
             saveCampaignState(run, pending);
             return pending.size();
         }
-        Map<String, String> shared = buildVariables(sampleUser, run);
+        Set<Long> userIds = new HashSet<>();
+        for (CampaignRunItem item : pending) {
+            if (item.getUser() != null && item.getUser().getId() != null) {
+                userIds.add(item.getUser().getId());
+            }
+        }
+        Map<Long, Subscription> latestSubs = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            for (Subscription s : subscriptionRepository.findLatestForUsers(userIds)) {
+                if (s.getUser() != null && s.getUser().getId() != null) {
+                    latestSubs.putIfAbsent(s.getUser().getId(), s);
+                }
+            }
+        }
+
+        Map<String, String> shared = buildVariables(sampleUser, run, latestSubs.get(sampleUser.getId()));
         String subject = ZohoCampaignsTemplate.toMergeHtml(nullToEmpty(template.getSubject()), shared);
         String html = ZohoCampaignsTemplate.toMergeHtml(
                 StringUtils.hasText(template.getBodyHtml()) ? template.getBodyHtml() : template.getBodyText(),
@@ -343,7 +358,7 @@ public class CampaignService {
                 }
                 continue;
             }
-            Map<String, String> vars = buildVariables(user, run);
+            Map<String, String> vars = buildVariables(user, run, latestSubs.get(user.getId()));
             recipients.add(new ZohoCampaignsRecipient(
                     user.getEmail().trim(),
                     user.getName(),
@@ -625,6 +640,11 @@ public class CampaignService {
     }
 
     private Map<String, String> buildVariables(User user, CampaignRun run) {
+        Subscription sub = subscriptionRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
+        return buildVariables(user, run, sub);
+    }
+
+    private Map<String, String> buildVariables(User user, CampaignRun run, Subscription sub) {
         Map<String, String> vars = new HashMap<>();
         vars.put("name", StringUtils.hasText(user.getName()) ? user.getName().trim() : "there");
         vars.put("email", nullToEmpty(user.getEmail()));
@@ -645,7 +665,6 @@ public class CampaignService {
         } else {
             vars.put("promoLine", "");
         }
-        Subscription sub = subscriptionRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
         if (sub != null) {
             vars.put("plan", sub.getPlan() == null ? "" : sub.getPlan().getName());
             vars.put("endDate", sub.getEndDate() == null ? "" : sub.getEndDate().toString());

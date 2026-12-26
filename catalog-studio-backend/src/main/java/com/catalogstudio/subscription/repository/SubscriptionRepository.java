@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SubscriptionRepository extends JpaRepository<Subscription, Long> {
+    @EntityGraph(attributePaths = {"plan"})
     Optional<Subscription> findFirstByUserIdOrderByCreatedAtDesc(Long userId);
 
     @EntityGraph(attributePaths = {"plan", "pendingPlan", "user"})
