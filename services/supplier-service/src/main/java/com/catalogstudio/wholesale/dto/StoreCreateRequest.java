@@ -17,6 +17,8 @@ public record StoreCreateRequest(
         @Size(max = 4000) String description,
         @NotBlank @Size(max = 120) String city,
         @NotBlank @Size(max = 120) String state,
+        @Size(max = 500) String addressLine,
+        @Size(max = 20) String pincode,
         @NotBlank @Pattern(regexp = "^[+0-9][0-9 \\-]{7,18}$", message = "Enter a valid phone number") String phone,
         @NotBlank @Email @Size(max = 255) String email,
         @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal gstPercent,

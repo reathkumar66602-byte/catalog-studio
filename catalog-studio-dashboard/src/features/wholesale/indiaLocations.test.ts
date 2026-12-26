@@ -25,11 +25,13 @@ describe("indiaLocations", () => {
 });
 
 describe("storeFieldSuggestions", () => {
-  it("returns four options for policy and about fields", () => {
-    expect(storeFieldSuggestions("returnPolicyTitle")).toHaveLength(4);
-    expect(storeFieldSuggestions("returnPolicyDescription")).toHaveLength(4);
-    expect(storeFieldSuggestions("exchangePolicyTitle")).toHaveLength(4);
-    expect(storeFieldSuggestions("exchangePolicyDescription")).toHaveLength(4);
+  it("returns default options including no-return and no-exchange policies", () => {
+    expect(storeFieldSuggestions("returnPolicyTitle")).toHaveLength(5);
+    expect(storeFieldSuggestions("returnPolicyTitle")).toContain("No return policy");
+    expect(storeFieldSuggestions("returnPolicyDescription")).toHaveLength(5);
+    expect(storeFieldSuggestions("exchangePolicyTitle")).toHaveLength(5);
+    expect(storeFieldSuggestions("exchangePolicyTitle")).toContain("No exchange policy");
+    expect(storeFieldSuggestions("exchangePolicyDescription")).toHaveLength(5);
     expect(storeFieldSuggestions("description", { storeName: "SHIVTAAJ" })[0]).toContain("SHIVTAAJ");
     expect(storeFieldSuggestions("gstPercent")).toEqual(["5", "12", "18", "28"]);
   });

@@ -314,16 +314,16 @@ export function ProductGoLivePanel({
       className="space-y-4 rounded-3xl border border-teal-200 bg-teal-50/40 p-5 dark:border-teal-900 dark:bg-teal-950/20"
     >
       <div>
-        <h2 className="text-lg font-semibold">Add to inventory &amp; list</h2>
+        <h2 className="text-lg font-semibold">Central Inventory &amp; Multi-Channel Publishing</h2>
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          After analysis, put stock in inventory, then push to connected seller accounts (Meesho, Amazon, Flipkart).
-          Suppliers can add the same product to wholesale inventory in one click.
+          One master stock for all channels — add stock once here, then push this single analyzed product to Meesho,
+          Flipkart, Amazon, Myntra, and (for suppliers) Wholesale Store Inventory without re-analyzing.
         </p>
       </div>
 
       {isSupplier && (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white/80 p-4 dark:border-slate-700 dark:bg-slate-900/60">
-          <p className="text-sm font-medium">Inventory destination</p>
+          <p className="text-sm font-medium">Where to save stock</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -332,7 +332,7 @@ export function ProductGoLivePanel({
                 target === "supplier" ? "bg-teal-700 text-white" : "border border-slate-200 bg-white"
               }`}
             >
-              Supplier wholesale inventory
+              Central Inventory + Wholesale Store
             </button>
             <button
               type="button"
@@ -341,7 +341,7 @@ export function ProductGoLivePanel({
                 target === "seller" ? "bg-teal-700 text-white" : "border border-slate-200 bg-white"
               }`}
             >
-              Seller OMS inventory only
+              Central Inventory only (All Marketplaces)
             </button>
           </div>
           {target === "supplier" && (

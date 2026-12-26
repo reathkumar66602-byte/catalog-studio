@@ -86,6 +86,64 @@ public class ProductAnalyzeService {
             payloads.add(new ImagePayload(storedFile.bytes(), storedFile.contentType(), file.getOriginalFilename()));
         }
 
+        return runAnalysis(user, product, payloads, marketplace, categoryHint, productTypeHint);
+    }
+
+    public record StoredImageSource(String storageKey, String publicUrl, String contentType, byte[] bytes, String filename) {}
+
+    /**
+     * Analyzes already-stored images (for example generated Shoot photos) in one step
+     * without re-uploading from the browser. Creates one saved Product that can then be
+     * reused across Store Inventory, OMS, and marketplace listings with zero re-analysis.
+     */
+    @Transactional
+    public AnalysisResultResponse analyzeStored(
+            Long userId,
+            List<StoredImageSource> images,
+            Integer primaryIndex,
+            String marketplace,
+            String categoryHint,
+            String productTypeHint
+    ) {
+        if (images == null || images.isEmpty()) {
+            throw ApiException.badRequest("At least one image is required");
+        }
+        int limit = Math.max(1, properties.upload().maxImages());
+        List<StoredImageSource> selected = images.size() > limit ? images.subList(0, limit) : images;
+        User user = userRepository.findById(userId).orElseThrow(() -> ApiException.unauthorized("Unauthorized"));
+        Product product = Product.builder()
+                .user(user)
+                .business(businessRepository.findByUserId(userId).orElse(null))
+                .status(Product.ProductStatus.DRAFT)
+                .build();
+        productRepository.save(product);
+
+        List<ImagePayload> payloads = new ArrayList<>(selected.size());
+        int primary = primaryIndex == null ? 0 : Math.max(0, Math.min(primaryIndex, selected.size() - 1));
+        for (int i = 0; i < selected.size(); i++) {
+            StoredImageSource src = selected.get(i);
+            ProductImage image = ProductImage.builder()
+                    .product(product)
+                    .imageUrl(src.publicUrl())
+                    .storageKey(src.storageKey())
+                    .imageOrder(i)
+                    .primary(i == primary)
+                    .build();
+            product.getImages().add(image);
+            payloads.add(new ImagePayload(src.bytes(), src.contentType(), src.filename()));
+        }
+
+        return runAnalysis(user, product, payloads, marketplace, categoryHint, productTypeHint);
+    }
+
+    private AnalysisResultResponse runAnalysis(
+            User user,
+            Product product,
+            List<ImagePayload> payloads,
+            String marketplace,
+            String categoryHint,
+            String productTypeHint
+    ) {
         ProductAnalysis analysis = analysisRepository.save(ProductAnalysis.builder()
                 .product(product)
                 .user(user)
@@ -93,7 +151,7 @@ public class ProductAnalyzeService {
                 .model(properties.ai().model())
                 .status(ProductAnalysis.AnalysisStatus.PENDING)
                 .requestData(Map.of(
-                        "imageCount", images.size(),
+                        "imageCount", payloads.size(),
                         "marketplace", marketplace == null ? "" : marketplace,
                         "categoryHint", categoryHint == null ? "" : categoryHint,
                         "productTypeHint", productTypeHint == null ? "" : productTypeHint

@@ -151,6 +151,8 @@ public class WholesaleStoreService {
                 .description(trimToNull(request.description()))
                 .city(trimToNull(request.city()))
                 .state(trimToNull(request.state()))
+                .addressLine(trimToNull(request.addressLine()))
+                .pincode(trimToNull(request.pincode()))
                 .phone(trimToNull(request.phone()))
                 .email(trimToNull(request.email()))
                 .gstPercent(resolveGstPercent(request.gstPercent()))

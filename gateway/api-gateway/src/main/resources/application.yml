@@ -6,6 +6,9 @@ spring:
     name: api-gateway
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: 15000
+        response-timeout: 240s
       globalcors:
         corsConfigurations:
           '[/**]':

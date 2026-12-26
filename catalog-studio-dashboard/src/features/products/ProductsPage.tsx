@@ -59,7 +59,12 @@ export function ProductsPage() {
                   </Link>
                   {!planReadOnly && (
                   <Link to={`/products/${p.id}/review#go-live`} className="text-teal-700">
-                    Inventory &amp; list
+                    Central Inventory &amp; Channels
+                  </Link>
+                  )}
+                  {!planReadOnly && (
+                  <Link to={`/supplier/inventory?fromProductId=${p.id}`} className="text-slate-700">
+                    Wholesale Store
                   </Link>
                   )}
                   {!planReadOnly && (

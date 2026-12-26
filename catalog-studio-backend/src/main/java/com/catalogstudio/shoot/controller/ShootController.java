@@ -1,5 +1,6 @@
 package com.catalogstudio.shoot.controller;
 
+import com.catalogstudio.analysis.dto.AnalysisResultResponse;
 import com.catalogstudio.common.api.ApiResponse;
 import com.catalogstudio.security.SecurityUtils;
 import com.catalogstudio.shoot.dto.ShootResponse;
@@ -62,6 +63,17 @@ public class ShootController {
     @GetMapping("/{id}")
     public ApiResponse<ShootResponse> get(@PathVariable UUID id) {
         return ApiResponse.ok(shootService.get(SecurityUtils.currentUserId(), id));
+    }
+
+    @PostMapping("/{id}/analyze")
+    public ApiResponse<AnalysisResultResponse> analyze(
+            @PathVariable UUID id,
+            @RequestParam(value = "marketplace", defaultValue = "MEESHO") String marketplace,
+            @RequestParam(value = "imageIds", required = false) List<UUID> imageIds
+    ) {
+        return ApiResponse.ok(
+                "Shoot photos analyzed",
+                shootService.analyzeShoot(SecurityUtils.currentUserId(), id, imageIds, marketplace));
     }
 
     @GetMapping("/{id}/images/{imageId}/download")

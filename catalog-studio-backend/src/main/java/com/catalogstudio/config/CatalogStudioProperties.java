@@ -102,7 +102,7 @@ public record CatalogStudioProperties(
             String promptPath,
             @DefaultValue("gpt-image-1") String imageModel,
             /** OpenAI images quality: low | medium | high | auto */
-            @DefaultValue("high") String imageQuality,
+            @DefaultValue("medium") String imageQuality,
             /** OpenAI edits input_fidelity for gpt-image models: low | high */
             @DefaultValue("high") String imageInputFidelity
     ) {}

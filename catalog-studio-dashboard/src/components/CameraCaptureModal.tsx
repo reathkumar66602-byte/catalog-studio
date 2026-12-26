@@ -109,7 +109,7 @@ export function CameraCaptureModal({
       }
       ctx.drawImage(video, 0, 0, width, height);
       const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((result) => resolve(result), "image/jpeg", 0.92);
+        canvas.toBlob((result) => resolve(result), "image/jpeg", 0.85);
       });
       if (!blob) {
         setPlayError(t("analyze.cameraUnsupported"));

@@ -1,5 +1,8 @@
 package com.catalogstudio.shoot.service;
 
+import com.catalogstudio.ai.ImagePayloadOptimizer;
+import com.catalogstudio.analysis.dto.AnalysisResultResponse;
+import com.catalogstudio.analysis.service.ProductAnalyzeService;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.shoot.dto.ShootResponse;
 import com.catalogstudio.shoot.dto.ShootResponse.ShootImageView;
@@ -35,6 +38,7 @@ public class ShootService {
     private final StorageService storageService;
     private final CatalogImageEditor imageEditor;
     private final SubscriptionAccessService accessService;
+    private final ProductAnalyzeService productAnalyzeService;
 
     public ShootResponse create(
             Long userId,
@@ -142,7 +146,8 @@ public class ShootService {
         }
         int outputOrder = 100;
         for (Generated item : ready) {
-            StorageService.StoredFile stored = storageService.storeBytes(item.bytes(), "image/png");
+            String outputType = ImagePayloadOptimizer.sniffImageContentType(item.bytes(), "image/png");
+            StorageService.StoredFile stored = storageService.storeBytes(item.bytes(), outputType);
             saveImage(shoot, item.kind(), true, stored, outputOrder++);
         }
         shoot.setStatus(failures.isEmpty() ? "COMPLETED" : "PARTIAL");
@@ -161,6 +166,41 @@ public class ShootService {
     @Transactional(readOnly = true)
     public ShootResponse get(Long userId, UUID id) {
         return toResponse(load(userId, id));
+    }
+
+    /**
+     * Analyzes generated photos from an existing shoot directly on the server.
+     * Lets the seller analyze once and reuse the product in Store Inventory, OMS, and marketplaces.
+     */
+    @Transactional
+    public AnalysisResultResponse analyzeShoot(Long userId, UUID shootId, List<UUID> imageIds, String marketplace) {
+        ProductShoot shoot = load(userId, shootId);
+        List<ProductShootImage> generated = shoot.getImages() == null ? List.of() : shoot.getImages().stream()
+                .filter(ProductShootImage::isGenerated)
+                .sorted(Comparator.comparingInt(ProductShootImage::getSortOrder))
+                .toList();
+        if (generated.isEmpty()) {
+            throw ApiException.badRequest("This shoot does not have any generated photos to analyze");
+        }
+        List<ProductShootImage> selected = (imageIds == null || imageIds.isEmpty())
+                ? generated
+                : generated.stream().filter(img -> imageIds.contains(img.getUuid())).toList();
+        if (selected.isEmpty()) {
+            throw ApiException.badRequest("Choose at least one generated photo from this shoot");
+        }
+        List<ProductAnalyzeService.StoredImageSource> sources = new ArrayList<>();
+        for (ProductShootImage img : selected.stream().limit(5).toList()) {
+            byte[] bytes = storageService.read(img.getStorageKey());
+            String type = ImagePayloadOptimizer.sniffImageContentType(bytes, img.getContentType());
+            String ext = "image/png".equals(type) ? ".png" : "image/webp".equals(type) ? ".webp" : ".jpg";
+            sources.add(new ProductAnalyzeService.StoredImageSource(
+                    img.getStorageKey(),
+                    img.getPublicUrl(),
+                    type,
+                    bytes,
+                    img.getKind().toLowerCase(Locale.ROOT) + ext));
+        }
+        return productAnalyzeService.analyzeStored(userId, sources, 0, marketplace, null, null);
     }
 
     @Transactional(readOnly = true)

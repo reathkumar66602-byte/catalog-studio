@@ -1,14 +1,15 @@
 package com.catalogstudio.ai.provider;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.catalogstudio.ai.AIProductAnalysisService;
 import com.catalogstudio.ai.AIProductAnalysisService.ImagePayload;
 import com.catalogstudio.ai.AIProductAnalysisService.ProductAnalysisResponse;
 import com.catalogstudio.ai.AIProvider;
+import com.catalogstudio.ai.ImagePayloadOptimizer;
 import com.catalogstudio.ai.VisionModelClient;
 import com.catalogstudio.common.exception.ApiException;
 import com.catalogstudio.config.CatalogStudioProperties;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,9 +28,15 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class OpenAiVisionProvider implements VisionModelClient {
 
+    private static final int MAX_VISION_EDGE_PX = 1024;
+    private static final URI CHAT_URI = URI.create("https://api.openai.com/v1/chat/completions");
+
     private final CatalogStudioProperties properties;
     private final ObjectMapper objectMapper;
     private final AnalysisJsonParser parser;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     @Override
     public AIProvider provider() {
@@ -45,11 +52,12 @@ public class OpenAiVisionProvider implements VisionModelClient {
             List<Map<String, Object>> content = new ArrayList<>();
             content.add(Map.of("type", "text", "text", prompt));
             for (ImagePayload image : request.images()) {
-                String mime = image.contentType() == null ? "image/jpeg" : image.contentType();
-                String dataUrl = "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(image.bytes());
+                ImagePayloadOptimizer.OptimizedImage opt = ImagePayloadOptimizer.optimizeForAi(
+                        image.bytes(), image.contentType(), MAX_VISION_EDGE_PX, 0.84f);
+                String dataUrl = "data:" + opt.contentType() + ";base64," + Base64.getEncoder().encodeToString(opt.bytes());
                 content.add(Map.of(
                         "type", "image_url",
-                        "image_url", Map.of("url", dataUrl)
+                        "image_url", Map.of("url", dataUrl, "detail", "auto")
                 ));
             }
             Map<String, Object> body = Map.of(
@@ -58,16 +66,13 @@ public class OpenAiVisionProvider implements VisionModelClient {
                     "messages", List.of(Map.of("role", "user", "content", content))
             );
             HttpRequest httpRequest = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.openai.com/v1/chat/completions"))
+                    .uri(CHAT_URI)
                     .timeout(Duration.ofSeconds(properties.ai().timeoutSeconds()))
-                    .header("Authorization", "Bearer " + properties.ai().apiKey())
+                    .header("Authorization", "Bearer " + properties.ai().apiKey().trim())
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
                     .build();
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .build();
-            HttpResponse<String> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
                 String errorBody = response.body() == null ? "" : response.body();
                 if (errorBody.contains("insufficient_quota") || errorBody.contains("billing_not_active")) {

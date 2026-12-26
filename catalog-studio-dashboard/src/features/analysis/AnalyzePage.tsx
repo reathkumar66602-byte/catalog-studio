@@ -5,6 +5,7 @@ import type { AnalysisResult, ApiResponse } from "../../types";
 import { Camera, Upload, X } from "lucide-react";
 import { useI18n } from "../../i18n/LanguageProvider";
 import { CameraCaptureModal } from "../../components/CameraCaptureModal";
+import { optimizeUploadImage } from "../../components/imageOptimize";
 import { useCameraCapture } from "../../components/useCameraCapture";
 
 type FileItem = { file: File; preview: string; primary: boolean };
@@ -35,13 +36,14 @@ export function AnalyzePage() {
     return () => window.clearInterval(timer);
   }, [loading]);
 
-  function addImageFiles(incoming: File[]) {
+  async function addImageFiles(incoming: File[]) {
     if (incoming.length === 0) return;
+    const valid = incoming.filter((file) => file.type.startsWith("image/")).slice(0, 5);
+    const optimized = await Promise.all(valid.map((file) => optimizeUploadImage(file, { maxEdge: 1280 })));
     setFiles((current) => {
       const next = [...current];
-      for (const file of incoming) {
+      for (const file of optimized) {
         if (next.length >= 5) break;
-        if (!file.type.startsWith("image/")) continue;
         next.push({ file, preview: URL.createObjectURL(file), primary: next.length === 0 });
       }
       return next;
@@ -50,7 +52,7 @@ export function AnalyzePage() {
 
   function addFiles(list: FileList | null) {
     if (!list) return;
-    addImageFiles(Array.from(list));
+    void addImageFiles(Array.from(list));
   }
 
   async function analyze() {

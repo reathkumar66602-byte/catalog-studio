@@ -31,6 +31,7 @@ export function ReviewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [productImages, setProductImages] = useState<{ id: string; url: string }[]>([]);
   const [form, setForm] = useState<Record<string, string>>({});
   const [descriptions, setDescriptions] = useState<string[]>(["", "", "", ""]);
   const [keywords, setKeywords] = useState("");
@@ -46,12 +47,20 @@ export function ReviewPage() {
   useEffect(() => {
     const cached = sessionStorage.getItem("cs_analysis");
     if (cached) {
-      const parsed = JSON.parse(cached) as AnalysisResult;
-      apply(parsed);
-      return;
+      try {
+        const parsed = JSON.parse(cached) as AnalysisResult;
+        if (parsed.productId === id) {
+          apply(parsed);
+          return;
+        }
+      } catch {
+        // Ignore stale cache and load product from API.
+      }
     }
     api.get(`/products/${id}`).then(({ data }) => {
       const product = data.data as Product;
+      setAnalysis(null);
+      setProductImages((product.images || []).map((img, i) => ({ id: img.id || String(i), url: img.url })));
       setForm({
         productType: product.productType || "",
         category: product.category || "",
@@ -73,6 +82,13 @@ export function ReviewPage() {
     });
   }, [id]);
 
+  useEffect(() => {
+    if (window.location.hash === "#go-live") {
+      const el = document.getElementById("go-live");
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [id, productImages.length]);
+
   function padDescriptions(values: string[]) {
     const next = [...values.filter((item) => item != null), "", "", "", ""].slice(0, 4);
     while (next.length < 4) next.push("");
@@ -82,6 +98,7 @@ export function ReviewPage() {
   function apply(result: AnalysisResult) {
     setAnalysis(result);
     const p = result.product;
+    setProductImages((p.images || []).map((img, i) => ({ id: img.id || String(i), url: img.url })));
     setForm({
       productType: p.productType || "",
       category: p.category || "",
@@ -149,7 +166,7 @@ export function ReviewPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
       <aside className="space-y-3">
-        {(analysis?.product.images || []).map((img) => (
+        {productImages.map((img) => (
           <img key={img.id} src={img.url} alt="" className="w-full rounded-2xl object-cover" />
         ))}
       </aside>

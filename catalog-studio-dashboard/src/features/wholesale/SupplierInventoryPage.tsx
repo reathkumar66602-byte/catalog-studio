@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { Camera, ChevronDown, ChevronUp, FileText, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Camera, ChevronDown, ChevronUp, FileText, Pencil, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
 import { CameraCaptureModal } from "../../components/CameraCaptureModal";
+import { optimizeUploadImage } from "../../components/imageOptimize";
 import { useCameraCapture } from "../../components/useCameraCapture";
 import { useI18n } from "../../i18n/LanguageProvider";
+import type { Product } from "../../types";
 import { ManualBillPanel } from "./ManualBillPanel";
 import { PlanReadOnlyBanner } from "../subscription/PlanReadOnlyBanner";
 import { usePlanReadOnly } from "../subscription/usePlanReadOnly";
@@ -51,13 +53,23 @@ const STATUS_STYLE: Record<string, string> = {
 export function SupplierInventoryPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const planReadOnly = usePlanReadOnly();
-  const [showForm, setShowForm] = useState(false);
+  const fromProductId = searchParams.get("fromProductId") || "";
+  const fromShootId = searchParams.get("fromShootId") || "";
+  const [showForm, setShowForm] = useState(Boolean(fromProductId || fromShootId));
   const [showManualBill, setShowManualBill] = useState(false);
   const [manualProductId, setManualProductId] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (fromProductId || fromShootId) {
+      setShowManualBill(false);
+      setShowForm(true);
+    }
+  }, [fromProductId, fromShootId]);
 
   const store = useQuery({
     queryKey: ["ws-supplier-store"],
@@ -191,8 +203,13 @@ export function SupplierInventoryPage() {
 
       {showForm && !planReadOnly && (
         <ProductForm
+          initialProductId={fromProductId}
+          initialShootId={fromShootId}
           onDone={async () => {
             setShowForm(false);
+            if (fromProductId || fromShootId) {
+              setSearchParams({}, { replace: true });
+            }
             await qc.invalidateQueries({ queryKey: ["ws-my-products"] });
           }}
         />
@@ -641,7 +658,15 @@ function EditProductPanel({
   );
 }
 
-function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
+function ProductForm({
+  onDone,
+  initialProductId,
+  initialShootId,
+}: {
+  onDone: () => void | Promise<void>;
+  initialProductId?: string;
+  initialShootId?: string;
+}) {
   const { t } = useI18n();
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
@@ -656,16 +681,145 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
   const [progress, setProgress] = useState("");
   const [aiMessage, setAiMessage] = useState("");
   const [aiError, setAiError] = useState("");
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
+  const [importing, setImporting] = useState(false);
   const camera = useCameraCapture();
   const [bulk, setBulk] = useState({ colorLabel: "", colorHex: "", sizes: "S, M, L, XL", price: "", stock: "10" });
   const autofillSeq = useRef(0);
   const filesRef = useRef<File[]>([]);
+  const importedInitRef = useRef("");
 
   const categories = useQuery({
     queryKey: ["ws-categories"],
     queryFn: async () => (await api.get("/wholesale/categories")).data.data as WholesaleCategory[],
     staleTime: 60_000,
   });
+
+  const analyzedProducts = useQuery({
+    queryKey: ["analyzed-products-for-import"],
+    queryFn: async () => ((await api.get("/products", { params: { page: 0, size: 40 } })).data.data?.content || []) as Product[],
+    staleTime: 30_000,
+  });
+
+  async function fetchStoredFilesFromUrls(urls: string[], prefix: string): Promise<File[]> {
+    const out: File[] = [];
+    for (let i = 0; i < urls.slice(0, 6).length; i += 1) {
+      const url = urls[i];
+      if (!url) continue;
+      try {
+        const path = url.includes("/files/") ? `/files/${url.split("/files/")[1]}` : url;
+        const blob = (await api.get(path, { responseType: "blob" })).data as Blob;
+        const mime = blob.type || "image/jpeg";
+        const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+        out.push(new File([blob], `${prefix}-${i + 1}.${ext}`, { type: mime }));
+      } catch {
+        // Keep importing remaining images cleanly.
+      }
+    }
+    return out;
+  }
+
+  function pickCategoryForAnalyzed(product: Product): string {
+    const list = categories.data || [];
+    if (list.length === 0) return "";
+    const needle = `${product.category || ""} ${product.subcategory || ""} ${product.productType || ""} ${product.gender || ""}`.toLowerCase();
+    const match =
+      list.find((c) => needle && (needle.includes(c.name.toLowerCase()) || needle.includes(c.slug.replace(/-/g, " ")))) ||
+      list.find((c) => /kid|child|boy|girl/i.test(needle) && /kid/i.test(`${c.name} ${c.slug}`)) ||
+      list.find((c) => /women|ladies|saree|kurti|lehenga/i.test(needle) && /ladies|women/i.test(`${c.name} ${c.slug}`)) ||
+      list.find((c) => /\bmen\b|mens|shirt|kurta/i.test(needle) && /men/i.test(`${c.name} ${c.slug}`)) ||
+      list[0];
+    return match?.id || "";
+  }
+
+  async function importAnalyzedProduct(productId: string) {
+    if (!productId) return;
+    setSelectedAnalysisId(productId);
+    setImporting(true);
+    setAiError("");
+    setAiMessage("Loading analyzed product (no re-analysis)…");
+    try {
+      const full = (await api.get(`/products/${productId}`)).data.data as Product;
+      const resolvedTitle = (full.titles?.find((tRow) => tRow.selected)?.title || full.name || full.productType || "").trim();
+      if (resolvedTitle) {
+        setTitle(resolvedTitle);
+        setCode((curr) => curr.trim() || suggestProductCode(resolvedTitle));
+      }
+      if (full.description?.trim()) setDescription(full.description.trim());
+      const detailLines = [
+        full.material ? `Material: ${full.material}` : "",
+        full.pattern ? `Pattern: ${full.pattern}` : "",
+        full.sleeveType ? `Sleeve: ${full.sleeveType}` : "",
+        full.neckType ? `Neck: ${full.neckType}` : "",
+        full.collarType ? `Collar: ${full.collarType}` : "",
+        full.fit ? `Fit: ${full.fit}` : "",
+        full.occasion ? `Occasion: ${full.occasion}` : "",
+        full.style ? `Style: ${full.style}` : "",
+        full.gender ? `Gender: ${full.gender}` : "",
+      ].filter(Boolean);
+      if (detailLines.length > 0) setDetails(detailLines.join("\n"));
+      const matchedCat = pickCategoryForAnalyzed(full);
+      if (matchedCat) setCategoryId(matchedCat);
+      if (full.primaryColor?.trim()) {
+        const color = full.primaryColor.trim();
+        setBulk((curr) => ({ ...curr, colorLabel: color }));
+        setVariants((rows) =>
+          rows.map((row, idx) => (idx === 0 && !row.colorLabel.trim() ? { ...row, colorLabel: color } : row)),
+        );
+      }
+      const urls = (full.images || []).map((img) => img.url).filter(Boolean);
+      const importedFiles = await fetchStoredFilesFromUrls(urls, "analyzed");
+      if (importedFiles.length > 0) {
+        filesRef.current = importedFiles;
+        setFiles(importedFiles);
+      }
+      // Already analyzed — disable auto re-analysis so we never pay/wait twice.
+      setAiAutofill(false);
+      setAiMessage("Imported from existing analysis — zero re-analysis needed. Set price & stock and save.");
+    } catch (err) {
+      setAiMessage("");
+      setAiError(apiErrorMessage(err, "Could not load analyzed product"));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function importShootPhotos(shootId: string) {
+    if (!shootId) return;
+    setImporting(true);
+    setAiError("");
+    setAiMessage("Loading generated shoot photos…");
+    try {
+      const shoot = (await api.get(`/shoots/${shootId}`)).data.data as {
+        images?: { id: string; kind: string; url: string }[];
+      };
+      const urls = (shoot.images || []).map((img) => img.url).filter(Boolean);
+      const importedFiles = await fetchStoredFilesFromUrls(urls, "shoot");
+      if (importedFiles.length > 0) {
+        await onPhotosSelected(importedFiles, "replace");
+      } else {
+        setAiMessage("");
+        setAiError("No generated photos found on that shoot.");
+      }
+    } catch (err) {
+      setAiMessage("");
+      setAiError(apiErrorMessage(err, "Could not load shoot photos"));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  useEffect(() => {
+    const key = initialProductId ? `p:${initialProductId}` : initialShootId ? `s:${initialShootId}` : "";
+    if (!key || importedInitRef.current === key) return;
+    if (initialProductId && !categories.isSuccess) return;
+    importedInitRef.current = key;
+    if (initialProductId) {
+      void importAnalyzedProduct(initialProductId);
+    } else if (initialShootId) {
+      void importShootPhotos(initialShootId);
+    }
+  }, [initialProductId, initialShootId, categories.isSuccess]);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -740,7 +894,8 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
   }
 
   async function onPhotosSelected(selected: File[], mode: "replace" | "append" = "replace") {
-    const images = selected.filter((file) => file.type.startsWith("image/"));
+    const rawImages = selected.filter((file) => file.type.startsWith("image/"));
+    const images = await Promise.all(rawImages.map((file) => optimizeUploadImage(file, { maxEdge: 1440, quality: 0.86 })));
     const next =
       mode === "append"
         ? [...filesRef.current, ...images].slice(0, 10)
@@ -801,7 +956,36 @@ function ProductForm({ onDone }: { onDone: () => void | Promise<void> }) {
 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-teal-200 bg-white p-5 dark:border-teal-900 dark:bg-slate-900">
-      <h2 className="text-lg font-semibold">New product</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">New product</h2>
+      </div>
+      {(analyzedProducts.data?.length ?? 0) > 0 && (
+        <div className="space-y-2 rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-sm dark:border-teal-900 dark:bg-teal-950/30">
+          <p className="flex items-center gap-1.5 font-medium text-teal-950 dark:text-teal-100">
+            <Sparkles size={15} className="text-teal-700" />
+            Reuse an already-analyzed product (no re-analysis needed)
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedAnalysisId}
+              disabled={importing || create.isPending}
+              onChange={(e) => {
+                if (e.target.value) void importAnalyzedProduct(e.target.value);
+              }}
+              className={`${inputClass} max-w-md flex-1`}
+            >
+              <option value="">Choose an analyzed product to auto-fill details &amp; photos…</option>
+              {(analyzedProducts.data || []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {(p.name || p.productType || "Untitled").slice(0, 70)}
+                  {p.primaryColor ? ` · ${p.primaryColor}` : ""}
+                </option>
+              ))}
+            </select>
+            {importing && <span className="text-xs text-teal-800">Importing…</span>}
+          </div>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm">
           <span className="font-medium">Title</span>

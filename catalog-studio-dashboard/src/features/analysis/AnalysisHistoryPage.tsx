@@ -104,11 +104,19 @@ export function AnalysisHistoryPage() {
                 <td>{row.status}</td>
                 <td>{row.confidence != null ? Math.round(Number(row.confidence) * 100) + "%" : "—"}</td>
                 <td>{row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN") : "—"}</td>
-                <td>
+                <td className="p-3">
                   {row.productId && (
-                    <Link className="text-teal-700" to={`/products/${row.productId}/review`}>
-                      {t("analysisHistory.view")}
-                    </Link>
+                    <div className="flex flex-wrap gap-2 text-xs font-medium">
+                      <Link className="text-teal-700 hover:underline" to={`/products/${row.productId}/review`}>
+                        {t("analysisHistory.view")}
+                      </Link>
+                      <Link className="text-teal-800 hover:underline" to={`/products/${row.productId}/review#go-live`}>
+                        Central Inventory &amp; Channels
+                      </Link>
+                      <Link className="text-slate-700 hover:underline" to={`/supplier/inventory?fromProductId=${row.productId}`}>
+                        Wholesale Store
+                      </Link>
+                    </div>
                   )}
                 </td>
               </tr>

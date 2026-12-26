@@ -19,7 +19,11 @@ import {
   stateFromGstin,
 } from "./indiaLocations";
 import { StorePlaceSearch } from "./StorePlaceSearch";
-import { storeFieldSuggestions, type StoreSuggestionField } from "./storeSuggestions";
+import {
+  improvePolicySuggestions,
+  storeFieldSuggestions,
+  type StoreSuggestionField,
+} from "./storeSuggestions";
 
 type StoreForm = {
   storeName: string;
@@ -102,6 +106,32 @@ export function SupplierStorePage() {
   const [bankOtpHint, setBankOtpHint] = useState("");
   const [cityManual, setCityManual] = useState(false);
   const [stateManual, setStateManual] = useState(false);
+  const [debouncedDrafts, setDebouncedDrafts] = useState({
+    returnPolicyTitle: "",
+    returnPolicyDescription: "",
+    exchangePolicyTitle: "",
+    exchangePolicyDescription: "",
+    description: "",
+  });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedDrafts({
+        returnPolicyTitle: form.returnPolicyTitle,
+        returnPolicyDescription: form.returnPolicyDescription,
+        exchangePolicyTitle: form.exchangePolicyTitle,
+        exchangePolicyDescription: form.exchangePolicyDescription,
+        description: form.description,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    form.returnPolicyTitle,
+    form.returnPolicyDescription,
+    form.exchangePolicyTitle,
+    form.exchangePolicyDescription,
+    form.description,
+  ]);
 
   const categories = useQuery({
     queryKey: ["ws-categories"],
@@ -237,6 +267,8 @@ export function SupplierStorePage() {
           description: form.description,
           city: form.city,
           state: form.state,
+          addressLine: form.addressLine || undefined,
+          pincode: form.pincode || undefined,
           phone: form.phone,
           email: form.email,
           gstPercent: Number(form.gstPercent) || 18,
@@ -307,12 +339,36 @@ export function SupplierStorePage() {
   const listedCity = cityOptions.some((city) => city.toLowerCase() === form.city.trim().toLowerCase());
 
   function suggestionChips(field: StoreSuggestionField, apply: (value: string) => void) {
+    const draft =
+      field === "returnPolicyTitle"
+        ? debouncedDrafts.returnPolicyTitle
+        : field === "returnPolicyDescription"
+          ? debouncedDrafts.returnPolicyDescription
+          : field === "exchangePolicyTitle"
+            ? debouncedDrafts.exchangePolicyTitle
+            : field === "exchangePolicyDescription"
+              ? debouncedDrafts.exchangePolicyDescription
+              : field === "description"
+                ? debouncedDrafts.description
+                : "";
+    const improved = draft ? improvePolicySuggestions(field, draft, suggestionCtx) : [];
+    const defaults = storeFieldSuggestions(field, suggestionCtx);
     return (
-      <FieldHintChips
-        label={t("store.suggestions")}
-        options={storeFieldSuggestions(field, suggestionCtx)}
-        onPick={apply}
-      />
+      <div className="space-y-2.5 pt-1">
+        {improved.length > 0 && (
+          <FieldHintChips
+            label="Improved wording for what you typed"
+            variant="improved"
+            options={improved}
+            onPick={apply}
+          />
+        )}
+        <FieldHintChips
+          label={improved.length > 0 ? `Default ${t("store.suggestions").toLowerCase()}` : t("store.suggestions")}
+          options={defaults}
+          onPick={apply}
+        />
+      </div>
     );
   }
 
@@ -497,35 +553,39 @@ export function SupplierStorePage() {
 
           {detailsUnlocked && (
             <>
-              <Section title={t("store.sectionAddress")} hint={current ? t("store.addressHint") : t("store.addressHintCreate")}>
+              <Section title={t("store.sectionAddress")} hint={t("store.addressHint")}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <StorePlaceSearch
                     disabled={formDisabled}
-                    hint={current ? t("store.searchAddressHint") : t("store.searchAddressHintCreate")}
-                    fillingHint={current ? t("store.addressFilling") : t("store.addressFillingCreate")}
+                    hint={t("store.searchAddressHint")}
+                    fillingHint={t("store.addressFilling")}
                     onFilled={(next) => {
+                      const resolvedState = matchIndianState(next.state) || form.state;
+                      const resolvedCity = matchCityName(resolvedState, next.city) || form.city;
                       setForm((f) => ({
                         ...f,
-                        addressLine: current ? next.addressLine || f.addressLine : f.addressLine,
-                        city: matchCityName(next.state || f.state, next.city) || f.city,
-                        state: next.state || f.state,
-                        pincode: current ? next.pincode || f.pincode : f.pincode,
+                        addressLine: next.addressLine || f.addressLine,
+                        city: resolvedCity || f.city,
+                        state: resolvedState || f.state,
+                        pincode: next.pincode || f.pincode,
                       }));
-                      setStateManual(Boolean(next.state) && !isListedState(next.state));
-                      setCityManual(false);
+                      setStateManual(Boolean(resolvedState) && !isListedState(resolvedState));
+                      const nextCities = citiesForState(resolvedState, resolvedCity);
+                      const matchedListed = nextCities.some(
+                        (c) => c.toLowerCase() === resolvedCity.trim().toLowerCase(),
+                      );
+                      setCityManual(Boolean(resolvedCity) && !matchedListed);
                     }}
                   />
-                  {current && (
-                    <label className="space-y-1 text-sm sm:col-span-2">
-                      <span className="font-medium">{t("store.invoiceAddress")}</span>
-                      <input
-                        value={form.addressLine}
-                        onChange={(e) => update("addressLine", e.target.value)}
-                        placeholder={t("store.invoiceAddressPh")}
-                        className={inputClass}
-                      />
-                    </label>
-                  )}
+                  <label className="space-y-1 text-sm sm:col-span-2">
+                    <span className="font-medium">{t("store.invoiceAddress")}</span>
+                    <input
+                      value={form.addressLine}
+                      onChange={(e) => update("addressLine", e.target.value)}
+                      placeholder="Shop / house no., street, locality for tax invoice"
+                      className={inputClass}
+                    />
+                  </label>
                   <label className="space-y-1 text-sm">
                     <span className="font-medium">{t("common.state")}</span>
                     {stateManual ? (
@@ -603,16 +663,17 @@ export function SupplierStorePage() {
                       </button>
                     )}
                   </label>
-                  {current && (
-                    <label className="space-y-1 text-sm">
-                      <span className="font-medium">{t("store.pin")}</span>
-                      <input
-                        value={form.pincode}
-                        onChange={(e) => update("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        className={inputClass}
-                      />
-                    </label>
-                  )}
+                  <label className="space-y-1 text-sm">
+                    <span className="font-medium">{t("store.pin")}</span>
+                    <input
+                      value={form.pincode}
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="6-digit PIN"
+                      onChange={(e) => update("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      className={inputClass}
+                    />
+                  </label>
                 </div>
               </Section>
 
