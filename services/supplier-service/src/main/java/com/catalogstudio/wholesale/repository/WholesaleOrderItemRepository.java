@@ -18,5 +18,7 @@ public interface WholesaleOrderItemRepository extends JpaRepository<WholesaleOrd
 
     boolean existsByProductId(Long productId);
 
+    boolean existsByVariantId(Long variantId);
+
     void deleteByOrderId(Long orderId);
 }

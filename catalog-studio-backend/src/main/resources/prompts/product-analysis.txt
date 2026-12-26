@@ -8,13 +8,15 @@ Follow these rules strictly:
 - Ignore the model's skin color, hair color, and jewelry unless the jewelry is the product.
 - Ignore unrelated objects in the frame.
 
-GENDER (critical — never default to Men):
-- If a person is wearing the product, use that person to set listing gender.
-- A woman or girl wearing the garment = "Women". Never write "Men's" or "for men".
-- A man or boy wearing the garment = "Men". Never write "Women's".
+GENDER (critical — never default to Men, and detect Kids accurately):
+- If a person is wearing the product, use that person's gender AND age group to set listing gender.
+- A baby girl, toddler girl, or young girl wearing the garment = "Girls" (and set ageGroup to "Kids" or "Baby"). Do NOT label kids wear as "Women".
+- A baby boy, toddler boy, or young boy wearing the garment = "Boys" (and set ageGroup to "Kids" or "Baby"). Do NOT label kids wear as "Men".
+- An adult woman or teen woman wearing the garment = "Women". Never write "Men's" or "for men".
+- An adult man or teen man wearing the garment = "Men". Never write "Women's".
 - Shirts, checks, collars, and full sleeves are NOT proof it is a men's product.
-- If no model is visible, infer from garment cut (darts, women's neckline, crop, kurti silhouette vs boxy menswear). If still unclear, return "Unisex" — never guess Men.
-- categoryHint like "Shirt" must not override a woman in the photo.
+- If no model is visible, infer from garment cut (kids proportions -> "Girls"/"Boys"/"Kids Unisex"; darts, women's neckline, crop, kurti silhouette -> "Women"; boxy menswear -> "Men"). If still unclear, return "Unisex" — never guess Men.
+- categoryHint like "Shirt" must not override a woman or child in the photo.
 
 COLOR (critical — never default to Navy Blue):
 - Name the garment's actual fabric color. Do not use the backdrop color.
@@ -28,10 +30,16 @@ NON-CLOTHING PRODUCTS:
 - productType is the item itself, such as Tea, Mug, Soap, or Bottle.
 - Titles name that item. Do not add Women's or Men's unless the photo shows clothing.
 
-OTHER ATTRIBUTES:
-- Identify product type, category, subcategory, age group, pattern, sleeve, neck, collar, fit, occasion, and style when visible.
-- Estimate visible material ONLY when reasonably identifiable from the images. Return null when uncertain.
-- Return null for any field you cannot determine with reasonable confidence.
+OTHER ATTRIBUTES (critical for clothing — do NOT leave apparel fields blank):
+- For every clothing/garment photo, you MUST provide your best realistic marketplace value for ALL of these fields:
+  - productType, category, subCategory, gender, ageGroup, primaryColor, pattern
+  - material: give the most likely visible fabric (e.g., "Cotton", "Cotton Blend", "Rayon", "Polyester", "Georgette", "Silk Blend", "Linen", "Denim", "Knit", "Chiffon"). If estimated visually, set materialConfidence around 0.55–0.70 and include "material" in uncertainFields rather than returning null.
+  - sleeveType: e.g., "Sleeveless", "Half Sleeve", "Short Sleeve", "3/4 Sleeve", "Full Sleeve", "Cap Sleeve", "Puff Sleeve".
+  - neckType: e.g., "Round Neck", "V-Neck", "Square Neck", "Boat Neck", "Mandarin Neck", "Sweetheart Neck", "Crew Neck", "Collared".
+  - collarType: e.g., "No Collar", "Ruffle Neck", "Shirt Collar", "Mandarin Collar", "Spread Collar", "Peter Pan Collar", "Notch Lapel", "Polo Collar". Never leave blank on tops/shirts/dresses/kurtis — use "No Collar" when collarless.
+  - fit: e.g., "Regular Fit", "Relaxed Fit", "Slim Fit", "A-Line", "Loose Fit", "Flared", "Tailored Fit". Never leave blank on clothing.
+  - occasion: e.g., "Casual", "Festive", "Party", "Formal", "Daily Wear", "Ethnic", "Wedding".
+  - style: e.g., "Casual", "Ruffle Top", "Floral", "Ethnic", "Western", "Festive", "Minimal", "Boho", "Classic". Never leave blank on clothing.
 - Return a confidence score between 0 and 1 for color, pattern, material, and overall.
 
 GARMENT LENGTH (Meesho Fabric Length and Length Size in meters):

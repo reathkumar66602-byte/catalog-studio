@@ -117,9 +117,9 @@ export function CameraCaptureModal({
       }
       const file = new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" });
       onCapture(file);
-      if (remainingSlots <= 1) {
-        stopAndClose();
-      }
+      // Auto-close right after capture so the user sees their thumbnail immediately
+      // and can tap "Use camera" again whenever they want another photo.
+      stopAndClose();
     } finally {
       setCapturing(false);
     }
@@ -131,7 +131,7 @@ export function CameraCaptureModal({
     for (const file of images.slice(0, Math.max(0, remainingSlots))) {
       onCapture(file);
     }
-    if (images.length >= remainingSlots) {
+    if (images.length > 0) {
       stopAndClose();
     }
   }

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { Camera, ChevronDown, ChevronUp, FileText, Pencil, Plus, Sparkles, Trash2, Upload } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Camera, ChevronDown, ChevronUp, FileText, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../../api/client";
+import { AnalyzedProductPicker } from "../../components/AnalyzedProductPicker";
 import { CameraCaptureModal } from "../../components/CameraCaptureModal";
 import { optimizeUploadImage } from "../../components/imageOptimize";
 import { useCameraCapture } from "../../components/useCameraCapture";
@@ -81,6 +82,20 @@ export function SupplierInventoryPage() {
     queryKey: ["ws-my-products", page],
     queryFn: async () =>
       (await api.get("/wholesale/supplier/products", { params: { page, size: 20 } })).data.data as PageResult<ProductCard>,
+    retry: false,
+  });
+
+  // Lightweight list of existing store titles so AnalyzedProductPicker hides already-added products accurately.
+  const allStoreTitles = useQuery({
+    queryKey: ["ws-my-products-titles"],
+    queryFn: async () => {
+      const data = (
+        await api.get("/wholesale/supplier/products", { params: { page: 0, size: 100 } })
+      ).data.data as PageResult<ProductCard>;
+      return (data.items || []).map((p) => p.title);
+    },
+    enabled: showForm,
+    staleTime: 20_000,
     retry: false,
   });
 
@@ -205,12 +220,14 @@ export function SupplierInventoryPage() {
         <ProductForm
           initialProductId={fromProductId}
           initialShootId={fromShootId}
+          existingTitles={allStoreTitles.data || items.map((p) => p.title)}
           onDone={async () => {
             setShowForm(false);
             if (fromProductId || fromShootId) {
               setSearchParams({}, { replace: true });
             }
             await qc.invalidateQueries({ queryKey: ["ws-my-products"] });
+            await qc.invalidateQueries({ queryKey: ["ws-my-products-titles"] });
           }}
         />
       )}
@@ -222,6 +239,7 @@ export function SupplierInventoryPage() {
           onDone={async () => {
             setEditingId(null);
             await qc.invalidateQueries({ queryKey: ["ws-my-products"] });
+            await qc.invalidateQueries({ queryKey: ["ws-my-products-titles"] });
           }}
         />
       )}
@@ -242,7 +260,7 @@ export function SupplierInventoryPage() {
 
       <div className="space-y-3">
         {items.map((product) => (
-          <div key={product.id} className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <div key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center gap-3 p-3">
               <div className="h-16 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
                 {product.primaryImageUrl && <img src={product.primaryImageUrl} alt="" className="h-full w-full object-cover" />}
@@ -255,10 +273,10 @@ export function SupplierInventoryPage() {
                   {product.bookedCount > 0 ? ` - ${t("common.booked", { count: product.bookedCount })}` : ""}
                 </p>
               </div>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[product.status] || "bg-slate-100"}`}>
+              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[product.status] || "bg-slate-100"}`}>
                 {product.status}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 pt-1 sm:w-auto sm:pt-0">
                 {!planReadOnly && product.status !== "ARCHIVED" && (
                   <button
                     type="button"
@@ -539,6 +557,18 @@ function StockPanel({ productId, readOnly }: { productId: string; readOnly?: boo
   );
 }
 
+type EditVariantRow = {
+  id?: string;
+  sku: string;
+  colorLabel: string;
+  colorHex: string;
+  sizeLabel: string;
+  price: string;
+  mrp: string;
+  onHand: string;
+  reserved: number;
+};
+
 function EditProductPanel({
   productId,
   onCancel,
@@ -549,6 +579,7 @@ function EditProductPanel({
   onDone: () => void | Promise<void>;
 }) {
   const { t } = useI18n();
+  const qc = useQueryClient();
   const detail = useQuery({
     queryKey: ["ws-product-edit", productId],
     queryFn: async () => (await api.get(`/wholesale/supplier/products/${productId}`)).data.data as ProductDetail,
@@ -563,7 +594,19 @@ function EditProductPanel({
   const [mrp, setMrp] = useState("");
   const [description, setDescription] = useState("");
   const [details, setDetails] = useState("");
+  const [variantRows, setVariantRows] = useState<EditVariantRow[]>([]);
+  const [removedVariantIds, setRemovedVariantIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
+  const [photoNote, setPhotoNote] = useState("");
+  const [photoErr, setPhotoErr] = useState("");
+  const camera = useCameraCapture();
+
+  useEffect(() => {
+    setReady(false);
+    setRemovedVariantIds([]);
+    setPhotoNote("");
+    setPhotoErr("");
+  }, [productId]);
 
   useEffect(() => {
     if (!detail.data || ready) return;
@@ -572,22 +615,129 @@ function EditProductPanel({
     setMrp(detail.data.mrp != null ? String(detail.data.mrp) : "");
     setDescription(detail.data.description || "");
     setDetails(detail.data.details || "");
+    setVariantRows(
+      (detail.data.variants || []).map((v) => ({
+        id: v.id,
+        sku: v.sku || "",
+        colorLabel: v.colorLabel || "",
+        colorHex: v.colorHex || "",
+        sizeLabel: v.sizeLabel || "",
+        price: v.price != null ? String(v.price) : "",
+        mrp: v.mrp != null ? String(v.mrp) : "",
+        onHand: v.onHand != null ? String(v.onHand) : "0",
+        reserved: v.reserved ?? 0,
+      })),
+    );
     setReady(true);
   }, [detail.data, ready]);
 
+  const uploadPhotos = useMutation({
+    mutationFn: async (selected: File[]) => {
+      const optimized = await Promise.all(
+        selected
+          .filter((f) => f.type.startsWith("image/"))
+          .map((f) => optimizeUploadImage(f, { maxEdge: 1440, quality: 0.86 })),
+      );
+      for (const file of optimized) {
+        const body = new FormData();
+        body.append("file", file);
+        await api.post(`/wholesale/supplier/products/${productId}/images`, body);
+      }
+    },
+    onSuccess: async () => {
+      setPhotoErr("");
+      setPhotoNote("Photo added.");
+      await qc.invalidateQueries({ queryKey: ["ws-product-edit", productId] });
+      await qc.invalidateQueries({ queryKey: ["ws-my-product", productId] });
+      await qc.invalidateQueries({ queryKey: ["ws-my-products"] });
+    },
+    onError: (err) => {
+      setPhotoNote("");
+      setPhotoErr(apiErrorMessage(err, "Could not upload photo"));
+    },
+  });
+
+  const deletePhoto = useMutation({
+    mutationFn: (imageId: string) => api.delete(`/wholesale/supplier/products/${productId}/images/${imageId}`),
+    onSuccess: async () => {
+      setPhotoErr("");
+      setPhotoNote("Photo removed.");
+      await qc.invalidateQueries({ queryKey: ["ws-product-edit", productId] });
+      await qc.invalidateQueries({ queryKey: ["ws-my-product", productId] });
+      await qc.invalidateQueries({ queryKey: ["ws-my-products"] });
+    },
+    onError: (err) => {
+      setPhotoNote("");
+      setPhotoErr(apiErrorMessage(err, "Could not remove photo"));
+    },
+  });
+
   const save = useMutation({
-    mutationFn: async () =>
-      api.put(`/wholesale/supplier/products/${productId}`, {
+    mutationFn: async () => {
+      await api.put(`/wholesale/supplier/products/${productId}`, {
         title: title.trim(),
         categoryId: categoryId || undefined,
         description: description.trim(),
         details: details.trim(),
         mrp: mrp === "" ? undefined : Number(mrp),
-      }),
+      });
+
+      // Remove deleted existing variants first (backend guards against reserved stock or past orders).
+      for (const vid of removedVariantIds) {
+        await api.delete(`/wholesale/supplier/variants/${vid}`);
+      }
+
+      // Update existing variants and create any newly added variant rows.
+      for (const row of variantRows) {
+        const priceNum = Number(row.price);
+        if (!Number.isFinite(priceNum) || priceNum < 0) {
+          throw new Error("Every size/variant needs a valid selling price (0 or more).");
+        }
+        const stockNum = Math.max(0, Number(row.onHand || 0));
+        if (row.id) {
+          await api.put(`/wholesale/supplier/variants/${row.id}`, {
+            sku: row.sku.trim() || undefined,
+            colorLabel: row.colorLabel.trim() || "Default",
+            sizeLabel: row.sizeLabel.trim() || "Free",
+            colorHex: row.colorHex || undefined,
+            price: priceNum,
+            mrp: row.mrp === "" ? undefined : Number(row.mrp),
+            onHand: stockNum,
+          });
+        } else {
+          await api.post(`/wholesale/supplier/products/${productId}/variants`, {
+            sku: row.sku.trim() || undefined,
+            colorLabel: row.colorLabel.trim() || undefined,
+            colorHex: row.colorHex || undefined,
+            sizeLabel: row.sizeLabel.trim() || undefined,
+            price: priceNum,
+            mrp: row.mrp === "" ? undefined : Number(row.mrp),
+            stock: stockNum,
+          });
+        }
+      }
+    },
     onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["ws-product-edit", productId] });
+      await qc.invalidateQueries({ queryKey: ["ws-my-product", productId] });
       await onDone();
     },
   });
+
+  function updateVariantRow(index: number, patch: Partial<EditVariantRow>) {
+    setVariantRows((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
+  function removeVariantRow(index: number) {
+    setVariantRows((rows) => {
+      if (rows.length <= 1) return rows;
+      const target = rows[index];
+      if (target?.id) {
+        setRemovedVariantIds((ids) => (ids.includes(target.id!) ? ids : [...ids, target.id!]));
+      }
+      return rows.filter((_, i) => i !== index);
+    });
+  }
 
   if (detail.isLoading || !ready) {
     return <p className="text-sm text-slate-500">Loading product…</p>;
@@ -596,18 +746,24 @@ function EditProductPanel({
     return <p className="text-sm text-red-600">{apiErrorMessage(detail.error)}</p>;
   }
 
+  const existingImages = detail.data?.images || [];
+  const remainingPhotoSlots = Math.max(0, 10 - existingImages.length);
+  const variantsValid =
+    variantRows.length > 0 && variantRows.every((v) => v.price !== "" && Number(v.price) >= 0);
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
-      className="space-y-4 rounded-2xl border border-teal-200 bg-white p-5 dark:border-teal-900 dark:bg-slate-900"
+      className="space-y-5 rounded-2xl border border-teal-200 bg-white p-5 dark:border-teal-900 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Edit product</h2>
         <p className="text-xs text-slate-500">Code: {detail.data?.code} · Status: {detail.data?.status}</p>
       </div>
+
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm sm:col-span-2">
           <span className="font-medium">Title</span>
@@ -629,6 +785,7 @@ function EditProductPanel({
           <input type="number" min={0} step="0.01" value={mrp} onChange={(e) => setMrp(e.target.value)} className={inputClass} />
         </label>
       </div>
+
       <label className="block space-y-1 text-sm">
         <span className="font-medium">{t("common.description")}</span>
         <textarea rows={3} maxLength={8000} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
@@ -637,20 +794,208 @@ function EditProductPanel({
         <span className="font-medium">Product details</span>
         <textarea rows={3} maxLength={8000} value={details} onChange={(e) => setDetails(e.target.value)} className={inputClass} />
       </label>
-      <p className="text-xs text-slate-500">
-        Stock, sizes, and photos stay in the expand row under each product. Remove from Live Stock keeps offline Manual bill.
-        Archive stops online and offline until you Publish again. Delete permanently removes the product and frees photo storage.
-      </p>
-      {save.isError && <p className="text-sm text-red-600">{apiErrorMessage(save.error)}</p>}
+
+      {/* Full Variant Editor: Size, Colour, Swatch, Price, MRP, Quantity/Stock */}
+      <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold">Sizes, colours, prices &amp; stock</p>
+            <p className="text-xs text-slate-500">Update size, colour, selling price, MRP, or quantity directly — or add new sizes.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setVariantRows((rows) => [
+                ...rows,
+                {
+                  sku: "",
+                  colorLabel: rows[0]?.colorLabel || "",
+                  colorHex: rows[0]?.colorHex || "",
+                  sizeLabel: "",
+                  price: rows[0]?.price || "",
+                  mrp: rows[0]?.mrp || mrp || "",
+                  onHand: "0",
+                  reserved: 0,
+                },
+              ])
+            }
+            className="inline-flex items-center gap-1 rounded-lg border border-teal-700 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 dark:text-teal-300"
+          >
+            <Plus size={13} /> Add size / variant
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr>
+                <th className="py-1">Colour</th>
+                <th>Swatch</th>
+                <th>Size</th>
+                <th>Price (₹)</th>
+                <th>MRP (₹)</th>
+                <th>Stock qty</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {variantRows.map((row, index) => (
+                <tr key={row.id || `new-${index}`} className="border-t border-slate-100 dark:border-slate-800">
+                  <td className="py-1.5 pr-2">
+                    <input
+                      value={row.colorLabel}
+                      onChange={(e) => updateVariantRow(index, { colorLabel: e.target.value })}
+                      placeholder="Default"
+                      className={inputClass}
+                    />
+                  </td>
+                  <td className="pr-2">
+                    <input
+                      type="color"
+                      aria-label="Colour swatch"
+                      value={row.colorHex || "#cccccc"}
+                      onChange={(e) => updateVariantRow(index, { colorHex: e.target.value })}
+                      className="h-8 w-11 rounded border border-slate-200"
+                    />
+                  </td>
+                  <td className="pr-2">
+                    <input
+                      value={row.sizeLabel}
+                      onChange={(e) => updateVariantRow(index, { sizeLabel: e.target.value })}
+                      placeholder="Free"
+                      className={inputClass}
+                    />
+                  </td>
+                  <td className="pr-2">
+                    <input
+                      required
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={row.price}
+                      onChange={(e) => updateVariantRow(index, { price: e.target.value })}
+                      className={inputClass}
+                    />
+                  </td>
+                  <td className="pr-2">
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={row.mrp}
+                      onChange={(e) => updateVariantRow(index, { mrp: e.target.value })}
+                      className={inputClass}
+                    />
+                  </td>
+                  <td className="pr-2">
+                    <input
+                      required
+                      type="number"
+                      min={row.reserved}
+                      value={row.onHand}
+                      onChange={(e) => updateVariantRow(index, { onHand: e.target.value })}
+                      className={inputClass}
+                    />
+                    {row.reserved > 0 && (
+                      <span className="mt-0.5 block text-[10px] text-amber-700">Min {row.reserved} reserved</span>
+                    )}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      aria-label="Remove variant"
+                      disabled={variantRows.length <= 1 || row.reserved > 0}
+                      onClick={() => removeVariantRow(index)}
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Photos Manager right inside Edit Product */}
+      <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold">Photos ({existingImages.length}/10)</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white ${
+                uploadPhotos.isPending || remainingPhotoSlots <= 0 ? "pointer-events-none opacity-50" : ""
+              }`}
+            >
+              <Upload size={13} /> Add photos
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                disabled={uploadPhotos.isPending || remainingPhotoSlots <= 0}
+                onChange={(e) => {
+                  const picked = Array.from(e.target.files || []);
+                  e.target.value = "";
+                  if (picked.length > 0) uploadPhotos.mutate(picked.slice(0, remainingPhotoSlots));
+                }}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={uploadPhotos.isPending || remainingPhotoSlots <= 0}
+              onClick={() => void camera.openCamera()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 disabled:opacity-50 dark:bg-slate-900 dark:text-teal-300"
+            >
+              <Camera size={13} /> {t("analyze.useCamera")}
+            </button>
+          </div>
+        </div>
+
+        {existingImages.length > 0 && (
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            {existingImages.map((img) => (
+              <div key={img.id} className="relative h-20 w-16 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                <img src={img.url} alt="" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  disabled={deletePhoto.isPending}
+                  onClick={() => deletePhoto.mutate(img.id)}
+                  className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/80 text-white shadow hover:bg-red-600 disabled:opacity-50"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {uploadPhotos.isPending && <p className="text-xs text-slate-500">Uploading photo…</p>}
+        {photoNote && <p className="text-xs text-teal-800 dark:text-teal-300">{photoNote}</p>}
+        {photoErr && <p className="text-xs text-red-600">{photoErr}</p>}
+      </div>
+
+      <CameraCaptureModal
+        open={camera.open}
+        stream={camera.stream}
+        startError={camera.startError}
+        remainingSlots={remainingPhotoSlots}
+        onClose={camera.close}
+        onRetryLive={camera.retryLive}
+        onCapture={(file) => uploadPhotos.mutate([file])}
+      />
+
+      {save.isError && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{apiErrorMessage(save.error)}</p>}
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={save.isPending || !title.trim() || !categoryId}
-          className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          disabled={save.isPending || !title.trim() || !categoryId || !variantsValid}
+          className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
         >
-          {save.isPending ? "Saving…" : "Save changes"}
+          {save.isPending ? "Saving changes…" : "Save changes"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-semibold text-slate-700">
+        <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">
           Cancel
         </button>
       </div>
@@ -662,10 +1007,12 @@ function ProductForm({
   onDone,
   initialProductId,
   initialShootId,
+  existingTitles = [],
 }: {
   onDone: () => void | Promise<void>;
   initialProductId?: string;
   initialShootId?: string;
+  existingTitles?: string[];
 }) {
   const { t } = useI18n();
   const [title, setTitle] = useState("");
@@ -689,16 +1036,26 @@ function ProductForm({
   const filesRef = useRef<File[]>([]);
   const importedInitRef = useRef("");
 
+  const previews = useMemo(
+    () => files.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [files],
+  );
+  useEffect(() => {
+    return () => {
+      previews.forEach((p) => URL.revokeObjectURL(p.url));
+    };
+  }, [previews]);
+
+  function removeFileAt(index: number) {
+    const next = filesRef.current.filter((_, i) => i !== index);
+    filesRef.current = next;
+    setFiles(next);
+  }
+
   const categories = useQuery({
     queryKey: ["ws-categories"],
     queryFn: async () => (await api.get("/wholesale/categories")).data.data as WholesaleCategory[],
     staleTime: 60_000,
-  });
-
-  const analyzedProducts = useQuery({
-    queryKey: ["analyzed-products-for-import"],
-    queryFn: async () => ((await api.get("/products", { params: { page: 0, size: 40 } })).data.data?.content || []) as Product[],
-    staleTime: 30_000,
   });
 
   async function fetchStoredFilesFromUrls(urls: string[], prefix: string): Promise<File[]> {
@@ -959,33 +1316,13 @@ function ProductForm({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">New product</h2>
       </div>
-      {(analyzedProducts.data?.length ?? 0) > 0 && (
-        <div className="space-y-2 rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-sm dark:border-teal-900 dark:bg-teal-950/30">
-          <p className="flex items-center gap-1.5 font-medium text-teal-950 dark:text-teal-100">
-            <Sparkles size={15} className="text-teal-700" />
-            Reuse an already-analyzed product (no re-analysis needed)
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedAnalysisId}
-              disabled={importing || create.isPending}
-              onChange={(e) => {
-                if (e.target.value) void importAnalyzedProduct(e.target.value);
-              }}
-              className={`${inputClass} max-w-md flex-1`}
-            >
-              <option value="">Choose an analyzed product to auto-fill details &amp; photos…</option>
-              {(analyzedProducts.data || []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {(p.name || p.productType || "Untitled").slice(0, 70)}
-                  {p.primaryColor ? ` · ${p.primaryColor}` : ""}
-                </option>
-              ))}
-            </select>
-            {importing && <span className="text-xs text-teal-800">Importing…</span>}
-          </div>
-        </div>
-      )}
+      <AnalyzedProductPicker
+        selectedId={selectedAnalysisId}
+        alreadyAddedTitles={existingTitles}
+        disabled={importing || create.isPending}
+        loadingLabel={importing ? "Importing…" : undefined}
+        onSelect={(p) => void importAnalyzedProduct(p.id)}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm">
           <span className="font-medium">Title</span>
@@ -1144,10 +1481,24 @@ function ProductForm({
           </span>
         </div>
         <p className="text-xs leading-5 text-slate-500">{t("analyze.cameraMobileHint")}</p>
-        {files.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {files.map((file, index) => (
-              <img key={`${file.name}-${file.size}-${index}`} src={URL.createObjectURL(file)} alt="" className="h-16 w-14 rounded-lg object-cover" />
+        {previews.length > 0 && (
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            {previews.map((item, index) => (
+              <div
+                key={`${item.file.name}-${item.file.size}-${index}`}
+                className="relative h-20 w-16 overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+              >
+                <img src={item.url} alt="" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  disabled={create.isPending}
+                  onClick={() => removeFileAt(index)}
+                  className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/80 text-white shadow hover:bg-red-600 disabled:opacity-50"
+                >
+                  <X size={12} />
+                </button>
+              </div>
             ))}
           </div>
         )}

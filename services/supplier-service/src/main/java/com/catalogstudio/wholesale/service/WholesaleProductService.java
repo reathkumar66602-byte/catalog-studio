@@ -11,6 +11,7 @@ import com.catalogstudio.wholesale.dto.ProductUpdateRequest;
 import com.catalogstudio.wholesale.dto.StockAdjustRequest;
 import com.catalogstudio.wholesale.dto.VariantCell;
 import com.catalogstudio.wholesale.dto.VariantInput;
+import com.catalogstudio.wholesale.dto.VariantUpdateRequest;
 import com.catalogstudio.wholesale.entity.WholesaleCategory;
 import com.catalogstudio.wholesale.entity.WholesaleProduct;
 import com.catalogstudio.wholesale.entity.WholesaleProductImage;
@@ -374,6 +375,101 @@ public class WholesaleProductService {
         }
         productRepository.refreshAggregates(variant.getProductId());
         return mapper.variantCell(variant, true);
+    }
+
+    /**
+     * Full variant editor for Supplier Inventory Edit Product: updates colour, swatch, size, SKU,
+     * price, MRP, and stock quantity in one transaction with stock-ledger audit and aggregate refresh.
+     */
+    @Transactional
+    public VariantCell updateVariant(Long userId, UUID variantId, VariantUpdateRequest request) {
+        workspaceService.requireWritableStore(userId, StorePermission.PRODUCT_WRITE);
+        WholesaleVariant variant = variantRepository.findByUuid(variantId)
+                .orElseThrow(() -> ApiException.notFound("Variant not found"));
+        WholesaleProduct product = ownedProduct(userId, variant.getProductId());
+
+        if (request.sku() != null && StringUtils.hasText(request.sku())) {
+            variant.setSku(request.sku().trim().toUpperCase(Locale.ROOT));
+        }
+        if (request.colorLabel() != null) {
+            variant.setColorLabel(StringUtils.hasText(request.colorLabel()) ? request.colorLabel().trim() : DEFAULT_COLOR);
+        }
+        if (request.sizeLabel() != null) {
+            variant.setSizeLabel(StringUtils.hasText(request.sizeLabel()) ? request.sizeLabel().trim() : DEFAULT_SIZE);
+        }
+        if (request.colorHex() != null) {
+            variant.setColorHex(normalizeHex(request.colorHex()));
+        }
+        if (request.price() != null) {
+            variant.setPrice(request.price());
+        }
+        if (request.mrp() != null) {
+            variant.setMrp(request.mrp());
+        }
+        int previousOnHand = variant.getOnHand();
+        if (request.onHand() != null) {
+            int target = request.onHand();
+            if (target < 0 || target > 10_000_000) {
+                throw ApiException.badRequest("Stock must be between 0 and 10,000,000");
+            }
+            if (target < variant.getReserved()) {
+                throw ApiException.badRequest(
+                        "Stock cannot go below " + variant.getReserved() + " pcs already reserved by open orders");
+            }
+            variant.setOnHand(target);
+        }
+
+        try {
+            variant = variantRepository.saveAndFlush(variant);
+        } catch (DataIntegrityViolationException ex) {
+            throw ApiException.conflict("That colour/size or SKU already exists for this product");
+        } catch (OptimisticLockingFailureException | OptimisticLockException ex) {
+            throw ApiException.conflict("Variant was just updated by another request. Please retry.");
+        }
+
+        int delta = variant.getOnHand() - previousOnHand;
+        if (delta != 0) {
+            stockLedgerService.record(
+                    product.getStoreId(),
+                    variant,
+                    MovementType.MANUAL_ADJUST,
+                    delta,
+                    "VARIANT",
+                    variant.getUuid() != null ? variant.getUuid().toString() : null,
+                    "Variant edit stock change",
+                    userId);
+        }
+        productRepository.refreshAggregates(product.getId());
+        return mapper.variantCell(variant, true);
+    }
+
+    /**
+     * Permanently deletes an unused variant from a product. Blocked if reserved stock exists,
+     * if it appears on any past order/bill, or if it is the last active variant on a published product.
+     */
+    @Transactional
+    public void deleteVariant(Long userId, UUID variantId) {
+        workspaceService.requireWritableStore(userId, StorePermission.PRODUCT_WRITE);
+        WholesaleVariant variant = variantRepository.findByUuid(variantId)
+                .orElseThrow(() -> ApiException.notFound("Variant not found"));
+        WholesaleProduct product = ownedProduct(userId, variant.getProductId());
+
+        if (variant.getReserved() > 0) {
+            throw ApiException.conflict(
+                    "This variant has " + variant.getReserved() + " pcs reserved on open orders and cannot be removed.");
+        }
+        if (orderItemRepository.existsByVariantId(variant.getId())) {
+            throw ApiException.badRequest(
+                    "Cannot remove this variant because it appears on past bills or orders. Set stock to 0 instead.");
+        }
+        List<WholesaleVariant> all = variantRepository.findByProductIdOrderByColorLabelAscSizeLabelAsc(product.getId());
+        if (all.size() <= 1) {
+            throw ApiException.badRequest("A product must keep at least one colour/size variant.");
+        }
+
+        variantRepository.delete(variant);
+        variantRepository.flush();
+        productRepository.refreshAggregates(product.getId());
     }
 
     // --- helpers --------------------------------------------------------------------------

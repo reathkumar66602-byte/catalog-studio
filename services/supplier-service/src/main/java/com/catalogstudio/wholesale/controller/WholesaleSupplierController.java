@@ -35,6 +35,7 @@ import com.catalogstudio.wholesale.dto.StoreUpdateRequest;
 import com.catalogstudio.wholesale.dto.SupplierBankOtpRequest;
 import com.catalogstudio.wholesale.dto.VariantCell;
 import com.catalogstudio.wholesale.dto.VariantInput;
+import com.catalogstudio.wholesale.dto.VariantUpdateRequest;
 import com.catalogstudio.wholesale.service.WholesaleBillHistoryService;
 import com.catalogstudio.wholesale.service.WholesaleCouponService;
 import com.catalogstudio.wholesale.service.WholesaleOrderLifecycleService;
@@ -270,6 +271,18 @@ public class WholesaleSupplierController {
     @PostMapping("/variants/{id}/stock")
     public ApiResponse<VariantCell> adjustStock(@PathVariable UUID id, @Valid @RequestBody StockAdjustRequest request) {
         return ApiResponse.ok("Stock updated", productService.adjustStock(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @PutMapping("/variants/{id}")
+    public ApiResponse<VariantCell> updateVariant(
+            @PathVariable UUID id, @Valid @RequestBody VariantUpdateRequest request) {
+        return ApiResponse.ok("Variant updated", productService.updateVariant(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @DeleteMapping("/variants/{id}")
+    public ApiResponse<Void> deleteVariant(@PathVariable UUID id) {
+        productService.deleteVariant(SecurityUtils.currentUserId(), id);
+        return ApiResponse.okMessage("Variant removed");
     }
 
     // --- coupons --------------------------------------------------------------------------
